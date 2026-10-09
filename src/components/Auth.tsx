@@ -186,6 +186,44 @@ export default function Auth({ onAuthSuccess }: AuthProps) {
               </svg>
               Google
             </button>
+
+            {/* Instant Demo Guest Login for quick access */}
+            <button
+              onClick={async () => {
+                setLoading(true);
+                setError(null);
+                try {
+                  const demoEmail = `demo.student@workflow.app`;
+                  const demoPassword = `DemoStudent123!`;
+                  
+                  // Try to sign in first
+                  let { data, error } = await supabase.auth.signInWithPassword({ email: demoEmail, password: demoPassword });
+                  
+                  // If user doesn't exist, create it on the fly
+                  if (error && error.message.includes('Invalid login credentials')) {
+                    const signUpRes = await supabase.auth.signUp({ email: demoEmail, password: demoPassword });
+                    if (signUpRes.data.session) {
+                      onAuthSuccess(signUpRes.data.session);
+                      return;
+                    }
+                  } else if (error) {
+                    throw error;
+                  }
+                  
+                  if (data?.session) {
+                    onAuthSuccess(data.session);
+                  }
+                } catch (err: any) {
+                  setError(err.message || 'Failed to start instant demo.');
+                } finally {
+                  setLoading(false);
+                }
+              }}
+              disabled={loading}
+              className="mt-3 w-full flex items-center justify-center gap-2 bg-gradient-to-r from-purple-600/30 to-indigo-600/30 hover:from-purple-600/40 hover:to-indigo-600/40 text-purple-200 border border-purple-500/40 font-bold py-3 px-4 rounded-xl transition-all disabled:opacity-50"
+            >
+              <Sparkles size={16} className="text-amber-400" /> Instant Demo Access
+            </button>
           </div>
 
           <div className="mt-6 text-center">
