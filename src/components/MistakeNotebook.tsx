@@ -4,7 +4,8 @@ import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useMistakeStore, ERROR_REASON_MAP, generateAiGoldenRule, MistakeLog } from '@/store/useMistakeStore';
 import { useTimerStore } from '@/store/useTimerStore';
-import { BookMarked, Plus, Sparkles, CheckCircle2, AlertTriangle, Trash2, Search, Brain, Target, Repeat, Lightbulb, ChevronRight, X } from 'lucide-react';
+import { BookMarked, Plus, Sparkles, CheckCircle2, AlertTriangle, Trash2, Search, Brain, Target, Repeat, Lightbulb, ChevronRight, X, Camera } from 'lucide-react';
+import MistakeScannerModal from './MistakeScannerModal';
 
 export default function MistakeNotebook() {
   const { user, showNotification, updateXP } = useTimerStore();
@@ -21,6 +22,7 @@ export default function MistakeNotebook() {
   const [aiTakeaway, setAiTakeaway] = useState('');
   const [solutionNotes, setSolutionNotes] = useState('');
   const [isGeneratingAi, setIsGeneratingAi] = useState(false);
+  const [isScannerOpen, setIsScannerOpen] = useState(false);
 
   // Search & Filter state for 'All Logs' tab
   const [searchQuery, setSearchQuery] = useState('');
@@ -45,6 +47,18 @@ export default function MistakeNotebook() {
       setIsGeneratingAi(false);
       showNotification('AI Golden Rule Generated! ⚡', 'Actionable takeaway attached to this log.', 'success');
     }, 800);
+  };
+
+  const handleApplyScannedData = (data: any) => {
+    if (data.subject) setSubject(data.subject);
+    if (data.chapter) setChapter(data.chapter);
+    if (data.question_text) setQuestionText(data.question_text);
+    if (data.correct_answer) setCorrectAnswer(data.correct_answer);
+    if (data.error_reason) setErrorReason(data.error_reason);
+    if (data.ai_takeaway) setAiTakeaway(data.ai_takeaway);
+    if (data.solution_notes) setSolutionNotes(data.solution_notes);
+    setActiveTab('log');
+    showNotification('OCR Data Applied! 📝', 'Review the pre-filled fields and click Save.', 'success');
   };
 
   const handleFormSubmit = async (e: React.FormEvent) => {
@@ -132,6 +146,16 @@ export default function MistakeNotebook() {
           </div>
         </div>
 
+        {/* Snap & Solve Quick Button + Tab Selector */}
+        <div className="flex flex-wrap items-center gap-3 w-full md:w-auto">
+          <button
+            onClick={() => setIsScannerOpen(true)}
+            className="flex items-center gap-2 px-4 py-2 rounded-xl bg-gradient-to-r from-purple-600 via-indigo-600 to-purple-700 hover:from-purple-500 hover:to-indigo-500 text-white font-extrabold text-sm shadow-glow-sm border border-purple-400/30 transition-all hover:scale-105"
+          >
+            <Camera size={16} className="text-amber-300" />
+            <span>Snap & Solve 📸</span>
+          </button>
+
         {/* Tab Selector */}
         <div className="flex bg-dark-900/80 p-1.5 rounded-2xl border border-white/10 w-full md:w-auto overflow-x-auto custom-scrollbar">
           {[
@@ -155,6 +179,7 @@ export default function MistakeNotebook() {
           ))}
         </div>
       </div>
+    </div>
 
       {/* TABS CONTENT */}
 
@@ -267,9 +292,42 @@ export default function MistakeNotebook() {
       {/* 2. LOG NEW MISTAKE TAB */}
       {activeTab === 'log' && (
         <motion.div initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }} className="glass-card p-6 md:p-8 border-purple-500/30">
-          <h2 className="text-xl font-bold text-white mb-6 flex items-center gap-2">
-            <Plus size={20} className="text-purple-400" /> Log a Wrong Question / Mistake
+          <h2 className="text-xl font-bold text-white mb-6 flex items-center justify-between">
+            <span className="flex items-center gap-2">
+              <Plus size={20} className="text-purple-400" /> Log a Wrong Question / Mistake
+            </span>
+            <button
+              type="button"
+              onClick={() => setIsScannerOpen(true)}
+              className="text-xs font-bold text-purple-300 hover:text-white bg-purple-500/10 hover:bg-purple-500/20 px-3 py-1.5 rounded-lg border border-purple-500/30 flex items-center gap-1.5 transition-all"
+            >
+              <Camera size={14} className="text-amber-300" />
+              <span>Snap Photo Instead</span>
+            </button>
           </h2>
+
+          {/* AI Scanner Banner */}
+          <div className="bg-gradient-to-r from-purple-950/40 via-indigo-950/30 to-purple-950/20 p-4 rounded-2xl border border-purple-500/30 mb-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-purple-600/30 border border-purple-500/30 flex items-center justify-center text-purple-300 shrink-0">
+                <Camera size={20} className="text-amber-300" />
+              </div>
+              <div>
+                <h4 className="text-sm font-bold text-white flex items-center gap-2">
+                  Too tired to type out questions? 🥱
+                </h4>
+                <p className="text-xs text-white/50">Snap a photo of your notebook or paste a mock test screenshot. Gemini Vision will transcribe and analyze it automatically.</p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setIsScannerOpen(true)}
+              className="bg-purple-600 hover:bg-purple-500 text-white text-xs font-bold px-4 py-2.5 rounded-xl shadow-glow-sm whitespace-nowrap flex items-center gap-2 shrink-0 transition-all"
+            >
+              <Sparkles size={14} className="text-amber-300" />
+              <span>Open Scanner</span>
+            </button>
+          </div>
 
           <form onSubmit={handleFormSubmit} className="space-y-6">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
@@ -514,6 +572,13 @@ export default function MistakeNotebook() {
           )}
         </motion.div>
       )}
+
+      {/* Snap & Solve Modal */}
+      <MistakeScannerModal
+        isOpen={isScannerOpen}
+        onClose={() => setIsScannerOpen(false)}
+        onApplyToForm={handleApplyScannedData}
+      />
     </div>
   );
 }
