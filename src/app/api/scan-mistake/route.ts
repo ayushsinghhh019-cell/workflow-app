@@ -53,7 +53,7 @@ Extract the following details:
 Return the result strictly as a valid JSON object matching the requested schema.`;
 
     // Attempt generation with primary vision model, fallback gracefully if model name differs
-    const modelsToTry = ['gemini-2.5-flash', 'gemini-1.5-flash', 'gemini-2.0-flash'];
+    const modelsToTry = ['gemini-3.8-flash', 'gemini-3.5-flash', 'gemini-2.5-flash'];
     let lastError: any = null;
     let extractedData = null;
 
