@@ -40,55 +40,73 @@ export default function Home() {
           .single();
 
         if (!existing) {
-          // New user: insert default profile
+          // Insert initial profile if not present
           await supabase.from('user_profiles').insert({
             id: user.id,
             email: user.email,
             full_name: user.user_metadata?.full_name || user.email?.split('@')[0] || 'Student',
             last_login_at: new Date().toISOString(),
-            onboarded: false
+            onboarded: true
           });
         } else {
-          // Existing user: just update login time
           await supabase.from('user_profiles').update({
             last_login_at: new Date().toISOString()
           }).eq('id', user.id);
         }
       } catch (err) {
-        console.error('Failed to init user profile:', err);
+        // Non-blocking catch to ensure app never hangs
+        console.warn('Profile init note:', err);
       }
     };
 
-    supabase.auth.getSession().then(async ({ data: { session } }) => {
-      setSession(session);
-      useTimerStore.getState().setUser(session?.user || null);
-      if (session?.user) {
-        await initProfile(session.user);
-        // Check onboarding status
-        const { data } = await supabase
-          .from('user_profiles')
-          .select('onboarded')
-          .eq('id', session.user.id)
-          .single();
-        setOnboarded(data?.onboarded ?? false);
+    const restoreSession = async () => {
+      try {
+        const { data: { session: supaSession } } = await supabase.auth.getSession();
+        let active = supaSession;
+
+        if (!active) {
+          try {
+            const cached = localStorage.getItem('workflow_session');
+            if (cached) {
+              active = JSON.parse(cached);
+            }
+          } catch (e) {
+            console.warn('Local session parse note:', e);
+          }
+        }
+
+        if (active) {
+          setSession(active);
+          useTimerStore.getState().setUser(active.user || null);
+          initProfile(active.user);
+          setOnboarded(true);
+        }
+      } catch (e) {
+        console.warn('Session restore note:', e);
+      } finally {
+        setLoading(false);
       }
-      setLoading(false);
-    });
+    };
+
+    restoreSession();
 
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange(async (_event, session) => {
-      setSession(session);
-      useTimerStore.getState().setUser(session?.user || null);
-      if (session?.user && _event === 'SIGNED_IN') {
-        await initProfile(session.user);
-        // Check onboarding status for new sign-ins
-        const { data } = await supabase
-          .from('user_profiles')
-          .select('onboarded')
-          .eq('id', session.user.id)
-          .single();
-        setOnboarded(data?.onboarded ?? false);
+    } = supabase.auth.onAuthStateChange(async (_event, newSession) => {
+      if (newSession) {
+        setSession(newSession);
+        useTimerStore.getState().setUser(newSession.user || null);
+        try {
+          localStorage.setItem('workflow_session', JSON.stringify(newSession));
+        } catch (e) {}
+        initProfile(newSession.user);
+        setOnboarded(true);
+      } else if (_event === 'SIGNED_OUT') {
+        setSession(null);
+        useTimerStore.getState().setUser(null);
+        try {
+          localStorage.removeItem('workflow_session');
+        } catch (e) {}
       }
     });
 
