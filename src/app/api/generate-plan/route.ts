@@ -1,59 +1,92 @@
 import { NextResponse } from 'next/server';
 import { GoogleGenAI, Type } from '@google/genai';
 
+const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
+
+const isRetryableError = (error: any): boolean => {
+  const msg = error?.message || JSON.stringify(error) || '';
+  return (
+    msg.includes('503') ||
+    msg.includes('UNAVAILABLE') ||
+    msg.includes('high demand') ||
+    msg.includes('429') ||
+    msg.includes('RESOURCE_EXHAUSTED') ||
+    msg.includes('rate limit')
+  );
+};
+
+// Smart offline schedule fallback when Gemini is overloaded
+const generateFallbackSchedule = (goal: string) => [
+  { time: '6:00 AM - 7:30 AM', subject: 'Core Focus', topic: goal || 'Deep Work Block', status: 'pending', color: 'bg-purple-500/20 text-purple-400 border-purple-500/30' },
+  { time: '8:00 AM - 9:30 AM', subject: 'Mathematics', topic: 'Problem Solving Practice', status: 'pending', color: 'bg-blue-500/20 text-blue-400 border-blue-500/30' },
+  { time: '10:00 AM - 11:30 AM', subject: 'Physics', topic: 'Concept Review & DPP', status: 'pending', color: 'bg-cyan-500/20 text-cyan-400 border-cyan-500/30' },
+  { time: '2:00 PM - 3:30 PM', subject: 'Chemistry', topic: 'Theory + Reactions', status: 'pending', color: 'bg-emerald-500/20 text-emerald-400 border-emerald-500/30' },
+  { time: '5:00 PM - 6:00 PM', subject: 'Revision', topic: 'Quick Recap & Error Matrix Review', status: 'pending', color: 'bg-amber-500/20 text-amber-400 border-amber-500/30' },
+];
+
 export async function POST(req: Request) {
+  const MAX_RETRIES = 3;
+  const RETRY_DELAYS = [1500, 3000, 5000];
+
   try {
     const { goal } = await req.json();
-    
+
     const apiKey = process.env.GEMINI_API_KEY;
     if (!apiKey) {
-      // Fallback if no API key
-      return NextResponse.json({ 
-        schedule: [
-          { time: '6:00 AM - 7:30 AM', subject: 'Core Focus', topic: goal || 'Deep Work', status: 'pending', color: 'bg-purple-500/20 text-purple-400 border-purple-500/30' },
-          { time: '8:00 AM - 9:30 AM', subject: 'Mathematics', topic: 'Practice', status: 'pending', color: 'bg-blue-500/20 text-blue-400 border-blue-500/30' },
-        ] 
-      });
+      return NextResponse.json({ schedule: generateFallbackSchedule(goal) });
     }
 
     const ai = new GoogleGenAI({ apiKey });
-    
     const prompt = `Create a realistic, optimized daily study schedule for a student whose primary goal today is: "${goal || 'General Studies'}". Return exactly 4-5 study slots.`;
 
-    const response = await ai.models.generateContent({
-      model: 'gemini-3.5-flash',
-      contents: prompt,
-      config: {
-        responseMimeType: 'application/json',
-        responseSchema: {
-          type: Type.ARRAY,
-          items: {
-            type: Type.OBJECT,
-            properties: {
-              time: { type: Type.STRING, description: "Time slot, e.g., '6:00 AM - 7:30 AM'" },
-              subject: { type: Type.STRING },
-              topic: { type: Type.STRING },
-              status: { type: Type.STRING, description: "Always return 'pending'" },
-              color: { type: Type.STRING, description: "A tailwind classes string for styling, e.g., 'bg-purple-500/20 text-purple-400 border-purple-500/30'. Pick from purple, blue, cyan, emerald, or amber." }
-            },
-            required: ["time", "subject", "topic", "status", "color"]
+    let lastError: any = null;
+    for (let attempt = 0; attempt < MAX_RETRIES; attempt++) {
+      try {
+        const response = await ai.models.generateContent({
+          model: 'gemini-3.5-flash',
+          contents: prompt,
+          config: {
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: Type.ARRAY,
+              items: {
+                type: Type.OBJECT,
+                properties: {
+                  time: { type: Type.STRING, description: "Time slot, e.g., '6:00 AM - 7:30 AM'" },
+                  subject: { type: Type.STRING },
+                  topic: { type: Type.STRING },
+                  status: { type: Type.STRING, description: "Always return 'pending'" },
+                  color: { type: Type.STRING, description: "A tailwind classes string for styling, e.g., 'bg-purple-500/20 text-purple-400 border-purple-500/30'. Pick from purple, blue, cyan, emerald, or amber." }
+                },
+                required: ['time', 'subject', 'topic', 'status', 'color']
+              }
+            }
           }
-        }
-      }
-    });
+        });
 
-    let schedule = [];
-    try {
-      if (response.text) {
-        schedule = JSON.parse(response.text);
+        let schedule = [];
+        if (response.text) {
+          try { schedule = JSON.parse(response.text); } catch (e) { console.error('Parse error:', e); }
+        }
+        return NextResponse.json({ schedule: schedule.length > 0 ? schedule : generateFallbackSchedule(goal) });
+
+      } catch (err: any) {
+        lastError = err;
+        if (isRetryableError(err) && attempt < MAX_RETRIES - 1) {
+          console.warn(`Gemini 503 on planner — retry ${attempt + 1} after ${RETRY_DELAYS[attempt]}ms`);
+          await sleep(RETRY_DELAYS[attempt]);
+          continue;
+        }
+        break;
       }
-    } catch (e) {
-      console.error("Failed to parse Gemini JSON:", e);
     }
 
-    return NextResponse.json({ schedule });
-  } catch (error) {
-    console.error("Gemini Planner Error:", error);
-    return NextResponse.json({ error: 'Failed to generate plan' }, { status: 500 });
+    // All retries failed — return smart offline fallback instead of crashing
+    console.warn('Gemini unavailable — using offline schedule fallback');
+    return NextResponse.json({ schedule: generateFallbackSchedule(goal) });
+
+  } catch (error: any) {
+    console.error('Generate plan error:', error?.message || error);
+    return NextResponse.json({ schedule: generateFallbackSchedule('') });
   }
 }
