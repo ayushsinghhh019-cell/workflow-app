@@ -35,7 +35,13 @@ export default function Dashboard({ setCurrentPage }: { setCurrentPage: (page: P
   
   const [recentSessions, setRecentSessions] = useState<any[]>([]);
   const [userName, setUserName] = useState('');
-  const { currentStreak, longestStreak } = useTimerStore();
+  const { currentStreak, longestStreak, xp } = useTimerStore();
+
+  const totalHours = Math.floor(xp / 60);
+  const totalMins = xp % 60;
+  const studyTimeString = xp > 0 ? `${totalHours}h ${totalMins}m` : '0h 0m';
+  const goalMinutes = 120; // 2 hour daily target
+  const percentOfGoal = Math.min(100, Math.round((xp / goalMinutes) * 100));
 
   // Time-aware greeting
   const getGreeting = () => {
@@ -129,7 +135,7 @@ export default function Dashboard({ setCurrentPage }: { setCurrentPage: (page: P
           <div className="absolute -right-20 -top-20 w-64 h-64 bg-purple-500/20 rounded-full blur-3xl group-hover:bg-purple-500/30 transition-all duration-500"></div>
           <div>
             <p className="text-white/60 font-medium mb-1">Today's Study Time</p>
-            <h2 className="text-5xl font-extrabold glow-text mb-4 opacity-50">0h 0m</h2>
+            <h2 className={`text-4xl sm:text-5xl font-extrabold glow-text mb-4 ${xp > 0 ? 'text-white' : 'opacity-60'}`}>{studyTimeString}</h2>
             <div className={`flex items-center gap-2 rounded-full px-4 py-2 w-max border transition-all ${
               currentStreak > 0 
                 ? 'bg-amber-500/10 border-amber-500/30 shadow-[0_0_15px_rgba(245,158,11,0.2)]' 
@@ -146,13 +152,31 @@ export default function Dashboard({ setCurrentPage }: { setCurrentPage: (page: P
               </span>
             </div>
           </div>
-          <div className="relative w-32 h-32 flex items-center justify-center opacity-30">
+          <div className="relative w-28 h-28 sm:w-32 sm:h-32 flex items-center justify-center">
              <svg className="w-full h-full transform -rotate-90" viewBox="0 0 100 100">
                <circle cx="50" cy="50" r="45" fill="none" stroke="rgba(255,255,255,0.1)" strokeWidth="8" />
+               <circle 
+                 cx="50" 
+                 cy="50" 
+                 r="45" 
+                 fill="none" 
+                 stroke="url(#purpleCyanGrad)" 
+                 strokeWidth="8" 
+                 strokeDasharray="283"
+                 strokeDashoffset={283 - (283 * percentOfGoal) / 100}
+                 strokeLinecap="round"
+                 className="transition-all duration-1000 ease-out"
+               />
+               <defs>
+                 <linearGradient id="purpleCyanGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                   <stop offset="0%" stopColor="#a855f7" />
+                   <stop offset="100%" stopColor="#06b6d4" />
+                 </linearGradient>
+               </defs>
              </svg>
              <div className="absolute text-center">
-               <span className="text-xl font-bold">0%</span>
-               <p className="text-[10px] text-white/50">of goal</p>
+               <span className="text-xl sm:text-2xl font-bold text-white">{percentOfGoal}%</span>
+               <p className="text-[10px] text-white/50">of 2h goal</p>
              </div>
           </div>
         </motion.div>

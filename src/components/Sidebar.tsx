@@ -48,7 +48,7 @@ export default function Sidebar({ currentPage, setCurrentPage }: SidebarProps) {
       
       {/* Logo - Hidden on mobile, visible on desktop */}
       <div className="hidden md:flex w-10 h-10 rounded-xl bg-gradient-to-br from-purple-500 to-cyan-500 items-center justify-center mb-8 shadow-glow-sm relative">
-        <span className="text-white font-bold text-xl">S</span>
+        <span className="text-white font-bold text-xl">W</span>
         {isActive && currentPage !== 'timer' && (
           <div className="absolute -bottom-2 -right-2 bg-purple-500 text-[9px] font-bold px-1 rounded-sm shadow-glow-sm">
             {formatMiniTime(timeLeft)}
@@ -57,7 +57,7 @@ export default function Sidebar({ currentPage, setCurrentPage }: SidebarProps) {
       </div>
 
       {/* Nav Items Container */}
-      <nav className="flex-1 flex flex-row md:flex-col justify-around md:justify-start gap-1 md:gap-4 w-full px-2 md:px-3">
+      <nav className="flex-1 flex flex-row md:flex-col justify-start md:justify-start gap-1 md:gap-4 w-full px-2 md:px-3 overflow-x-auto md:overflow-visible no-scrollbar">
         {navItems.map((item) => (
           <div key={item.id} className="relative group flex justify-center">
             <button

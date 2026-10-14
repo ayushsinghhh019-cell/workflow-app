@@ -75,6 +75,12 @@ export default function AiTutor() {
       }
     } catch (error) {
       console.error("Failed to fetch chat response:", error);
+      const fallbackMsg: Message = {
+        id: (Date.now() + 1).toString(),
+        role: 'ai',
+        content: '⚠️ I am having trouble connecting to the network right now. Please check your internet connection and try sending your message again! 🤍'
+      };
+      setMessages(prev => [...prev, fallbackMsg]);
     } finally {
       setIsTyping(false);
     }

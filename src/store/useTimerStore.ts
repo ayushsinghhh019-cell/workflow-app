@@ -111,42 +111,37 @@ export const useTimerStore = create<TimerState>((set, get) => ({
       return;
     }
 
-    const durationMinutes = Math.round(state.initialTime / 60);
-    try {
-      const { error } = await supabase
-        .from('study_sessions')
-        .insert([
-          {
-            user_id: state.user.id,
-            subject: state.selectedSubject,
-            duration_minutes: durationMinutes,
-            session_type: 'Focus'
-          }
-        ]);
+    const durationMinutes = Math.max(1, Math.round(state.initialTime / 60));
+    const penaltyCount = get().penalties;
+    const baseXP = durationMinutes;
+    const penaltyXP = penaltyCount * 5;
+    const earnedXP = Math.max(0, baseXP - penaltyXP);
 
-      if (error) {
-        console.warn('Failed to save to Supabase:', error.message);
-      } else {
-        console.log('Session saved to Supabase successfully!');
-        
-        // Gamification: Give 1 XP per minute studied, minus Zen Lock penalties!
-        const penaltyCount = get().penalties;
-        const baseXP = durationMinutes;
-        const penaltyXP = penaltyCount * 5; // 5 XP deducted per tab switch/distraction
-        const earnedXP = baseXP - penaltyXP;
-        
-        if (earnedXP > 0) {
-          await get().updateXP(earnedXP);
-          get().showNotification('Focus Session Complete! 🎉', `+${earnedXP} XP Earned. Keep it up!`, 'success');
-        } else if (earnedXP <= 0 && baseXP > 0) {
-          get().showNotification('Session Saved', 'No XP earned due to Zen Lock penalties.', 'warning');
-        }
-        
-        // Update streak
-        await get().updateStreak();
+    // 1. Immediate local gamification update (guaranteed to work for all users including demo)
+    if (earnedXP > 0) {
+      get().updateXP(earnedXP);
+      get().showNotification('Focus Session Complete! 🎉', `+${earnedXP} XP Earned. Keep it up!`, 'success');
+    } else {
+      get().showNotification('Session Saved', 'No XP earned due to Zen Lock penalties.', 'warning');
+    }
+    get().updateStreak();
+
+    // 2. Background sync to Supabase if authenticated
+    if (state.user && !state.user.id.startsWith('guest-')) {
+      try {
+        await supabase
+          .from('study_sessions')
+          .insert([
+            {
+              user_id: state.user.id,
+              subject: state.selectedSubject,
+              duration_minutes: durationMinutes,
+              session_type: 'Focus'
+            }
+          ]);
+      } catch (err) {
+        console.warn('Background Supabase session sync note:', err);
       }
-    } catch (err) {
-      console.error('Supabase error:', err);
     }
   },
 
