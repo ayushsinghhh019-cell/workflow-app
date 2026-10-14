@@ -46,21 +46,20 @@ export default function FoundersHub({ setCurrentPage }: FoundersHubProps) {
 
   return (
     <>
-      {/* Top Header Command Bar Trigger Pill */}
+      {/* Top Header Command Bar Trigger (Premium Three Horizontal Bars) */}
       <div className="fixed top-4 right-4 md:right-8 z-40 flex items-center gap-2">
         <motion.button
-          whileHover={{ scale: 1.05 }}
-          whileTap={{ scale: 0.95 }}
+          whileHover={{ scale: 1.08 }}
+          whileTap={{ scale: 0.92 }}
           onClick={() => setIsOpen(true)}
-          className="glass-card px-4 py-2 rounded-full border border-purple-500/30 bg-purple-950/40 hover:bg-purple-900/60 backdrop-blur-xl shadow-glow-sm flex items-center gap-2.5 transition-all text-white"
+          title="Menu & Founder's Hub"
+          className="w-11 h-11 rounded-2xl border border-white/10 hover:border-purple-500/40 bg-dark-950/70 hover:bg-purple-950/40 backdrop-blur-xl shadow-glow-sm flex items-center justify-center transition-all text-white group"
         >
-          <div className="w-6 h-6 rounded-full bg-gradient-to-br from-purple-500 to-cyan-500 flex items-center justify-center text-xs font-bold text-white shadow-glow-sm">
-            A
+          <div className="flex flex-col gap-1.5 items-end justify-center w-5">
+            <span className="w-5 h-0.5 rounded-full bg-gradient-to-r from-purple-400 to-cyan-400 group-hover:shadow-[0_0_8px_rgba(168,85,247,0.8)] transition-all"></span>
+            <span className="w-3.5 h-0.5 rounded-full bg-gradient-to-r from-purple-400 to-cyan-400 group-hover:w-5 group-hover:shadow-[0_0_8px_rgba(168,85,247,0.8)] transition-all"></span>
+            <span className="w-5 h-0.5 rounded-full bg-gradient-to-r from-purple-400 to-cyan-400 group-hover:shadow-[0_0_8px_rgba(168,85,247,0.8)] transition-all"></span>
           </div>
-          <span className="text-xs font-bold tracking-wide hidden sm:inline text-purple-200">Founder's Hub</span>
-          <span className="text-[10px] bg-purple-500/30 text-purple-300 font-extrabold px-2 py-0.5 rounded-full border border-purple-500/40">
-            Ayush Raj ✦
-          </span>
         </motion.button>
       </div>
 
