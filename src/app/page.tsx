@@ -15,6 +15,7 @@ import Profile from '@/components/Profile';
 import Leaderboard from '@/components/Leaderboard';
 import AttendanceTracker from '@/components/AttendanceTracker';
 import MistakeNotebook from '@/components/MistakeNotebook';
+import FocusDuel from '@/components/FocusDuel';
 import FoundersHub from '@/components/FoundersHub';
 import Auth from '@/components/Auth';
 import Onboarding from '@/components/Onboarding';
@@ -26,8 +27,20 @@ export default function Home() {
   const [session, setSession] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [onboarded, setOnboarded] = useState<boolean | null>(null);
+  const [urlDuelCode, setUrlDuelCode] = useState<string | null>(null);
   
   const notification = useTimerStore((state) => state.notification);
+
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      const duel = params.get('duel');
+      if (duel) {
+        setUrlDuelCode(duel);
+        setCurrentPage('duel');
+      }
+    }
+  }, []);
 
   useEffect(() => {
     const initProfile = async (user: any) => {
@@ -119,6 +132,8 @@ export default function Home() {
         return <Dashboard setCurrentPage={setCurrentPage} />;
       case 'timer':
         return <StudyTimer />;
+      case 'duel':
+        return <FocusDuel initialRoomCode={urlDuelCode} />;
       case 'planner':
         return <AiPlanner />;
       case 'insights':

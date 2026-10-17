@@ -1,11 +1,11 @@
 'use client';
 
 import { motion } from 'framer-motion';
-import { LayoutDashboard, Timer, Calendar, BarChart3, MessageSquare, Target, User, Trophy, CalendarCheck, BookMarked } from 'lucide-react';
+import { LayoutDashboard, Timer, Calendar, BarChart3, MessageSquare, Target, User, Trophy, CalendarCheck, BookMarked, Swords } from 'lucide-react';
 import { useTimerStore } from '@/store/useTimerStore';
 import { useEffect } from 'react';
 
-export type PageId = 'dashboard' | 'timer' | 'planner' | 'insights' | 'tutor' | 'focus' | 'leaderboard' | 'attendance' | 'mistake_book' | 'profile';
+export type PageId = 'dashboard' | 'timer' | 'duel' | 'planner' | 'insights' | 'tutor' | 'focus' | 'leaderboard' | 'attendance' | 'mistake_book' | 'profile';
 
 interface SidebarProps {
   currentPage: PageId;
@@ -16,6 +16,7 @@ export default function Sidebar({ currentPage, setCurrentPage }: SidebarProps) {
   const navItems = [
     { id: 'dashboard', icon: LayoutDashboard, label: 'Dashboard' },
     { id: 'timer', icon: Timer, label: 'Timer' },
+    { id: 'duel', icon: Swords, label: 'Focus Duel' },
     { id: 'planner', icon: Calendar, label: 'Planner' },
     { id: 'mistake_book', icon: BookMarked, label: 'Error Matrix' },
     { id: 'leaderboard', icon: Trophy, label: 'Leaderboard' },

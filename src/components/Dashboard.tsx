@@ -1,7 +1,7 @@
 'use client';
 
 import { motion } from 'framer-motion';
-import { Play, Calendar, Target, Sparkles, Flame, Clock } from 'lucide-react';
+import { Play, Calendar, Target, Sparkles, Flame, Clock, Swords, BookMarked, CalendarCheck } from 'lucide-react';
 import { PageId } from '@/components/Sidebar';
 import { useState, useEffect } from 'react';
 import { supabase } from '@/lib/supabase';
@@ -199,21 +199,22 @@ export default function Dashboard({ setCurrentPage }: { setCurrentPage: (page: P
       </div>
 
       {/* Quick Actions */}
-      <motion.div variants={itemVariants} className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
+      <motion.div variants={itemVariants} className="grid grid-cols-2 md:grid-cols-4 gap-4 md:gap-6 mb-8">
         {[
-          { title: 'Start Study Session', icon: Play, color: 'from-purple-500/20 to-purple-600/20', border: 'border-purple-500/30', iconColor: 'text-purple-400', target: 'timer' as PageId },
-          { title: 'AI Planner', icon: Calendar, color: 'from-blue-500/20 to-blue-600/20', border: 'border-blue-500/30', iconColor: 'text-blue-400', target: 'planner' as PageId },
-          { title: 'Focus Mode', icon: Target, color: 'from-cyan-500/20 to-cyan-600/20', border: 'border-cyan-500/30', iconColor: 'text-cyan-400', target: 'focus' as PageId },
+          { title: 'Study Timer', icon: Play, color: 'from-purple-500/20 to-purple-600/20', border: 'border-purple-500/30', iconColor: 'text-purple-400', target: 'timer' as PageId },
+          { title: 'Focus Duel 1v1', icon: Swords, color: 'from-rose-500/20 to-purple-600/20', border: 'border-rose-500/30', iconColor: 'text-rose-400', target: 'duel' as PageId },
+          { title: 'The Bunk Meter', icon: CalendarCheck, color: 'from-emerald-500/20 to-teal-600/20', border: 'border-emerald-500/30', iconColor: 'text-emerald-400', target: 'attendance' as PageId },
+          { title: 'Error Matrix', icon: BookMarked, color: 'from-blue-500/20 to-cyan-600/20', border: 'border-blue-500/30', iconColor: 'text-cyan-400', target: 'mistake_book' as PageId },
         ].map((action, i) => (
           <button 
             key={i} 
             onClick={() => setCurrentPage(action.target)}
-            className={`glass-card p-4 flex items-center gap-4 bg-gradient-to-r ${action.color} border ${action.border} hover:scale-105 transition-transform duration-300 text-left`}
+            className={`glass-card p-4 flex flex-col sm:flex-row items-center sm:items-center gap-3 md:gap-4 bg-gradient-to-r ${action.color} border ${action.border} hover:scale-105 transition-transform duration-300 text-center sm:text-left`}
           >
-            <div className={`p-3 rounded-full bg-white/5 ${action.iconColor}`}>
-              <action.icon size={24} />
+            <div className={`p-2.5 sm:p-3 rounded-full bg-white/5 ${action.iconColor} shrink-0`}>
+              <action.icon size={22} />
             </div>
-            <span className="font-medium text-white/90">{action.title}</span>
+            <span className="font-bold text-xs sm:text-sm text-white/90">{action.title}</span>
           </button>
         ))}
       </motion.div>
