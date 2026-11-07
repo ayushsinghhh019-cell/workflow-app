@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { supabase } from '@/lib/supabase';
+import { useStreakStore } from '@/store/useStreakStore';
 
 interface TimerState {
   user: any | null;
@@ -125,6 +126,23 @@ export const useTimerStore = create<TimerState>((set, get) => ({
       get().showNotification('Session Saved', 'No XP earned due to Zen Lock penalties.', 'warning');
     }
     get().updateStreak();
+
+    // 2. Record streak via streak store
+    const streakResult = useStreakStore.getState().recordStudySession();
+    if (streakResult.milestoneUnlocked) {
+      const m = streakResult.milestoneUnlocked;
+      setTimeout(() => {
+        get().showNotification(
+          `${m.icon} ${m.label} Unlocked!`,
+          `${m.days}-day streak milestone — +${m.xpReward} XP Bonus!`,
+          'success'
+        );
+      }, 1500);
+    } else if (streakResult.streakBroken) {
+      setTimeout(() => {
+        get().showNotification('Streak Reset 💔', 'You missed a day. Build it back — you got this!', 'warning');
+      }, 1200);
+    }
 
     // 2. Background sync to Supabase if authenticated
     if (state.user && !state.user.id.startsWith('guest-')) {

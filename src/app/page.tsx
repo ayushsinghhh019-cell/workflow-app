@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { CheckCircle2, AlertTriangle, XCircle } from 'lucide-react';
 
@@ -26,10 +26,32 @@ export default function Home() {
   const [currentPage, setCurrentPage] = useState<PageId>('dashboard');
   const [session, setSession] = useState<any>(null);
   const [loading, setLoading] = useState(true);
-  const [onboarded, setOnboarded] = useState<boolean | null>(null);
+  const [onboarded, setOnboarded] = useState<boolean | null>(() => {
+    if (typeof window !== 'undefined') {
+      const isDone = localStorage.getItem('workflow_onboarded') === 'true' ||
+        Boolean(localStorage.getItem('workflow_name') && localStorage.getItem('workflow_exam'));
+      return isDone ? true : null;
+    }
+    return null;
+  });
   const [urlDuelCode, setUrlDuelCode] = useState<string | null>(null);
   
   const notification = useTimerStore((state) => state.notification);
+  const isActive = useTimerStore((state) => state.isActive);
+  const timeLeft = useTimerStore((state) => state.timeLeft);
+  const tick = useTimerStore((state) => state.tick);
+
+  // Global tick — survives page navigation since page.tsx never unmounts
+  const globalTickRef = useRef<NodeJS.Timeout | null>(null);
+  useEffect(() => {
+    if (globalTickRef.current) clearInterval(globalTickRef.current);
+    if (isActive && timeLeft > 0) {
+      globalTickRef.current = setInterval(() => tick(), 1000);
+    }
+    return () => {
+      if (globalTickRef.current) clearInterval(globalTickRef.current);
+    };
+  }, [isActive, timeLeft, tick]);
 
   useEffect(() => {
     if (typeof window !== 'undefined') {
@@ -45,30 +67,73 @@ export default function Home() {
   useEffect(() => {
     const initProfile = async (user: any) => {
       if (!user) return;
+
+      const localOnboarded = typeof window !== 'undefined' && (
+        localStorage.getItem(`workflow_onboarded_${user.id}`) === 'true' ||
+        localStorage.getItem('workflow_onboarded') === 'true' ||
+        Boolean(localStorage.getItem('workflow_name') && localStorage.getItem('workflow_exam'))
+      );
+
+      // If user has already onboarded locally, set it immediately so there's zero flash or re-prompt
+      if (localOnboarded) {
+        setOnboarded(true);
+      }
+
       try {
-        const { data: existing } = await supabase
+        const { data: existing, error } = await supabase
           .from('user_profiles')
-          .select('id')
+          .select('id, full_name, onboarded')
           .eq('id', user.id)
-          .single();
+          .maybeSingle();
+
+        if (error) {
+          console.warn('Profile init note (query error):', error);
+          // Don't trap the user in onboarding on query errors if they completed it
+          setOnboarded(localOnboarded ? true : false);
+          return;
+        }
 
         if (!existing) {
-          // Insert initial profile if not present
+          const defaultName = (typeof window !== 'undefined' ? localStorage.getItem('workflow_name') : null) ||
+            user.user_metadata?.full_name ||
+            user.email?.split('@')[0] ||
+            'Student';
+
           await supabase.from('user_profiles').insert({
             id: user.id,
             email: user.email,
-            full_name: user.user_metadata?.full_name || user.email?.split('@')[0] || 'Student',
+            full_name: defaultName,
             last_login_at: new Date().toISOString(),
-            onboarded: true
+            onboarded: localOnboarded
           });
+
+          setOnboarded(localOnboarded ? true : false);
         } else {
-          await supabase.from('user_profiles').update({
-            last_login_at: new Date().toISOString()
-          }).eq('id', user.id);
+          // If profile exists
+          if (existing.full_name && typeof window !== 'undefined' && !localStorage.getItem('workflow_name')) {
+            localStorage.setItem('workflow_name', existing.full_name);
+          }
+
+          const isUserOnboarded = existing.onboarded === true || localOnboarded;
+
+          // Sync local completion to Supabase if DB didn't reflect it
+          if (localOnboarded && existing.onboarded !== true) {
+            await supabase.from('user_profiles').update({
+              onboarded: true,
+              last_login_at: new Date().toISOString()
+            }).eq('id', user.id);
+          }
+
+          if (isUserOnboarded && typeof window !== 'undefined') {
+            localStorage.setItem('workflow_onboarded', 'true');
+            localStorage.setItem(`workflow_onboarded_${user.id}`, 'true');
+          }
+
+          setOnboarded(isUserOnboarded);
         }
       } catch (err) {
-        // Non-blocking catch to ensure app never hangs
         console.warn('Profile init note:', err);
+        setOnboarded(localOnboarded ? true : false);
       }
     };
 
@@ -91,8 +156,7 @@ export default function Home() {
         if (active) {
           setSession(active);
           useTimerStore.getState().setUser(active.user || null);
-          initProfile(active.user);
-          setOnboarded(true);
+          await initProfile(active.user); // sets onboarded state inside
         }
       } catch (e) {
         console.warn('Session restore note:', e);
@@ -112,8 +176,7 @@ export default function Home() {
         try {
           localStorage.setItem('workflow_session', JSON.stringify(newSession));
         } catch (e) {}
-        initProfile(newSession.user);
-        setOnboarded(true);
+        initProfile(newSession.user); // sets onboarded state inside
       } else if (_event === 'SIGNED_OUT') {
         setSession(null);
         useTimerStore.getState().setUser(null);
@@ -157,11 +220,19 @@ export default function Home() {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-dark-950 flex flex-col items-center justify-center gap-4 text-white">
-        <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-purple-500 to-cyan-500 flex items-center justify-center text-xl font-bold shadow-glow-md animate-pulse">
+      <div
+        className="min-h-screen flex flex-col items-center justify-center gap-4"
+        style={{ background: 'var(--surface-0)', color: 'var(--text-1)' }}
+      >
+        <div
+          className="w-11 h-11 rounded-xl flex items-center justify-center text-lg font-bold text-white shadow-sm animate-pulse"
+          style={{ background: 'var(--accent)' }}
+        >
           W
         </div>
-        <div className="text-sm text-white/60 font-medium tracking-wide">Loading Work Flow AI...</div>
+        <div className="text-xs font-medium tracking-wider uppercase" style={{ color: 'var(--text-3)' }}>
+          Loading Work Flow AI...
+        </div>
       </div>
     );
   }
@@ -175,12 +246,10 @@ export default function Home() {
   }
 
   return (
-    <main className="min-h-screen bg-dark-950 flex relative overflow-hidden">
-      {/* Global Background Effects */}
-      <div className="fixed inset-0 pointer-events-none z-0">
-        <div className="absolute top-[-10%] left-[-10%] w-[40%] h-[40%] bg-purple-900/20 rounded-full blur-[120px] mix-blend-screen"></div>
-        <div className="absolute bottom-[-10%] right-[-10%] w-[40%] h-[40%] bg-blue-900/20 rounded-full blur-[120px] mix-blend-screen"></div>
-      </div>
+    <main
+      className="min-h-screen flex relative overflow-hidden"
+      style={{ background: 'var(--surface-0)', color: 'var(--text-1)' }}
+    >
 
       {/* Global Toast Notification */}
       <AnimatePresence>

@@ -46,19 +46,24 @@ export default function FoundersHub({ setCurrentPage }: FoundersHubProps) {
 
   return (
     <>
-      {/* Top Header Command Bar Trigger (Premium Three Horizontal Bars) */}
+      {/* Top Header Command Bar Trigger (Clean SaaS 3-bar icon) */}
       <div className="fixed top-4 right-4 md:right-8 z-40 flex items-center gap-2">
         <motion.button
-          whileHover={{ scale: 1.08 }}
-          whileTap={{ scale: 0.92 }}
+          whileHover={{ scale: 1.04 }}
+          whileTap={{ scale: 0.95 }}
           onClick={() => setIsOpen(true)}
           title="Menu & Founder's Hub"
-          className="w-11 h-11 rounded-2xl border border-white/10 hover:border-purple-500/40 bg-dark-950/70 hover:bg-purple-950/40 backdrop-blur-xl shadow-glow-sm flex items-center justify-center transition-all text-white group"
+          className="w-9 h-9 rounded-xl flex items-center justify-center transition-all shadow-sm"
+          style={{
+            background: 'var(--surface-2)',
+            border: '1px solid var(--border-default)',
+            color: 'var(--text-1)',
+          }}
         >
-          <div className="flex flex-col gap-1.5 items-end justify-center w-5">
-            <span className="w-5 h-0.5 rounded-full bg-gradient-to-r from-purple-400 to-cyan-400 group-hover:shadow-[0_0_8px_rgba(168,85,247,0.8)] transition-all"></span>
-            <span className="w-3.5 h-0.5 rounded-full bg-gradient-to-r from-purple-400 to-cyan-400 group-hover:w-5 group-hover:shadow-[0_0_8px_rgba(168,85,247,0.8)] transition-all"></span>
-            <span className="w-5 h-0.5 rounded-full bg-gradient-to-r from-purple-400 to-cyan-400 group-hover:shadow-[0_0_8px_rgba(168,85,247,0.8)] transition-all"></span>
+          <div className="flex flex-col gap-1 items-end justify-center w-4">
+            <span className="w-4 h-0.5 rounded-full transition-all" style={{ background: 'var(--text-1)' }}></span>
+            <span className="w-3 h-0.5 rounded-full transition-all" style={{ background: 'var(--text-2)' }}></span>
+            <span className="w-4 h-0.5 rounded-full transition-all" style={{ background: 'var(--text-1)' }}></span>
           </div>
         </motion.button>
       </div>

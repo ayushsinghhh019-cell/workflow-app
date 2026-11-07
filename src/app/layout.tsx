@@ -31,12 +31,18 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="en" className="dark">
+    <html lang="en" data-theme="dark">
       <head>
         <link rel="icon" href="/icon.svg" type="image/svg+xml" />
         <link rel="manifest" href="/manifest.json" />
+        {/* Anti-flash: apply saved theme before first paint */}
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `(function(){try{var t=localStorage.getItem('workflow_theme');if(t==='light'){document.documentElement.setAttribute('data-theme','light');document.documentElement.classList.add('light');}else{document.documentElement.setAttribute('data-theme','dark');document.documentElement.classList.add('dark');}}catch(e){}})();`
+          }}
+        />
       </head>
-      <body className="bg-[#030014] text-white selection:bg-purple-500 selection:text-white">
+      <body className="selection:bg-indigo-200 selection:text-indigo-900" style={{ background: 'var(--color-bg-base)', color: 'var(--color-text-primary)' }}>
         {children}
       </body>
     </html>

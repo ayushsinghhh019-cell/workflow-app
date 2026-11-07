@@ -191,7 +191,16 @@ export default function FocusDuel({ initialRoomCode }: FocusDuelProps) {
     navigator.clipboard.writeText(message);
     setCopiedLink(true);
     setTimeout(() => setCopiedLink(false), 2500);
-    showNotification('Challenge Link Copied! ⚔️', 'Send it on WhatsApp or Discord.', 'success');
+    showNotification('Challenge Link Copied! ⚔️', 'Send it to your friend or group.', 'success');
+  };
+
+  const handleWhatsAppShare = () => {
+    const inviteUrl = typeof window !== 'undefined' ? `${window.location.origin}/?duel=${roomCode}` : '';
+    const message = `⚔️ I challenge you to a ${selectedDuration}m Focus Duel on Work Flow AI! ${selectedWager} XP on the line. Bet you quit first.\n\nJoin room: ${inviteUrl}`;
+    const waUrl = `https://api.whatsapp.com/send?text=${encodeURIComponent(message)}`;
+    if (typeof window !== 'undefined') {
+      window.open(waUrl, '_blank');
+    }
   };
 
   const formatTimer = (seconds: number) => {
@@ -363,13 +372,20 @@ export default function FocusDuel({ initialRoomCode }: FocusDuelProps) {
                   </p>
                 </div>
 
-                <div className="flex gap-2">
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <button
+                    onClick={handleWhatsAppShare}
+                    className="flex-1 py-3 px-3 rounded-xl bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 font-bold text-xs transition-colors flex items-center justify-center gap-1.5 border border-emerald-500/30"
+                  >
+                    <Share2 size={14} /> WhatsApp Invite
+                  </button>
+
                   <button
                     onClick={handleCopyInvite}
-                    className="flex-1 py-3 px-3 rounded-xl bg-white/10 hover:bg-white/20 text-white font-bold text-xs transition-colors flex items-center justify-center gap-2 border border-white/10"
+                    className="py-3 px-3 rounded-xl bg-white/10 hover:bg-white/20 text-white font-bold text-xs transition-colors flex items-center justify-center gap-1.5 border border-white/10"
                   >
                     {copiedLink ? <Check size={14} className="text-emerald-400" /> : <Copy size={14} />}
-                    {copiedLink ? 'Copied Link!' : 'Copy WhatsApp Challenge'}
+                    {copiedLink ? 'Copied!' : 'Copy Link'}
                   </button>
 
                   <button

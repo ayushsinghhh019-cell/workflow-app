@@ -81,8 +81,11 @@ export default function Profile() {
   const handleNameSave = async () => {
     setIsEditingName(false);
     if (user && fullName.trim()) {
+      const trimmed = fullName.trim();
+      localStorage.setItem('workflow_name', trimmed);
       try {
-        await supabase.from('user_profiles').update({ full_name: fullName.trim() }).eq('id', user.id);
+        await supabase.from('user_profiles').update({ full_name: trimmed }).eq('id', user.id);
+        await supabase.auth.updateUser({ data: { full_name: trimmed } }).catch(() => {});
       } catch (e) {}
       showNotification('Profile Updated', 'Your name has been saved.', 'success');
     }

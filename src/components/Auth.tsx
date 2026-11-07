@@ -163,61 +163,71 @@ export default function Auth({ onAuthSuccess }: AuthProps) {
   };
 
   return (
-    <div className="min-h-screen bg-dark-950 flex items-center justify-center relative overflow-hidden p-4">
-      {/* Lightweight, high-performance background gradient (no laggy filter blurs) */}
-      <div className="absolute inset-0 z-0 pointer-events-none">
-        <div className="absolute top-0 left-1/4 w-96 h-96 bg-purple-600/10 rounded-full mix-blend-screen pointer-events-none" />
-        <div className="absolute bottom-0 right-1/4 w-96 h-96 bg-cyan-600/10 rounded-full mix-blend-screen pointer-events-none" />
-      </div>
-
+    <div
+      className="min-h-screen flex items-center justify-center p-4"
+      style={{ background: 'var(--surface-0)', color: 'var(--text-1)' }}
+    >
       {/* Main Card */}
-      <motion.div 
-        initial={{ opacity: 0, y: 20 }}
+      <motion.div
+        initial={{ opacity: 0, y: 16 }}
         animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.4, ease: "easeOut" }}
-        className="w-full max-w-md z-10"
+        transition={{ duration: 0.3, ease: 'easeOut' }}
+        className="w-full max-w-md"
       >
-        <div className="glass-card p-6 sm:p-8 relative overflow-hidden border border-purple-500/20 shadow-2xl rounded-3xl bg-dark-900/90 backdrop-blur-xl">
-          <div className="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-purple-500 via-indigo-500 to-cyan-500" />
-          
+        <div
+          className="card p-6 sm:p-8 relative overflow-hidden"
+          style={{
+            background: 'var(--surface-2)',
+            borderColor: 'var(--border-default)',
+            boxShadow: 'var(--shadow-lg)',
+          }}
+        >
           {/* Header & Branding */}
           <div className="text-center mb-6">
-            <div className="w-14 h-14 bg-gradient-to-br from-purple-500 to-indigo-600 rounded-2xl mx-auto flex items-center justify-center mb-3 shadow-glow-sm">
-              <Zap className="text-white" size={28} />
+            <div
+              className="w-12 h-12 rounded-xl mx-auto flex items-center justify-center mb-3 shadow-sm"
+              style={{ background: 'var(--accent)' }}
+            >
+              <Zap className="text-white" size={24} />
             </div>
-            <h1 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight flex items-center justify-center gap-2">
-              WORK FLOW
-              <span className="text-xs bg-purple-500/20 text-purple-300 border border-purple-500/30 px-2 py-0.5 rounded-full font-bold">
-                PRO
-              </span>
+            <h1 className="text-2xl font-bold tracking-tight" style={{ color: 'var(--text-1)' }}>
+              Work Flow AI
             </h1>
-            <p className="text-white/50 text-xs sm:text-sm mt-1">Productivity OS for Indian Students (JEE, NEET & Boards)</p>
+            <p className="text-xs mt-1" style={{ color: 'var(--text-3)' }}>
+              Cognitive performance OS for competitive exams & deep work
+            </p>
           </div>
 
-          {/* 1-CLICK INSTANT DEMO BUTTON (Primary quick entry) */}
+          {/* 1-CLICK INSTANT DEMO BUTTON */}
           <button
             type="button"
             onClick={handleDemoAccess}
             disabled={demoLoading || loading}
-            className="w-full mb-5 flex items-center justify-center gap-2.5 bg-gradient-to-r from-purple-600 via-indigo-600 to-purple-600 hover:from-purple-500 hover:to-indigo-500 text-white font-extrabold py-3.5 px-4 rounded-xl shadow-glow-sm hover:scale-[1.01] active:scale-[0.99] transition-all text-sm border border-purple-400/30"
+            className="btn-primary w-full mb-4"
+            style={{ height: 44, fontSize: 14 }}
           >
             {demoLoading ? (
-              <Loader2 size={18} className="animate-spin" />
+              <Loader2 size={16} className="animate-spin" />
             ) : (
               <>
-                <Sparkles size={18} className="text-amber-300" />
+                <Sparkles size={16} />
                 <span>Enter in 1-Click (Instant Demo)</span>
               </>
             )}
           </button>
 
           {/* Divider */}
-          <div className="relative mb-5">
+          <div className="relative mb-4">
             <div className="absolute inset-0 flex items-center">
-              <div className="w-full border-t border-white/10" />
+              <div className="w-full" style={{ borderTop: '1px solid var(--border-default)' }} />
             </div>
-            <div className="relative flex justify-center text-xs">
-              <span className="px-3 bg-dark-900 text-white/40 uppercase tracking-wider font-semibold">Or Sign In with</span>
+            <div className="relative flex justify-center text-[10px]">
+              <span
+                className="px-2 font-semibold uppercase tracking-wider"
+                style={{ background: 'var(--surface-2)', color: 'var(--text-3)' }}
+              >
+                Or continue with
+              </span>
             </div>
           </div>
 
@@ -226,7 +236,13 @@ export default function Auth({ onAuthSuccess }: AuthProps) {
             type="button"
             onClick={handleGoogleSignIn}
             disabled={loading || demoLoading}
-            className="w-full mb-4 flex items-center justify-center gap-3 bg-white hover:bg-gray-100 text-gray-900 font-bold py-3 px-4 rounded-xl transition-all text-sm disabled:opacity-50"
+            className="w-full mb-4 flex items-center justify-center gap-2.5 rounded-xl font-medium text-xs transition-colors"
+            style={{
+              height: 40,
+              background: 'var(--surface-3)',
+              color: 'var(--text-1)',
+              border: '1px solid var(--border-default)',
+            }}
           >
             <svg className="w-4 h-4" viewBox="0 0 24 24">
               <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
@@ -240,54 +256,74 @@ export default function Auth({ onAuthSuccess }: AuthProps) {
           {/* Email / Password Form */}
           <form onSubmit={handleSubmit} className="space-y-3">
             <div>
-              <label className="block text-[11px] font-bold text-white/50 mb-1 uppercase tracking-wider">Email</label>
+              <label className="block text-[10px] font-bold uppercase tracking-wider mb-1" style={{ color: 'var(--text-3)' }}>
+                Email
+              </label>
               <div className="relative">
                 <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-                  <Mail size={15} className="text-white/40" />
+                  <Mail size={14} style={{ color: 'var(--text-3)' }} />
                 </div>
-                <input 
-                  type="email" 
+                <input
+                  type="email"
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  className="w-full bg-white/5 border border-white/10 rounded-xl py-2.5 pl-9 pr-3 text-white text-sm placeholder-white/30 focus:outline-none focus:border-purple-500/50 transition-all"
-                  placeholder="student@coaching.com"
+                  className="w-full rounded-xl py-2 pl-9 pr-3 text-xs font-medium focus:outline-none transition-all"
+                  style={{
+                    background: 'var(--surface-3)',
+                    border: '1px solid var(--border-default)',
+                    color: 'var(--text-1)',
+                  }}
+                  placeholder="student@example.com"
                 />
               </div>
             </div>
 
             <div>
-              <label className="block text-[11px] font-bold text-white/50 mb-1 uppercase tracking-wider">Password</label>
+              <label className="block text-[10px] font-bold uppercase tracking-wider mb-1" style={{ color: 'var(--text-3)' }}>
+                Password
+              </label>
               <div className="relative">
                 <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-                  <Lock size={15} className="text-white/40" />
+                  <Lock size={14} style={{ color: 'var(--text-3)' }} />
                 </div>
-                <input 
-                  type="password" 
+                <input
+                  type="password"
                   required
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  className="w-full bg-white/5 border border-white/10 rounded-xl py-2.5 pl-9 pr-3 text-white text-sm placeholder-white/30 focus:outline-none focus:border-purple-500/50 transition-all"
+                  className="w-full rounded-xl py-2 pl-9 pr-3 text-xs font-medium focus:outline-none transition-all"
+                  style={{
+                    background: 'var(--surface-3)',
+                    border: '1px solid var(--border-default)',
+                    color: 'var(--text-1)',
+                  }}
                   placeholder="••••••••"
                 />
               </div>
             </div>
 
             {error && (
-              <div className="p-3 bg-red-500/10 border border-red-500/20 rounded-xl text-red-300 text-xs text-center leading-relaxed">
+              <div
+                className="p-2.5 rounded-xl text-xs text-center leading-relaxed font-medium"
+                style={{ background: 'rgba(239,68,68,0.1)', color: '#ef4444', border: '1px solid rgba(239,68,68,0.2)' }}
+              >
                 {error}
               </div>
             )}
 
-            <button 
+            <button
               type="submit"
               disabled={loading || demoLoading}
-              className="w-full flex items-center justify-center gap-2 bg-white/10 hover:bg-white/15 text-white font-bold py-2.5 px-4 rounded-xl border border-white/10 transition-all text-sm disabled:opacity-50 mt-1"
+              className="btn-secondary w-full"
+              style={{ height: 40, fontSize: 13 }}
             >
-              {loading ? <Loader2 size={16} className="animate-spin" /> : (
+              {loading ? (
+                <Loader2 size={15} className="animate-spin" />
+              ) : (
                 <>
-                  <span>{isLogin ? 'Sign In with Email' : 'Create Free Account'}</span>
-                  <ArrowRight size={15} />
+                  <span>{isLogin ? 'Sign In with Email' : 'Create Account'}</span>
+                  <ArrowRight size={14} />
                 </>
               )}
             </button>
@@ -295,16 +331,18 @@ export default function Auth({ onAuthSuccess }: AuthProps) {
 
           {/* Toggle Login / Signup */}
           <div className="mt-4 text-center">
-            <button 
+            <button
               type="button"
               onClick={() => { setIsLogin(!isLogin); setError(null); }}
-              className="text-white/40 text-xs hover:text-white transition-colors font-medium"
+              className="text-xs font-medium transition-colors"
+              style={{ color: 'var(--text-3)' }}
             >
-              {isLogin ? "Need a new account? Switch to Sign Up" : "Already registered? Switch to Sign In"}
+              {isLogin ? "Need an account? Switch to Sign Up" : "Already registered? Switch to Sign In"}
             </button>
           </div>
         </div>
       </motion.div>
     </div>
+  );
   );
 }

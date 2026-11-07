@@ -2,7 +2,17 @@
 
 import { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
-import { Activity, Brain, TrendingUp, Clock, Flame, Target } from 'lucide-react';
+import {
+  BarChart3,
+  Brain,
+  Clock,
+  Flame,
+  Zap,
+  TrendingUp,
+  Calendar,
+  Sparkles,
+  ArrowUpRight
+} from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { useTimerStore } from '@/store/useTimerStore';
 
@@ -12,21 +22,33 @@ interface StudySession {
   subject: string;
 }
 
+const stagger = {
+  hidden: { opacity: 0 },
+  show: { opacity: 1, transition: { staggerChildren: 0.05 } },
+};
+
+const fadeUp = {
+  hidden: { opacity: 0, y: 12 },
+  show: { opacity: 1, y: 0, transition: { duration: 0.3, ease: 'easeOut' } },
+};
+
 export default function AiInsights() {
   const { user, xp, currentStreak } = useTimerStore();
   const [loading, setLoading] = useState(true);
   const [sessions, setSessions] = useState<StudySession[]>([]);
-  const [subjectData, setSubjectData] = useState<{subject: string, minutes: number}[]>([]);
+  const [subjectData, setSubjectData] = useState<{ subject: string; minutes: number }[]>([]);
   const [weeklyTotal, setWeeklyTotal] = useState(0);
 
   useEffect(() => {
     async function fetchAnalytics() {
-      if (!user) return;
+      if (!user) {
+        setLoading(false);
+        return;
+      }
       try {
-        // Fetch sessions from the last 7 days
         const sevenDaysAgo = new Date();
         sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
-        
+
         const { data, error } = await supabase
           .from('study_sessions')
           .select('created_at, duration_minutes, subject')
@@ -39,14 +61,12 @@ export default function AiInsights() {
         const fetchedSessions = data || [];
         setSessions(fetchedSessions);
 
-        // Calculate total weekly time
-        const total = fetchedSessions.reduce((acc, curr) => acc + curr.duration_minutes, 0);
+        const total = fetchedSessions.reduce((acc, curr) => acc + (curr.duration_minutes || 0), 0);
         setWeeklyTotal(total);
 
-        // Aggregate by subject
         const subjectMap: Record<string, number> = {};
-        fetchedSessions.forEach(session => {
-          subjectMap[session.subject] = (subjectMap[session.subject] || 0) + session.duration_minutes;
+        fetchedSessions.forEach((session) => {
+          subjectMap[session.subject] = (subjectMap[session.subject] || 0) + (session.duration_minutes || 0);
         });
 
         const sortedSubjects = Object.entries(subjectMap)
@@ -55,7 +75,7 @@ export default function AiInsights() {
 
         setSubjectData(sortedSubjects);
       } catch (err) {
-        console.error('Error fetching analytics:', err);
+        console.warn('Analytics fetch note:', err);
       } finally {
         setLoading(false);
       }
@@ -65,139 +85,279 @@ export default function AiInsights() {
   }, [user]);
 
   const generateAIAnalysis = () => {
-    if (weeklyTotal === 0) return "Our AI is waiting for data! Start a focus session to generate your personalized performance analysis.";
-    if (subjectData.length === 1) return `You have laser focus on ${subjectData[0].subject}, but make sure you aren't neglecting your other subjects. A balanced workflow prevents burnout!`;
-    return `Great consistency! You're prioritizing ${subjectData[0]?.subject} heavily (${Math.round((subjectData[0]?.minutes / weeklyTotal) * 100)}% of your time). Keep maintaining your ${currentStreak}-day streak to maximize your memory retention.`;
+    if (weeklyTotal === 0) {
+      return 'Telemetry data is pending. Complete your first focus session today to activate dynamic cognitive load telemetry.';
+    }
+    if (subjectData.length === 1) {
+      return `High single-subject density detected in ${subjectData[0].subject}. Introducing interleaved rotation across 2–3 subjects will prevent cognitive fatigue and improve long-term retention.`;
+    }
+    const topSubject = subjectData[0];
+    const topPct = Math.round((topSubject.minutes / weeklyTotal) * 100);
+    return `Strong weekly momentum. ${topSubject.subject} constitutes ${topPct}% of your total focus. Maintaining your ${currentStreak}-day streak sustains optimal synaptic consolidation.`;
   };
 
   const formatHours = (minutes: number) => {
     const hrs = Math.floor(minutes / 60);
     const mins = minutes % 60;
-    return hrs > 0 ? `${hrs}h ${mins}m` : `${mins}m`;
+    if (hrs === 0) return `${mins}m`;
+    return `${hrs}h ${mins}m`;
   };
 
+  const avgDailyMinutes = Math.round(weeklyTotal / 7);
+
+  const colors = [
+    'var(--accent)',
+    '#0ea5e9',
+    '#10b981',
+    '#f59e0b',
+    '#ec4899',
+    '#8b5cf6',
+  ];
+
   return (
-    <div className="p-8 max-w-5xl mx-auto w-full h-full flex flex-col gap-6">
-      
-      <div className="flex items-center gap-4 mb-2">
-        <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-cyan-500 to-blue-600 flex items-center justify-center shadow-glow-sm relative">
-          <Activity size={24} className="text-white" />
-        </div>
+    <motion.div
+      variants={stagger}
+      initial="hidden"
+      animate="show"
+      className="p-6 md:p-8 max-w-5xl mx-auto w-full space-y-6"
+    >
+      {/* ── HEADER ── */}
+      <motion.div variants={fadeUp} className="flex flex-col md:flex-row md:items-end justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-extrabold text-transparent bg-clip-text bg-gradient-to-r from-white to-white/70">
+          <div className="flex items-center gap-2 mb-1">
+            <span className="text-xs font-semibold tracking-wider uppercase" style={{ color: 'var(--accent)' }}>
+              Cognitive Telemetry
+            </span>
+            <span className="text-xs px-2 py-0.5 rounded-full font-medium" style={{ background: 'var(--surface-3)', color: 'var(--text-3)' }}>
+              Past 7 Days
+            </span>
+          </div>
+          <h1 className="text-2xl md:text-3xl font-bold tracking-tight" style={{ color: 'var(--text-1)' }}>
             Study Analytics
           </h1>
-          <p className="text-white/50">Your personal performance telemetry.</p>
+          <p className="text-sm mt-1" style={{ color: 'var(--text-3)' }}>
+            Quantified focus telemetry, subject balance, and retention insights.
+          </p>
         </div>
-      </div>
+      </motion.div>
 
-      {loading ? (
-        <div className="flex-1 flex justify-center items-center">
-          <div className="w-8 h-8 border-4 border-cyan-500 border-t-transparent rounded-full animate-spin"></div>
+      {/* ── METRICS ROW ── */}
+      <motion.div variants={fadeUp} className="grid grid-cols-2 md:grid-cols-4 gap-3">
+        {[
+          {
+            label: '7-Day Focus Time',
+            value: formatHours(weeklyTotal),
+            sub: `${formatHours(avgDailyMinutes)}/day average`,
+            icon: Clock,
+            accent: 'var(--accent)',
+          },
+          {
+            label: 'Active Streak',
+            value: `${currentStreak} Days`,
+            sub: currentStreak > 0 ? 'Consistency on track 🔥' : 'Start streak today',
+            icon: Flame,
+            accent: '#f59e0b',
+          },
+          {
+            label: 'Total XP Earned',
+            value: xp.toLocaleString(),
+            sub: 'Cognitive score',
+            icon: Zap,
+            accent: '#8b5cf6',
+          },
+          {
+            label: 'Focus Sessions',
+            value: `${sessions.length}`,
+            sub: 'Deep work blocks',
+            icon: TrendingUp,
+            accent: '#0ea5e9',
+          },
+        ].map((stat) => (
+          <div key={stat.label} className="card p-4 flex flex-col justify-between">
+            <div className="flex items-center justify-between mb-3">
+              <span className="text-xs font-semibold uppercase tracking-wider" style={{ color: 'var(--text-3)' }}>
+                {stat.label}
+              </span>
+              <div
+                className="w-7 h-7 rounded-lg flex items-center justify-center"
+                style={{ background: `${stat.accent}15` }}
+              >
+                <stat.icon size={14} style={{ color: stat.accent }} />
+              </div>
+            </div>
+            <div>
+              <p className="text-2xl font-bold tracking-tight" style={{ color: 'var(--text-1)' }}>
+                {stat.value}
+              </p>
+              <p className="text-xs mt-0.5" style={{ color: 'var(--text-3)' }}>
+                {stat.sub}
+              </p>
+            </div>
+          </div>
+        ))}
+      </motion.div>
+
+      {/* ── AI ANALYSIS CALLOUT (Clean SaaS, no tacky blobs) ── */}
+      <motion.div variants={fadeUp} className="card p-5 relative overflow-hidden" style={{ borderColor: 'var(--border-strong)' }}>
+        <div className="flex items-start gap-4">
+          <div
+            className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 mt-0.5"
+            style={{ background: 'var(--accent-subtle)' }}
+          >
+            <Brain size={20} style={{ color: 'var(--accent)' }} />
+          </div>
+          <div className="space-y-1 flex-1">
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-bold uppercase tracking-wider" style={{ color: 'var(--accent)' }}>
+                Nova AI Telemetry Engine
+              </span>
+              <span className="text-[10px] px-2 py-0.5 rounded font-mono font-medium" style={{ background: 'var(--surface-4)', color: 'var(--text-2)' }}>
+                Active Insight
+              </span>
+            </div>
+            <p className="text-sm font-medium leading-relaxed" style={{ color: 'var(--text-1)' }}>
+              {generateAIAnalysis()}
+            </p>
+          </div>
         </div>
-      ) : (
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          
-          {/* Left Column: Stats & AI */}
-          <div className="lg:col-span-2 flex flex-col gap-6">
-            
-            {/* Top Stats Row */}
-            <div className="grid grid-cols-3 gap-4">
-              <motion.div initial={{opacity:0, y:20}} animate={{opacity:1, y:0}} className="glass-card p-5 rounded-2xl border border-white/10 bg-white/5">
-                <Clock className="text-cyan-400 mb-2" size={20} />
-                <div className="text-sm text-white/50 mb-1">7-Day Focus Time</div>
-                <div className="text-2xl font-bold text-white">{formatHours(weeklyTotal)}</div>
-              </motion.div>
-              
-              <motion.div initial={{opacity:0, y:20}} animate={{opacity:1, y:0}} transition={{delay:0.1}} className="glass-card p-5 rounded-2xl border border-white/10 bg-white/5">
-                <Flame className="text-amber-500 mb-2" size={20} />
-                <div className="text-sm text-white/50 mb-1">Current Streak</div>
-                <div className="text-2xl font-bold text-white">{currentStreak} Days</div>
-              </motion.div>
+      </motion.div>
 
-              <motion.div initial={{opacity:0, y:20}} animate={{opacity:1, y:0}} transition={{delay:0.2}} className="glass-card p-5 rounded-2xl border border-white/10 bg-white/5">
-                <Target className="text-purple-400 mb-2" size={20} />
-                <div className="text-sm text-white/50 mb-1">Total XP</div>
-                <div className="text-2xl font-bold text-white">{xp.toLocaleString()}</div>
-              </motion.div>
+      {/* ── MAIN 2-COLUMN SECTION ── */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        {/* Subject Breakdown (2 cols) */}
+        <motion.div variants={fadeUp} className="lg:col-span-2 card p-5 flex flex-col justify-between">
+          <div>
+            <div className="flex items-center justify-between mb-5">
+              <div className="flex items-center gap-2">
+                <BarChart3 size={18} style={{ color: 'var(--accent)' }} />
+                <h3 className="text-sm font-semibold" style={{ color: 'var(--text-1)' }}>
+                  Subject Allocation
+                </h3>
+              </div>
+              <span className="text-xs" style={{ color: 'var(--text-3)' }}>
+                {subjectData.length} active subject{subjectData.length !== 1 ? 's' : ''}
+              </span>
             </div>
 
-            {/* AI Insights Card */}
-            <motion.div initial={{opacity:0, y:20}} animate={{opacity:1, y:0}} transition={{delay:0.3}} className="glass-card p-6 rounded-2xl border border-purple-500/30 bg-gradient-to-br from-purple-900/20 to-blue-900/10 relative overflow-hidden">
-              <div className="absolute top-0 right-0 p-4 opacity-10 pointer-events-none">
-                <Brain size={120} />
+            {loading ? (
+              <div className="space-y-4">
+                {[1, 2, 3].map((i) => (
+                  <div key={i} className="h-10 rounded-xl animate-pulse" style={{ background: 'var(--surface-3)' }} />
+                ))}
               </div>
-              <div className="flex items-center gap-2 mb-4">
-                <Brain className="text-purple-400" size={24} />
-                <h2 className="text-lg font-bold text-white">Nova AI Analysis</h2>
-              </div>
-              <p className="text-white/80 leading-relaxed relative z-10 text-lg">
-                "{generateAIAnalysis()}"
-              </p>
-            </motion.div>
+            ) : subjectData.length > 0 ? (
+              <div className="space-y-4">
+                {subjectData.map((item, index) => {
+                  const percentage = weeklyTotal > 0 ? Math.round((item.minutes / weeklyTotal) * 100) : 0;
+                  const barColor = colors[index % colors.length];
 
-            {/* Subject Distribution */}
-            <motion.div initial={{opacity:0, y:20}} animate={{opacity:1, y:0}} transition={{delay:0.4}} className="glass-card p-6 rounded-2xl border border-white/10 bg-white/5 flex-1">
-              <h2 className="text-lg font-bold text-white mb-6 flex items-center gap-2">
-                <TrendingUp size={20} className="text-cyan-400" /> Subject Focus Distribution
-              </h2>
-              
-              {subjectData.length > 0 ? (
-                <div className="space-y-4">
-                  {subjectData.map((item, index) => {
-                    const percentage = Math.round((item.minutes / weeklyTotal) * 100);
-                    return (
-                      <div key={item.subject} className="flex items-center gap-4">
-                        <div className="w-24 text-sm font-medium text-white/70 truncate">{item.subject}</div>
-                        <div className="flex-1 h-3 bg-white/5 rounded-full overflow-hidden relative">
-                          <motion.div 
-                            initial={{ width: 0 }}
-                            animate={{ width: `${percentage}%` }}
-                            transition={{ duration: 1, delay: 0.5 + (index * 0.1) }}
-                            className="absolute top-0 left-0 h-full bg-gradient-to-r from-cyan-400 to-blue-500 rounded-full"
-                          />
+                  return (
+                    <div key={item.subject} className="space-y-1.5">
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="font-semibold" style={{ color: 'var(--text-1)' }}>
+                          {item.subject}
+                        </span>
+                        <div className="flex items-center gap-2">
+                          <span style={{ color: 'var(--text-3)' }}>{formatHours(item.minutes)}</span>
+                          <span className="font-bold font-mono" style={{ color: barColor }}>
+                            {percentage}%
+                          </span>
                         </div>
-                        <div className="w-16 text-right text-sm text-cyan-400 font-bold">{percentage}%</div>
                       </div>
-                    );
-                  })}
+                      <div className="h-2 rounded-full overflow-hidden" style={{ background: 'var(--surface-4)' }}>
+                        <motion.div
+                          initial={{ width: 0 }}
+                          animate={{ width: `${percentage}%` }}
+                          transition={{ duration: 0.8, ease: 'easeOut', delay: index * 0.08 }}
+                          className="h-full rounded-full"
+                          style={{ background: barColor }}
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="py-12 flex flex-col items-center justify-center text-center gap-3">
+                <div className="w-12 h-12 rounded-xl flex items-center justify-center" style={{ background: 'var(--surface-3)' }}>
+                  <BarChart3 size={20} style={{ color: 'var(--text-3)' }} />
                 </div>
-              ) : (
-                <div className="text-center text-white/40 py-8">
-                  No subject data recorded this week.
+                <div>
+                  <p className="text-sm font-semibold" style={{ color: 'var(--text-2)' }}>No subject sessions logged</p>
+                  <p className="text-xs mt-1" style={{ color: 'var(--text-3)' }}>
+                    Start tracking your focus timer to unlock distribution telemetry.
+                  </p>
                 </div>
-              )}
-            </motion.div>
+              </div>
+            )}
           </div>
 
-          {/* Right Column: Recent Sessions */}
-          <motion.div initial={{opacity:0, x:20}} animate={{opacity:1, x:0}} transition={{delay:0.5}} className="glass-card p-6 rounded-2xl border border-white/10 bg-white/5 flex flex-col h-full">
-            <h2 className="text-lg font-bold text-white mb-6">Recent Sessions</h2>
-            
-            <div className="flex-1 overflow-y-auto custom-scrollbar pr-2 space-y-3">
-              {sessions.length > 0 ? (
-                [...sessions].reverse().map((session, i) => (
-                  <div key={i} className="p-3 rounded-xl bg-white/5 border border-white/5 flex justify-between items-center hover:bg-white/10 transition-colors">
-                    <div>
-                      <div className="font-bold text-white/90 text-sm">{session.subject}</div>
-                      <div className="text-xs text-white/40">
-                        {new Date(session.created_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
-                      </div>
-                    </div>
-                    <div className="text-cyan-400 font-bold text-sm bg-cyan-400/10 px-2 py-1 rounded-md">
-                      +{session.duration_minutes}m
-                    </div>
-                  </div>
-                ))
-              ) : (
-                <div className="text-center text-white/40 py-8 text-sm">
-                  Your recent focus sessions will appear here.
-                </div>
-              )}
+          {/* Quick summary footer */}
+          {subjectData.length > 0 && (
+            <div className="mt-6 pt-4 border-t flex items-center justify-between text-xs" style={{ borderColor: 'var(--border-subtle)' }}>
+              <span style={{ color: 'var(--text-3)' }}>Total Recorded Time</span>
+              <span className="font-bold font-mono" style={{ color: 'var(--text-1)' }}>{formatHours(weeklyTotal)}</span>
             </div>
-          </motion.div>
-        </div>
-      )}
-    </div>
+          )}
+        </motion.div>
+
+        {/* Recent Session Log (1 col) */}
+        <motion.div variants={fadeUp} className="card p-5 flex flex-col">
+          <div className="flex items-center justify-between mb-4">
+            <h3 className="text-sm font-semibold" style={{ color: 'var(--text-1)' }}>
+              Recent Sessions
+            </h3>
+            <span className="text-xs" style={{ color: 'var(--text-3)' }}>
+              {sessions.length} logged
+            </span>
+          </div>
+
+          <div className="flex-1 space-y-2 overflow-y-auto max-h-[380px] pr-1 custom-scrollbar">
+            {loading ? (
+              <div className="space-y-2">
+                {[1, 2, 3, 4].map((i) => (
+                  <div key={i} className="h-12 rounded-xl animate-pulse" style={{ background: 'var(--surface-3)' }} />
+                ))}
+              </div>
+            ) : sessions.length > 0 ? (
+              [...sessions].reverse().map((session, i) => (
+                <div
+                  key={i}
+                  className="p-3 rounded-xl flex items-center justify-between transition-colors"
+                  style={{ background: 'var(--surface-3)', border: '1px solid var(--border-subtle)' }}
+                >
+                  <div className="truncate pr-2">
+                    <p className="text-xs font-semibold truncate" style={{ color: 'var(--text-1)' }}>
+                      {session.subject}
+                    </p>
+                    <p className="text-[10px] mt-0.5" style={{ color: 'var(--text-3)' }}>
+                      {new Date(session.created_at).toLocaleDateString('en-US', {
+                        month: 'short',
+                        day: 'numeric',
+                        hour: '2-digit',
+                        minute: '2-digit',
+                      })}
+                    </p>
+                  </div>
+                  <span
+                    className="text-xs font-bold font-mono px-2 py-0.5 rounded-md shrink-0"
+                    style={{ background: 'var(--accent-subtle)', color: 'var(--accent)' }}
+                  >
+                    +{session.duration_minutes}m
+                  </span>
+                </div>
+              ))
+            ) : (
+              <div className="py-12 flex flex-col items-center justify-center text-center gap-2">
+                <Clock size={20} style={{ color: 'var(--text-3)' }} />
+                <p className="text-xs font-medium" style={{ color: 'var(--text-3)' }}>
+                  No sessions in past 7 days
+                </p>
+              </div>
+            )}
+          </div>
+        </motion.div>
+      </div>
+    </motion.div>
   );
 }

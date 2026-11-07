@@ -1,18 +1,18 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { 
-  CheckCircle2, 
-  Circle, 
-  Trash2, 
-  Plus, 
-  Calendar as CalendarIcon, 
-  Sparkles, 
+import {
+  Trash2,
+  Plus,
+  Calendar as CalendarIcon,
   Check,
   ChevronLeft,
   ChevronRight,
-  ListTodo
+  ListTodo,
+  CloudOff,
+  Cloud,
+  Sparkles
 } from 'lucide-react';
 import { useTimerStore } from '@/store/useTimerStore';
 import { supabase } from '@/lib/supabase';
@@ -24,11 +24,40 @@ interface Task {
   due_date: string;
 }
 
+const STORAGE_KEY = 'workflow_planner_tasks';
+
 const getLocalDateString = (date: Date) => {
   const year = date.getFullYear();
   const month = String(date.getMonth() + 1).padStart(2, '0');
   const day = String(date.getDate()).padStart(2, '0');
   return `${year}-${month}-${day}`;
+};
+
+function loadAllTasksFromStorage(): Task[] {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    return raw ? JSON.parse(raw) : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveAllTasksToStorage(tasks: Task[]) {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(tasks));
+  } catch {
+    // quota exceeded
+  }
+}
+
+const stagger = {
+  hidden: { opacity: 0 },
+  show: { opacity: 1, transition: { staggerChildren: 0.05 } },
+};
+
+const fadeUp = {
+  hidden: { opacity: 0, y: 12 },
+  show: { opacity: 1, y: 0, transition: { duration: 0.3, ease: 'easeOut' } },
 };
 
 export default function AiPlanner() {
@@ -37,10 +66,10 @@ export default function AiPlanner() {
   const [tasks, setTasks] = useState<Task[]>([]);
   const [newTaskTitle, setNewTaskTitle] = useState('');
   const [loading, setLoading] = useState(true);
+  const [syncError, setSyncError] = useState(false);
 
   const activeDateStr = getLocalDateString(selectedDate);
 
-  // Generate 14 days around the selected date for the slider
   const getDateStrip = () => {
     const dates = [];
     for (let i = -3; i <= 10; i++) {
@@ -53,168 +82,212 @@ export default function AiPlanner() {
 
   const datesList = getDateStrip();
 
-  // Fetch tasks for the selected date
-  const fetchTasks = async () => {
-    if (!user) return;
+  const fetchTasks = useCallback(async () => {
     setLoading(true);
-    try {
-      const { data, error } = await supabase
-        .from('tasks')
-        .select('*')
-        .eq('user_id', user.id)
-        .eq('due_date', activeDateStr)
-        .order('created_at', { ascending: true });
+    setSyncError(false);
 
-      if (error) throw error;
-      setTasks(data || []);
-    } catch (err) {
-      console.error('Failed to fetch tasks:', err);
-    } finally {
-      setLoading(false);
+    const stored = loadAllTasksFromStorage().filter((t) => t.due_date === activeDateStr);
+    setTasks(stored);
+
+    if (user) {
+      try {
+        const { data, error } = await supabase
+          .from('tasks')
+          .select('*')
+          .eq('user_id', user.id)
+          .eq('due_date', activeDateStr)
+          .order('created_at', { ascending: true });
+
+        if (error) throw error;
+
+        if (data && data.length > 0) {
+          setTasks(data);
+          const others = loadAllTasksFromStorage().filter((t) => t.due_date !== activeDateStr);
+          saveAllTasksToStorage([...others, ...data]);
+        }
+      } catch {
+        setSyncError(true);
+      }
     }
-  };
+
+    setLoading(false);
+  }, [activeDateStr, user]);
 
   useEffect(() => {
     fetchTasks();
-  }, [activeDateStr, user]);
+  }, [fetchTasks]);
 
-  // Add Task
   const handleAddTask = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newTaskTitle.trim() || !user) return;
+    const trimmed = newTaskTitle.trim();
+    if (!trimmed) return;
 
-    const optimisticId = Date.now().toString();
     const newTask: Task = {
-      id: optimisticId,
-      title: newTaskTitle.trim(),
+      id: `local_${Date.now()}_${Math.random().toString(36).slice(2)}`,
+      title: trimmed,
       completed: false,
-      due_date: activeDateStr
+      due_date: activeDateStr,
     };
 
-    // Optimistic Update
-    setTasks(prev => [...prev, newTask]);
+    const updatedTasks = [...tasks, newTask];
+    setTasks(updatedTasks);
     setNewTaskTitle('');
 
-    try {
-      const { data, error } = await supabase
-        .from('tasks')
-        .insert({
-          user_id: user.id,
-          title: newTask.title,
-          completed: false,
-          due_date: activeDateStr
-        })
-        .select()
-        .single();
+    const allStored = loadAllTasksFromStorage().filter((t) => t.due_date !== activeDateStr);
+    saveAllTasksToStorage([...allStored, ...updatedTasks]);
 
-      if (error) throw error;
+    if (user) {
+      try {
+        const { data, error } = await supabase
+          .from('tasks')
+          .insert({
+            user_id: user.id,
+            title: newTask.title,
+            completed: false,
+            due_date: activeDateStr,
+          })
+          .select()
+          .single();
 
-      // Update with database ID
-      setTasks(prev => prev.map(t => t.id === optimisticId ? data : t));
-    } catch (err) {
-      console.error('Failed to add task:', err);
-      // Revert optimistic update
-      setTasks(prev => prev.filter(t => t.id !== optimisticId));
-    }
-  };
+        if (error) throw error;
 
-  // Toggle Task Completion
-  const handleToggleTask = async (task: Task) => {
-    const nextCompletedState = !task.completed;
-    
-    // Optimistic Update
-    setTasks(prev => prev.map(t => t.id === task.id ? { ...t, completed: nextCompletedState } : t));
-
-    try {
-      const { error } = await supabase
-        .from('tasks')
-        .update({ completed: nextCompletedState })
-        .eq('id', task.id);
-
-      if (error) throw error;
-    } catch (err) {
-      console.error('Failed to toggle task:', err);
-      // Revert optimistic update
-      setTasks(prev => prev.map(t => t.id === task.id ? { ...t, completed: !nextCompletedState } : t));
-    }
-  };
-
-  // Delete Task
-  const handleDeleteTask = async (id: string) => {
-    const taskToDelete = tasks.find(t => t.id === id);
-    
-    // Optimistic Update
-    setTasks(prev => prev.filter(t => t.id !== id));
-
-    try {
-      const { error } = await supabase
-        .from('tasks')
-        .delete()
-        .eq('id', id);
-
-      if (error) throw error;
-    } catch (err) {
-      console.error('Failed to delete task:', err);
-      // Revert optimistic update
-      if (taskToDelete) {
-        setTasks(prev => [...prev, taskToDelete]);
+        setTasks((prev) => {
+          const next = prev.map((t) => (t.id === newTask.id ? data : t));
+          const others = loadAllTasksFromStorage().filter((t) => t.due_date !== activeDateStr);
+          saveAllTasksToStorage([...others, ...next]);
+          return next;
+        });
+        setSyncError(false);
+      } catch {
+        setSyncError(true);
       }
     }
   };
 
-  // Progress calculations
+  const handleToggleTask = async (task: Task) => {
+    const nextState = !task.completed;
+
+    setTasks((prev) => {
+      const next = prev.map((t) => (t.id === task.id ? { ...t, completed: nextState } : t));
+      const others = loadAllTasksFromStorage().filter((t) => t.due_date !== activeDateStr);
+      saveAllTasksToStorage([...others, ...next]);
+      return next;
+    });
+
+    if (user) {
+      try {
+        const { error } = await supabase
+          .from('tasks')
+          .update({ completed: nextState })
+          .eq('id', task.id);
+        if (error) throw error;
+        setSyncError(false);
+      } catch {
+        setSyncError(true);
+      }
+    }
+  };
+
+  const handleDeleteTask = async (id: string) => {
+    setTasks((prev) => {
+      const next = prev.filter((t) => t.id !== id);
+      const others = loadAllTasksFromStorage().filter((t) => t.due_date !== activeDateStr);
+      saveAllTasksToStorage([...others, ...next]);
+      return next;
+    });
+
+    if (user) {
+      try {
+        const { error } = await supabase.from('tasks').delete().eq('id', id);
+        if (error) throw error;
+        setSyncError(false);
+      } catch {
+        setSyncError(true);
+      }
+    }
+  };
+
   const totalTasks = tasks.length;
-  const completedTasks = tasks.filter(t => t.completed).length;
+  const completedTasks = tasks.filter((t) => t.completed).length;
   const completionRate = totalTasks > 0 ? Math.round((completedTasks / totalTasks) * 100) : 0;
 
-  // SVG circular progress settings
-  const radius = 40;
+  const radius = 38;
   const circumference = 2 * Math.PI * radius;
   const strokeDashoffset = circumference - (completionRate / 100) * circumference;
 
   return (
-    <div className="p-8 max-w-5xl mx-auto w-full min-h-screen flex flex-col gap-8">
-      
-      {/* Header */}
-      <div className="flex flex-col md:flex-row justify-between items-start md:items-end gap-6">
+    <motion.div
+      variants={stagger}
+      initial="hidden"
+      animate="show"
+      className="p-6 md:p-8 max-w-5xl mx-auto w-full space-y-6"
+    >
+      {/* ── HEADER ── */}
+      <motion.div variants={fadeUp} className="flex flex-col md:flex-row md:items-end justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-bold text-white mb-2 flex items-center gap-3">
-            <ListTodo className="text-purple-400" /> Daily Planner
+          <div className="flex items-center gap-2 mb-1">
+            <span className="text-xs font-semibold tracking-wider uppercase" style={{ color: 'var(--accent)' }}>
+              Execution Roadmap
+            </span>
+            <div
+              className="flex items-center gap-1.5 text-[11px] px-2.5 py-0.5 rounded-full font-medium"
+              style={{
+                background: syncError ? 'rgba(245,158,11,0.1)' : 'rgba(16,185,129,0.1)',
+                color: syncError ? '#f59e0b' : '#10b981',
+              }}
+            >
+              {syncError ? <CloudOff size={11} /> : <Cloud size={11} />}
+              {syncError ? 'Local Mode' : 'Cloud Synced'}
+            </div>
+          </div>
+          <h1 className="text-2xl md:text-3xl font-bold tracking-tight" style={{ color: 'var(--text-1)' }}>
+            Daily Planner
           </h1>
-          <p className="text-white/60">Organize and complete your goals for the day.</p>
+          <p className="text-sm mt-1" style={{ color: 'var(--text-3)' }}>
+            Break down goals into high-leverage micro-tasks for today.
+          </p>
         </div>
-        
-        {/* Date Selector Quick Input */}
-        <div className="flex items-center gap-2 bg-white/5 border border-white/10 rounded-xl px-4 py-2 text-white/80">
-          <CalendarIcon size={16} className="text-purple-400" />
-          <input 
-            type="date" 
+
+        {/* Date Selector input */}
+        <div
+          className="flex items-center gap-2 px-3 py-2 rounded-xl border self-start md:self-auto"
+          style={{ background: 'var(--surface-2)', borderColor: 'var(--border-default)' }}
+        >
+          <CalendarIcon size={14} style={{ color: 'var(--accent)' }} />
+          <input
+            type="date"
             value={activeDateStr}
             onChange={(e) => {
               if (e.target.value) {
-                const newD = new Date(e.target.value);
-                setSelectedDate(newD);
+                const [y, m, d] = e.target.value.split('-').map(Number);
+                setSelectedDate(new Date(y, m - 1, d));
               }
             }}
-            className="bg-transparent border-none outline-none text-sm text-white font-medium cursor-pointer"
+            className="bg-transparent border-none outline-none text-xs font-semibold cursor-pointer"
+            style={{ color: 'var(--text-1)' }}
           />
         </div>
-      </div>
+      </motion.div>
 
-      {/* Horizontal Date Strip */}
-      <div className="flex items-center gap-3">
-        <button 
+      {/* ── HORIZONTAL DATE STRIP ── */}
+      <motion.div variants={fadeUp} className="flex items-center gap-2">
+        <button
           onClick={() => {
             const newD = new Date(selectedDate);
             newD.setDate(selectedDate.getDate() - 1);
             setSelectedDate(newD);
           }}
-          className="p-2 rounded-xl bg-white/5 border border-white/10 hover:bg-white/10 text-white/70 hover:text-white transition-all flex-shrink-0"
+          className="p-2 rounded-xl transition-all flex-shrink-0"
+          style={{
+            background: 'var(--surface-2)',
+            border: '1px solid var(--border-default)',
+            color: 'var(--text-2)',
+          }}
         >
-          <ChevronLeft size={20} />
+          <ChevronLeft size={18} />
         </button>
 
-        <div className="flex-1 flex gap-2 overflow-x-auto py-2 custom-scrollbar scroll-smooth">
+        <div className="flex-1 flex gap-2 overflow-x-auto py-1 custom-scrollbar">
           {datesList.map((date, i) => {
             const dateStr = getLocalDateString(date);
             const isSelected = dateStr === activeDateStr;
@@ -224,199 +297,220 @@ export default function AiPlanner() {
               <button
                 key={i}
                 onClick={() => setSelectedDate(date)}
-                className={`flex flex-col items-center justify-center w-14 h-20 rounded-2xl flex-shrink-0 border transition-all ${
-                  isSelected 
-                    ? 'bg-gradient-to-b from-purple-500/35 to-cyan-500/25 border-purple-400 text-white shadow-glow-sm scale-105' 
-                    : 'bg-white/5 border-white/5 text-white/50 hover:bg-white/10 hover:text-white/90'
-                }`}
+                className="flex flex-col items-center justify-center w-14 h-16 rounded-xl flex-shrink-0 transition-all font-medium"
+                style={{
+                  background: isSelected ? 'var(--accent)' : 'var(--surface-2)',
+                  color: isSelected ? '#ffffff' : 'var(--text-2)',
+                  border: isSelected ? '1px solid var(--accent)' : '1px solid var(--border-default)',
+                  boxShadow: isSelected ? '0 2px 8px var(--accent-glow)' : 'none',
+                }}
               >
-                <span className="text-[10px] uppercase font-bold tracking-wider mb-1">
+                <span className="text-[10px] uppercase font-bold tracking-wider opacity-75">
                   {date.toLocaleDateString('en-US', { weekday: 'short' })}
                 </span>
-                <span className="text-lg font-bold">
+                <span className="text-base font-bold mt-0.5">
                   {date.getDate()}
                 </span>
                 {isToday && !isSelected && (
-                  <div className="w-1.5 h-1.5 rounded-full bg-purple-500 mt-1"></div>
+                  <div className="w-1 h-1 rounded-full mt-0.5" style={{ background: 'var(--accent)' }} />
                 )}
               </button>
             );
           })}
         </div>
 
-        <button 
+        <button
           onClick={() => {
             const newD = new Date(selectedDate);
             newD.setDate(selectedDate.getDate() + 1);
             setSelectedDate(newD);
           }}
-          className="p-2 rounded-xl bg-white/5 border border-white/10 hover:bg-white/10 text-white/70 hover:text-white transition-all flex-shrink-0"
+          className="p-2 rounded-xl transition-all flex-shrink-0"
+          style={{
+            background: 'var(--surface-2)',
+            border: '1px solid var(--border-default)',
+            color: 'var(--text-2)',
+          }}
         >
-          <ChevronRight size={20} />
+          <ChevronRight size={18} />
         </button>
-      </div>
+      </motion.div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 items-start">
-        
-        {/* Planner / Tasks Column */}
-        <div className="lg:col-span-2 space-y-6">
-          
-          {/* Add Task Form */}
-          <form onSubmit={handleAddTask} className="relative group">
-            <div className="absolute inset-0 bg-gradient-to-r from-purple-500/20 to-cyan-500/20 rounded-2xl blur-xl opacity-30 group-focus-within:opacity-100 transition-opacity"></div>
-            <div className="glass-card p-3 rounded-2xl flex items-center gap-3 bg-dark-900/60 border border-white/10">
-              <input 
-                type="text" 
-                placeholder="What is your focus for today? (e.g., Learn Integration, Do Chemistry Homework...)"
+      {/* ── MAIN CONTENT (Tasks + Progress Ring) ── */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
+        {/* Task list (2 cols) */}
+        <div className="lg:col-span-2 space-y-4">
+          {/* Add task bar */}
+          <form onSubmit={handleAddTask}>
+            <div
+              className="card p-2 flex items-center gap-2 transition-all focus-within:ring-2"
+              style={{
+                borderColor: 'var(--border-strong)',
+              }}
+            >
+              <input
+                type="text"
+                placeholder="What is your focus for today? (e.g. Physics Wave Optics, 20 MCQs...)"
                 value={newTaskTitle}
                 onChange={(e) => setNewTaskTitle(e.target.value)}
-                className="flex-1 bg-transparent border-none outline-none text-white placeholder-white/30 text-sm px-2"
+                className="flex-1 bg-transparent border-none outline-none text-sm px-3 font-medium"
+                style={{ color: 'var(--text-1)' }}
+                autoComplete="off"
               />
-              <button 
+              <button
                 type="submit"
                 disabled={!newTaskTitle.trim()}
-                className="flex items-center justify-center p-3 rounded-xl bg-gradient-to-r from-purple-500 to-cyan-500 text-white hover:scale-105 transition-all disabled:opacity-50 disabled:scale-100"
+                className="btn-primary"
+                style={{ height: 36, padding: '0 14px', fontSize: 13 }}
               >
-                <Plus size={18} />
+                <Plus size={16} />
+                <span>Add Task</span>
               </button>
             </div>
           </form>
 
           {/* Tasks List */}
-          <div className="space-y-3">
+          <div className="space-y-2">
             {loading ? (
-              <div className="flex flex-col items-center justify-center py-16 gap-3 text-white/40">
-                <div className="w-8 h-8 rounded-full border-2 border-purple-500/20 border-t-purple-500 animate-spin"></div>
-                <span className="text-sm">Loading your planner...</span>
+              <div className="space-y-2">
+                {[1, 2, 3].map((i) => (
+                  <div key={i} className="h-14 rounded-xl animate-pulse" style={{ background: 'var(--surface-3)' }} />
+                ))}
               </div>
-            ) : (
+            ) : tasks.length > 0 ? (
               <AnimatePresence mode="popLayout">
                 {tasks.map((task) => (
                   <motion.div
                     key={task.id}
                     layout
-                    initial={{ opacity: 0, y: 15 }}
+                    initial={{ opacity: 0, y: 10 }}
                     animate={{ opacity: 1, y: 0 }}
                     exit={{ opacity: 0, scale: 0.95 }}
                     transition={{ type: 'spring', stiffness: 500, damping: 30 }}
-                    className={`glass-card p-4 flex items-center justify-between border group transition-all hover:bg-white/10 ${
-                      task.completed 
-                        ? 'border-emerald-500/20 bg-emerald-500/5' 
-                        : 'border-white/5 bg-white/5'
-                    }`}
+                    className="card p-3.5 flex items-center justify-between group transition-all"
+                    style={{
+                      background: task.completed ? 'var(--surface-3)' : 'var(--surface-2)',
+                      borderColor: task.completed ? 'var(--border-subtle)' : 'var(--border-default)',
+                    }}
                   >
-                    <div 
+                    <div
                       onClick={() => handleToggleTask(task)}
-                      className="flex items-center gap-4 flex-1 cursor-pointer"
+                      className="flex items-center gap-3 flex-1 cursor-pointer select-none"
                     >
-                      {/* Animated Checkbox */}
-                      <div className="relative flex items-center justify-center">
-                        <div className={`w-6 h-6 rounded-full border-2 transition-all flex items-center justify-center ${
-                          task.completed 
-                            ? 'bg-emerald-500 border-emerald-500 shadow-[0_0_10px_rgba(16,185,129,0.4)]' 
-                            : 'border-white/30 group-hover:border-purple-400'
-                        }`}>
-                          {task.completed && (
-                            <motion.div
-                              initial={{ scale: 0 }}
-                              animate={{ scale: 1 }}
-                              transition={{ type: 'spring', stiffness: 500, damping: 20 }}
-                            >
-                              <Check size={14} className="text-dark-950 font-bold" />
-                            </motion.div>
-                          )}
-                        </div>
+                      {/* Checkbox button */}
+                      <div
+                        className="w-5 h-5 rounded-md flex items-center justify-center transition-all shrink-0"
+                        style={{
+                          background: task.completed ? 'var(--color-success)' : 'transparent',
+                          border: task.completed ? 'none' : '1.5px solid var(--border-strong)',
+                        }}
+                      >
+                        {task.completed && <Check size={13} className="text-white" strokeWidth={3} />}
                       </div>
 
                       {/* Title */}
-                      <span className={`text-sm md:text-base transition-all select-none ${
-                        task.completed 
-                          ? 'line-through text-white/30 decoration-white/20' 
-                          : 'text-white/80'
-                      }`}>
+                      <span
+                        className="text-sm font-medium transition-all"
+                        style={{
+                          color: task.completed ? 'var(--text-3)' : 'var(--text-1)',
+                          textDecoration: task.completed ? 'line-through' : 'none',
+                        }}
+                      >
                         {task.title}
                       </span>
                     </div>
 
-                    {/* Delete Action */}
+                    {/* Delete action button */}
                     <button
                       onClick={() => handleDeleteTask(task.id)}
-                      className="p-2 rounded-lg text-white/30 hover:text-red-400 hover:bg-red-500/10 opacity-0 group-hover:opacity-100 transition-all"
+                      className="p-1.5 rounded-lg opacity-0 group-hover:opacity-100 transition-opacity"
+                      style={{ color: 'var(--text-3)' }}
+                      title="Delete task"
                     >
-                      <Trash2 size={16} />
+                      <Trash2 size={15} />
                     </button>
                   </motion.div>
                 ))}
               </AnimatePresence>
-            )}
-
-            {/* Empty State */}
-            {!loading && totalTasks === 0 && (
-              <motion.div 
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                className="flex flex-col items-center justify-center text-center py-16 px-4 glass-card bg-white/5 border-dashed border-white/10"
-              >
-                <div className="w-16 h-16 rounded-full bg-purple-500/10 flex items-center justify-center mb-4 text-purple-400">
-                  <Sparkles size={32} />
+            ) : (
+              <div className="card p-10 flex flex-col items-center justify-center text-center gap-2">
+                <div className="w-10 h-10 rounded-xl flex items-center justify-center mb-1" style={{ background: 'var(--surface-3)' }}>
+                  <ListTodo size={18} style={{ color: 'var(--text-3)' }} />
                 </div>
-                <h3 className="text-lg font-bold text-white mb-1">Your planner is clear</h3>
-                <p className="text-sm text-white/40 max-w-sm">
-                  Add some goals for this date to keep track of your academic tasks and sync them with Supabase!
+                <p className="text-sm font-semibold" style={{ color: 'var(--text-2)' }}>No tasks for this date</p>
+                <p className="text-xs" style={{ color: 'var(--text-3)' }}>
+                  Add your primary goal above to maintain daily clarity.
                 </p>
-              </motion.div>
+              </div>
             )}
           </div>
         </div>
 
-        {/* Stats Column */}
-        <div className="space-y-6">
-          <div className="glass-card p-6 bg-gradient-to-br from-purple-900/20 to-dark-900 flex flex-col items-center text-center relative overflow-hidden">
-            <div className="absolute top-0 right-0 w-32 h-32 bg-cyan-500/10 rounded-full blur-3xl"></div>
-            
-            <h3 className="font-semibold text-white/90 mb-6 text-left w-full">Completion Rate</h3>
-            
-            {/* SVG Progress Circle */}
-            <div className="relative w-36 h-36 flex items-center justify-center mb-6">
-              <svg className="w-full h-full transform -rotate-90">
-                {/* Background Ring */}
-                <circle
-                  cx="72"
-                  cy="72"
-                  r={radius}
-                  className="stroke-white/5"
-                  strokeWidth="8"
-                  fill="transparent"
-                />
-                {/* Active Ring */}
-                <motion.circle
-                  cx="72"
-                  cy="72"
-                  r={radius}
-                  className="stroke-purple-500"
-                  strokeWidth="8"
-                  fill="transparent"
-                  strokeDasharray={circumference}
-                  initial={{ strokeDashoffset: circumference }}
-                  animate={{ strokeDashoffset }}
-                  transition={{ duration: 0.8, ease: 'easeInOut' }}
-                  style={{
-                    filter: 'drop-shadow(0 0 8px rgba(168,85,247,0.4))'
-                  }}
-                />
-              </svg>
-              <div className="absolute flex flex-col items-center justify-center">
-                <span className="text-3xl font-extrabold text-white">{completionRate}%</span>
-                <span className="text-[10px] text-white/40 uppercase tracking-widest mt-1">Done</span>
+        {/* Progress Card (1 col) */}
+        <div className="card p-6 flex flex-col items-center text-center">
+          <h3 className="text-xs font-semibold uppercase tracking-wider mb-6 w-full text-left" style={{ color: 'var(--text-3)' }}>
+            Daily Completion
+          </h3>
+
+          {/* SVG Progress Circle */}
+          <div className="relative w-32 h-32 flex items-center justify-center mb-4">
+            <svg className="w-full h-full transform -rotate-90">
+              <circle
+                cx="64"
+                cy="64"
+                r={radius}
+                style={{ stroke: 'var(--surface-4)' }}
+                strokeWidth="7"
+                fill="transparent"
+              />
+              <motion.circle
+                cx="64"
+                cy="64"
+                r={radius}
+                style={{ stroke: 'var(--accent)' }}
+                strokeWidth="7"
+                fill="transparent"
+                strokeDasharray={circumference}
+                initial={{ strokeDashoffset: circumference }}
+                animate={{ strokeDashoffset }}
+                transition={{ duration: 0.8, ease: 'easeInOut' }}
+              />
+            </svg>
+            <div className="absolute flex flex-col items-center justify-center">
+              <span className="text-2xl font-bold font-mono tracking-tight" style={{ color: 'var(--text-1)' }}>
+                {completionRate}%
+              </span>
+              <span className="text-[10px] uppercase font-semibold tracking-wider mt-0.5" style={{ color: 'var(--text-3)' }}>
+                Progress
+              </span>
+            </div>
+          </div>
+
+          <p className="text-xs font-medium" style={{ color: 'var(--text-2)' }}>
+            {completedTasks} of {totalTasks} tasks completed
+          </p>
+
+          {/* Task count breakdown */}
+          <div className="w-full mt-5 pt-4 border-t grid grid-cols-2 gap-2" style={{ borderColor: 'var(--border-subtle)' }}>
+            <div className="p-2.5 rounded-xl text-center" style={{ background: 'var(--surface-3)' }}>
+              <div className="text-lg font-bold font-mono" style={{ color: 'var(--text-1)' }}>
+                {totalTasks - completedTasks}
+              </div>
+              <div className="text-[10px] font-semibold uppercase tracking-wider" style={{ color: 'var(--text-3)' }}>
+                Remaining
               </div>
             </div>
-
-            <p className="text-sm text-white/50">
-              {completedTasks} of {totalTasks} tasks completed today
-            </p>
+            <div className="p-2.5 rounded-xl text-center" style={{ background: 'rgba(16,185,129,0.08)' }}>
+              <div className="text-lg font-bold font-mono" style={{ color: '#10b981' }}>
+                {completedTasks}
+              </div>
+              <div className="text-[10px] font-semibold uppercase tracking-wider" style={{ color: '#10b981' }}>
+                Completed
+              </div>
+            </div>
           </div>
         </div>
       </div>
-    </div>
+    </motion.div>
   );
 }
