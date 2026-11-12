@@ -22,12 +22,12 @@ function applyTheme(theme: Theme) {
 }
 
 export const useThemeStore = create<ThemeState>((set) => ({
-  theme: 'dark',
+  theme: 'light',
 
   _load: () => {
     try {
       const saved = localStorage.getItem('workflow_theme') as Theme | null;
-      const theme: Theme = saved === 'light' ? 'light' : 'dark';
+      const theme: Theme = saved === 'dark' ? 'dark' : 'light';
       applyTheme(theme);
       set({ theme });
     } catch {

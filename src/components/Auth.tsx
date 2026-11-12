@@ -344,5 +344,4 @@ export default function Auth({ onAuthSuccess }: AuthProps) {
       </motion.div>
     </div>
   );
-  );
 }
