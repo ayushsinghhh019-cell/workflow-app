@@ -52,6 +52,9 @@ export const metadata: Metadata = {
     description:
       'Gamified study OS for JEE, NEET, CBSE & UPSC aspirants. AI Error Matrix, 1v1 Focus Duels, Zen Lock Timer, and Bunk Meter.',
   },
+  verification: {
+    google: 'fukK6CEDgdBXraDhDAQzLm4EKnq_wC9h-i78swZVbBA',
+  },
   manifest: '/manifest.json',
   icons: {
     icon: '/icon.svg',
