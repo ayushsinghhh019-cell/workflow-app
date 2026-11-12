@@ -1,9 +1,57 @@
 import type { Metadata, Viewport } from 'next';
 import './globals.css';
 
+const BASE_URL = 'https://studyflow-silk-three.vercel.app';
+
 export const metadata: Metadata = {
-  title: 'Work Flow AI — Cognitive Performance & Focus Operating System',
-  description: 'The all-in-one performance operating system for high-stakes students and deep-work professionals. Features AI error matrix, anti-distraction Zen lock, and attendance optimization.',
+  metadataBase: new URL(BASE_URL),
+  title: {
+    default: 'Work Flow AI — Cognitive Performance & Focus Operating System',
+    template: '%s | Work Flow AI',
+  },
+  description:
+    'The all-in-one performance operating system for high-stakes students (JEE, NEET, CBSE, UPSC) and deep-work professionals. Features AI Error Matrix, Focus Duel 1v1, Zen lock timer, and Bunk Meter attendance optimizer.',
+  keywords: [
+    'Work Flow AI',
+    'study timer',
+    'JEE study planner',
+    'NEET focus app',
+    'UPSC study tracker',
+    'AI mistake notebook',
+    'attendance tracker bunk meter',
+    'pomodoro focus duel',
+    'student productivity OS',
+  ],
+  authors: [{ name: 'Ayush Raj' }],
+  creator: 'Ayush Raj',
+  alternates: {
+    canonical: '/',
+  },
+  robots: {
+    index: true,
+    follow: true,
+    googleBot: {
+      index: true,
+      follow: true,
+      'max-image-preview': 'large',
+      'max-snippet': -1,
+    },
+  },
+  openGraph: {
+    type: 'website',
+    locale: 'en_IN',
+    url: BASE_URL,
+    siteName: 'Work Flow AI',
+    title: 'Work Flow AI — Cognitive Performance & Focus Operating System',
+    description:
+      'Gamified study OS for JEE, NEET, CBSE & UPSC aspirants. AI Error Matrix, 1v1 Focus Duels, Zen Lock Timer, and Bunk Meter.',
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: 'Work Flow AI — Cognitive Performance & Focus Operating System',
+    description:
+      'Gamified study OS for JEE, NEET, CBSE & UPSC aspirants. AI Error Matrix, 1v1 Focus Duels, Zen Lock Timer, and Bunk Meter.',
+  },
   manifest: '/manifest.json',
   icons: {
     icon: '/icon.svg',
