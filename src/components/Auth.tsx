@@ -2,161 +2,44 @@
 
 import { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Sparkles, Mail, Lock, ArrowRight, Loader2, CheckCircle2, ShieldCheck, Zap } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
+import { Mail, Lock, Eye, EyeOff, Zap, ArrowRight, CheckCircle2 } from 'lucide-react';
 
-interface AuthProps {
-  onAuthSuccess: (session: any) => void;
-}
+const FEATURES = [
+  'AI-powered study planner',
+  'Focus Duel 1v1 arena',
+  'Smart attendance tracker',
+  'Error Matrix with OCR',
+  'Streak & XP gamification',
+];
 
-export default function Auth({ onAuthSuccess }: AuthProps) {
-  const [isLogin, setIsLogin] = useState(true);
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [loading, setLoading] = useState(false);
-  const [demoLoading, setDemoLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const saveAndProceed = (session: any) => {
-    try {
-      localStorage.setItem('workflow_session', JSON.stringify(session));
-    } catch (e) {
-      console.warn('Could not save session to localStorage:', e);
-    }
-    onAuthSuccess(session);
-  };
-
-  const handleDemoAccess = async () => {
-    setDemoLoading(true);
-    setError(null);
-
-    try {
-      // 1. Try Supabase Anonymous sign-in first
-      const { data: anonData, error: anonError } = await supabase.auth.signInAnonymously();
-      if (!anonError && anonData?.session) {
-        saveAndProceed(anonData.session);
-        return;
-      }
-
-      // 2. Fallback: Quick registered demo credentials
-      const timestamp = Date.now();
-      const demoEmail = `guest.${timestamp}@workflow.app`;
-      const demoPassword = `WorkflowPass${timestamp}!`;
-
-      const signUpRes = await supabase.auth.signUp({
-        email: demoEmail,
-        password: demoPassword,
-        options: {
-          data: { full_name: 'Guest Scholar' }
-        }
-      });
-
-      if (signUpRes.data?.session) {
-        saveAndProceed(signUpRes.data.session);
-        return;
-      }
-
-      // 3. Resilient Guest Session (guaranteed to never fail or block user)
-      const guestUser = signUpRes.data?.user || {
-        id: `guest-${timestamp}`,
-        email: demoEmail,
-        user_metadata: { full_name: 'Guest Scholar' }
-      };
-
-      const mockSession = {
-        access_token: `wf-demo-${timestamp}`,
-        user: guestUser
-      };
-
-      saveAndProceed(mockSession);
-    } catch (err: any) {
-      console.warn('Demo session fallback engaged:', err);
-      // Even if network fails, let student preview app
-      const timestamp = Date.now();
-      const offlineSession = {
-        access_token: `wf-offline-${timestamp}`,
-        user: {
-          id: `guest-${timestamp}`,
-          email: 'guest@workflow.app',
-          user_metadata: { full_name: 'Guest Scholar' }
-        }
-      };
-      saveAndProceed(offlineSession);
-    } finally {
-      setDemoLoading(false);
-    }
-  };
+export default function Auth({ onAuthSuccess }: { onAuthSuccess: (session: any) => void }) {
+  const [isLogin, setIsLogin]       = useState(true);
+  const [email, setEmail]           = useState('');
+  const [password, setPassword]     = useState('');
+  const [showPass, setShowPass]     = useState(false);
+  const [loading, setLoading]       = useState(false);
+  const [error, setError]           = useState<string | null>(null);
+  const [success, setSuccess]       = useState<string | null>(null);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setLoading(true);
     setError(null);
+    setSuccess(null);
+    setLoading(true);
 
     try {
       if (isLogin) {
-        const { data, error } = await supabase.auth.signInWithPassword({ email, password });
-        if (error) {
-          // If email is not confirmed, provide graceful bypass
-          if (error.message.toLowerCase().includes('email not confirmed')) {
-            const timestamp = Date.now();
-            const bypassSession = {
-              access_token: `wf-unconfirmed-${timestamp}`,
-              user: {
-                id: `user-${timestamp}`,
-                email: email,
-                user_metadata: { full_name: email.split('@')[0] }
-              }
-            };
-            saveAndProceed(bypassSession);
-            return;
-          }
-          throw error;
-        }
-        if (data.session) {
-          saveAndProceed(data.session);
-        }
+        const { data, error: err } = await supabase.auth.signInWithPassword({ email, password });
+        if (err) throw err;
+        if (data.session) onAuthSuccess(data.session);
       } else {
-        const { data, error } = await supabase.auth.signUp({ 
-          email, 
-          password,
-          options: {
-            data: { full_name: email.split('@')[0] }
-          }
-        });
-        if (error) throw error;
-
-        if (data.session) {
-          saveAndProceed(data.session);
-        } else if (data.user) {
-          // Email confirmation is on in Supabase, but let user enter immediately
-          const timestamp = Date.now();
-          const bypassSession = {
-            access_token: `wf-signup-${timestamp}`,
-            user: data.user
-          };
-          saveAndProceed(bypassSession);
-        }
+        const { error: err } = await supabase.auth.signUp({ email, password });
+        if (err) throw err;
+        setSuccess('Account created! Check your email to confirm, then sign in.');
       }
     } catch (err: any) {
-      setError(err.message || 'Authentication error. You can use Instant Demo Access below.');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleGoogleSignIn = async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const { error } = await supabase.auth.signInWithOAuth({
-        provider: 'google',
-        options: {
-          redirectTo: typeof window !== 'undefined' ? `${window.location.origin}` : undefined
-        }
-      });
-      if (error) throw error;
-    } catch (err: any) {
-      setError('Google Sign-In is awaiting API keys. Please use Instant Demo or Email login!');
+      setError(err.message || 'Something went wrong. Please try again.');
     } finally {
       setLoading(false);
     }
@@ -164,184 +47,261 @@ export default function Auth({ onAuthSuccess }: AuthProps) {
 
   return (
     <div
-      className="min-h-screen flex items-center justify-center p-4"
-      style={{ background: 'var(--surface-0)', color: 'var(--text-1)' }}
+      className="min-h-screen flex"
+      style={{ background: 'var(--surface-0)' }}
     >
-      {/* Main Card */}
+      {/* ── LEFT — Branding Panel ── */}
       <motion.div
-        initial={{ opacity: 0, y: 16 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.3, ease: 'easeOut' }}
-        className="w-full max-w-md"
+        initial={{ opacity: 0, x: -32 }}
+        animate={{ opacity: 1, x: 0 }}
+        transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
+        className="hidden lg:flex flex-col justify-between w-[46%] p-12 relative overflow-hidden"
+        style={{ background: 'var(--surface-1)', borderRight: '1px solid var(--border-default)' }}
       >
+        {/* Subtle radial glow — not a blob, just a soft ambient */}
         <div
-          className="card p-6 sm:p-8 relative overflow-hidden"
+          className="absolute top-0 right-0 w-96 h-96 rounded-full pointer-events-none"
           style={{
-            background: 'var(--surface-2)',
-            borderColor: 'var(--border-default)',
-            boxShadow: 'var(--shadow-lg)',
+            background: 'radial-gradient(circle, var(--accent-subtle) 0%, transparent 70%)',
+            transform: 'translate(30%, -30%)',
           }}
-        >
-          {/* Header & Branding */}
-          <div className="text-center mb-6">
-            <div
-              className="w-12 h-12 rounded-xl mx-auto flex items-center justify-center mb-3 shadow-sm"
-              style={{ background: 'var(--accent)' }}
+        />
+        <div
+          className="absolute bottom-0 left-0 w-72 h-72 rounded-full pointer-events-none"
+          style={{
+            background: 'radial-gradient(circle, rgba(6,182,212,0.07) 0%, transparent 70%)',
+            transform: 'translate(-30%, 30%)',
+          }}
+        />
+
+        {/* Logo */}
+        <div className="flex items-center gap-3 relative z-10">
+          <div
+            className="w-10 h-10 rounded-xl flex items-center justify-center shadow-sm"
+            style={{ background: 'var(--accent)' }}
+          >
+            <Zap size={20} className="text-white" fill="white" />
+          </div>
+          <div>
+            <span className="text-base font-bold" style={{ color: 'var(--text-1)' }}>Work Flow AI</span>
+            <span
+              className="ml-2 text-[10px] font-semibold uppercase tracking-widest px-1.5 py-0.5 rounded"
+              style={{ background: 'var(--accent-subtle)', color: 'var(--accent)' }}
             >
-              <Zap className="text-white" size={24} />
-            </div>
-            <h1 className="text-2xl font-bold tracking-tight" style={{ color: 'var(--text-1)' }}>
-              Work Flow AI
-            </h1>
-            <p className="text-xs mt-1" style={{ color: 'var(--text-3)' }}>
-              Cognitive performance OS for competitive exams & deep work
+              Beta
+            </span>
+          </div>
+        </div>
+
+        {/* Hero text */}
+        <div className="relative z-10 space-y-6">
+          <div>
+            <h2
+              className="text-4xl font-bold leading-[1.15]"
+              style={{ color: 'var(--text-1)' }}
+            >
+              Your cognitive<br />
+              performance<br />
+              <span style={{
+                background: 'var(--accent-grad)',
+                WebkitBackgroundClip: 'text',
+                WebkitTextFillColor: 'transparent',
+                backgroundClip: 'text',
+              }}>
+                operating system.
+              </span>
+            </h2>
+            <p className="mt-4 text-base leading-relaxed" style={{ color: 'var(--text-3)' }}>
+              Built for JEE, NEET, CBSE & UPSC aspirants who refuse to be average.
             </p>
           </div>
 
-          {/* 1-CLICK INSTANT DEMO BUTTON */}
-          <button
-            type="button"
-            onClick={handleDemoAccess}
-            disabled={demoLoading || loading}
-            className="btn-primary w-full mb-4"
-            style={{ height: 44, fontSize: 14 }}
-          >
-            {demoLoading ? (
-              <Loader2 size={16} className="animate-spin" />
-            ) : (
-              <>
-                <Sparkles size={16} />
-                <span>Enter in 1-Click (Instant Demo)</span>
-              </>
-            )}
-          </button>
-
-          {/* Divider */}
-          <div className="relative mb-4">
-            <div className="absolute inset-0 flex items-center">
-              <div className="w-full" style={{ borderTop: '1px solid var(--border-default)' }} />
-            </div>
-            <div className="relative flex justify-center text-[10px]">
-              <span
-                className="px-2 font-semibold uppercase tracking-wider"
-                style={{ background: 'var(--surface-2)', color: 'var(--text-3)' }}
+          {/* Feature list */}
+          <ul className="space-y-3">
+            {FEATURES.map((f, i) => (
+              <motion.li
+                key={f}
+                initial={{ opacity: 0, x: -12 }}
+                animate={{ opacity: 1, x: 0 }}
+                transition={{ delay: 0.3 + i * 0.08, duration: 0.4, ease: [0.22,1,0.36,1] }}
+                className="flex items-center gap-3 text-sm font-medium"
+                style={{ color: 'var(--text-2)' }}
               >
-                Or continue with
-              </span>
+                <CheckCircle2 size={16} style={{ color: 'var(--color-success)', flexShrink: 0 }} />
+                {f}
+              </motion.li>
+            ))}
+          </ul>
+        </div>
+
+        {/* Footer quote */}
+        <p className="text-xs relative z-10" style={{ color: 'var(--text-3)' }}>
+          "Success is the sum of small efforts, repeated day in and day out."
+        </p>
+      </motion.div>
+
+      {/* ── RIGHT — Auth Form ── */}
+      <div className="flex-1 flex items-center justify-center p-6 md:p-12">
+        <motion.div
+          initial={{ opacity: 0, y: 24, filter: 'blur(8px)' }}
+          animate={{ opacity: 1, y: 0,  filter: 'blur(0px)' }}
+          transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1], delay: 0.1 }}
+          className="w-full max-w-[380px]"
+        >
+          {/* Mobile logo */}
+          <div className="lg:hidden flex items-center gap-2 mb-8">
+            <div className="w-8 h-8 rounded-lg flex items-center justify-center" style={{ background: 'var(--accent)' }}>
+              <Zap size={16} className="text-white" fill="white" />
             </div>
+            <span className="font-bold text-sm" style={{ color: 'var(--text-1)' }}>Work Flow AI</span>
           </div>
 
-          {/* Google Button */}
-          <button
-            type="button"
-            onClick={handleGoogleSignIn}
-            disabled={loading || demoLoading}
-            className="w-full mb-4 flex items-center justify-center gap-2.5 rounded-xl font-medium text-xs transition-colors"
-            style={{
-              height: 40,
-              background: 'var(--surface-3)',
-              color: 'var(--text-1)',
-              border: '1px solid var(--border-default)',
-            }}
-          >
-            <svg className="w-4 h-4" viewBox="0 0 24 24">
-              <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
-              <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" />
-              <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z" />
-              <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" />
-            </svg>
-            Continue with Google
-          </button>
+          {/* Title */}
+          <div className="mb-7">
+            <h1 className="text-2xl font-bold" style={{ color: 'var(--text-1)' }}>
+              {isLogin ? 'Welcome back' : 'Create account'}
+            </h1>
+            <p className="text-sm mt-1.5" style={{ color: 'var(--text-3)' }}>
+              {isLogin ? 'Sign in to continue your streak.' : 'Join thousands of focused students.'}
+            </p>
+          </div>
 
-          {/* Email / Password Form */}
-          <form onSubmit={handleSubmit} className="space-y-3">
+          {/* Error / Success */}
+          <AnimatePresence mode="wait">
+            {error && (
+              <motion.div
+                key="error"
+                initial={{ opacity: 0, y: -6, height: 0 }}
+                animate={{ opacity: 1, y: 0,  height: 'auto' }}
+                exit={{ opacity: 0, y: -6, height: 0 }}
+                className="mb-4 px-4 py-3 rounded-xl text-sm font-medium"
+                style={{ background: 'rgba(220,38,38,0.08)', color: 'var(--color-danger)', border: '1px solid rgba(220,38,38,0.20)' }}
+              >
+                {error}
+              </motion.div>
+            )}
+            {success && (
+              <motion.div
+                key="success"
+                initial={{ opacity: 0, y: -6, height: 0 }}
+                animate={{ opacity: 1, y: 0,  height: 'auto' }}
+                exit={{ opacity: 0, y: -6, height: 0 }}
+                className="mb-4 px-4 py-3 rounded-xl text-sm font-medium flex items-center gap-2"
+                style={{ background: 'rgba(5,150,105,0.08)', color: 'var(--color-success)', border: '1px solid rgba(5,150,105,0.20)' }}
+              >
+                <CheckCircle2 size={15} />
+                {success}
+              </motion.div>
+            )}
+          </AnimatePresence>
+
+          {/* Form */}
+          <form onSubmit={handleSubmit} className="space-y-3.5">
+            {/* Email */}
             <div>
-              <label className="block text-[10px] font-bold uppercase tracking-wider mb-1" style={{ color: 'var(--text-3)' }}>
+              <label className="block text-xs font-semibold mb-1.5" style={{ color: 'var(--text-2)' }}>
                 Email
               </label>
               <div className="relative">
-                <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-                  <Mail size={14} style={{ color: 'var(--text-3)' }} />
-                </div>
+                <Mail
+                  size={15}
+                  className="absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                  style={{ color: 'var(--text-3)' }}
+                />
                 <input
                   type="email"
-                  required
                   value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  className="w-full rounded-xl py-2 pl-9 pr-3 text-xs font-medium focus:outline-none transition-all"
-                  style={{
-                    background: 'var(--surface-3)',
-                    border: '1px solid var(--border-default)',
-                    color: 'var(--text-1)',
-                  }}
-                  placeholder="student@example.com"
+                  onChange={e => setEmail(e.target.value)}
+                  required
+                  placeholder="you@example.com"
+                  className="input-premium pl-10"
+                  autoComplete="email"
                 />
               </div>
             </div>
 
+            {/* Password */}
             <div>
-              <label className="block text-[10px] font-bold uppercase tracking-wider mb-1" style={{ color: 'var(--text-3)' }}>
+              <label className="block text-xs font-semibold mb-1.5" style={{ color: 'var(--text-2)' }}>
                 Password
               </label>
               <div className="relative">
-                <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-                  <Lock size={14} style={{ color: 'var(--text-3)' }} />
-                </div>
-                <input
-                  type="password"
-                  required
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  className="w-full rounded-xl py-2 pl-9 pr-3 text-xs font-medium focus:outline-none transition-all"
-                  style={{
-                    background: 'var(--surface-3)',
-                    border: '1px solid var(--border-default)',
-                    color: 'var(--text-1)',
-                  }}
-                  placeholder="••••••••"
+                <Lock
+                  size={15}
+                  className="absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                  style={{ color: 'var(--text-3)' }}
                 />
+                <input
+                  type={showPass ? 'text' : 'password'}
+                  value={password}
+                  onChange={e => setPassword(e.target.value)}
+                  required
+                  placeholder="••••••••"
+                  className="input-premium pl-10 pr-11"
+                  autoComplete={isLogin ? 'current-password' : 'new-password'}
+                  minLength={6}
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPass(!showPass)}
+                  className="absolute right-3.5 top-1/2 -translate-y-1/2 p-0.5"
+                  style={{ color: 'var(--text-3)' }}
+                  tabIndex={-1}
+                >
+                  {showPass ? <EyeOff size={15} /> : <Eye size={15} />}
+                </button>
               </div>
             </div>
 
-            {error && (
-              <div
-                className="p-2.5 rounded-xl text-xs text-center leading-relaxed font-medium"
-                style={{ background: 'rgba(239,68,68,0.1)', color: '#ef4444', border: '1px solid rgba(239,68,68,0.2)' }}
-              >
-                {error}
-              </div>
-            )}
-
-            <button
+            {/* Submit */}
+            <motion.button
               type="submit"
-              disabled={loading || demoLoading}
-              className="btn-secondary w-full"
-              style={{ height: 40, fontSize: 13 }}
+              disabled={loading}
+              whileHover={!loading ? { scale: 1.02 } : {}}
+              whileTap={!loading ? { scale: 0.98 } : {}}
+              className="btn-primary w-full mt-1"
+              style={{ height: 48, fontSize: 15 }}
             >
               {loading ? (
-                <Loader2 size={15} className="animate-spin" />
+                <span className="flex items-center gap-2">
+                  <motion.span
+                    animate={{ rotate: 360 }}
+                    transition={{ repeat: Infinity, duration: 0.8, ease: 'linear' }}
+                    className="inline-block w-4 h-4 border-2 border-white/30 border-t-white rounded-full"
+                  />
+                  {isLogin ? 'Signing in...' : 'Creating account...'}
+                </span>
               ) : (
-                <>
-                  <span>{isLogin ? 'Sign In with Email' : 'Create Account'}</span>
-                  <ArrowRight size={14} />
-                </>
+                <span className="flex items-center gap-2">
+                  {isLogin ? 'Sign In' : 'Create Account'}
+                  <ArrowRight size={15} />
+                </span>
               )}
-            </button>
+            </motion.button>
           </form>
 
-          {/* Toggle Login / Signup */}
-          <div className="mt-4 text-center">
+          {/* Toggle */}
+          <div className="mt-6 text-center">
+            <span className="text-sm" style={{ color: 'var(--text-3)' }}>
+              {isLogin ? "Don't have an account? " : 'Already have an account? '}
+            </span>
             <button
-              type="button"
-              onClick={() => { setIsLogin(!isLogin); setError(null); }}
-              className="text-xs font-medium transition-colors"
-              style={{ color: 'var(--text-3)' }}
+              onClick={() => { setIsLogin(!isLogin); setError(null); setSuccess(null); }}
+              className="text-sm font-semibold"
+              style={{ color: 'var(--accent)' }}
             >
-              {isLogin ? "Need an account? Switch to Sign Up" : "Already registered? Switch to Sign In"}
+              {isLogin ? 'Sign up free' : 'Sign in'}
             </button>
           </div>
-        </div>
-      </motion.div>
+
+          <p className="text-xs text-center mt-6" style={{ color: 'var(--text-3)' }}>
+            By continuing you agree to our{' '}
+            <a href="/terms" className="underline underline-offset-2" style={{ color: 'var(--text-2)' }}>Terms</a>
+            {' '}and{' '}
+            <a href="/privacy" className="underline underline-offset-2" style={{ color: 'var(--text-2)' }}>Privacy Policy</a>.
+          </p>
+        </motion.div>
+      </div>
     </div>
   );
 }
