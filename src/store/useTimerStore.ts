@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { supabase } from '@/lib/supabase';
 import { useStreakStore } from '@/store/useStreakStore';
+import { sendNotification } from '@/lib/notifications';
 
 interface TimerState {
   user: any | null;
@@ -122,8 +123,20 @@ export const useTimerStore = create<TimerState>((set, get) => ({
     if (earnedXP > 0) {
       get().updateXP(earnedXP);
       get().showNotification('Focus Session Complete! 🎉', `+${earnedXP} XP Earned. Keep it up!`, 'success');
+      // Native browser notification (fires even if tab is backgrounded)
+      sendNotification({
+        title: '🎉 Focus Session Complete!',
+        body: `+${earnedXP} XP earned for ${state.selectedSubject}. Great work!`,
+        tag: 'wf_timer_done',
+        renotify: true,
+      });
     } else {
       get().showNotification('Session Saved', 'No XP earned due to Zen Lock penalties.', 'warning');
+      sendNotification({
+        title: '⏱️ Session Saved',
+        body: 'No XP earned due to Zen Lock penalties this session.',
+        tag: 'wf_timer_done',
+      });
     }
     get().updateStreak();
 

@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { CheckCircle2, AlertTriangle, XCircle } from 'lucide-react';
+import { CheckCircle2, AlertTriangle, XCircle, Bell, BellOff, X } from 'lucide-react';
 
 import Sidebar, { PageId } from '@/components/Sidebar';
 import Dashboard from '@/components/Dashboard';
@@ -21,11 +21,13 @@ import Auth from '@/components/Auth';
 import Onboarding from '@/components/Onboarding';
 import { supabase } from '@/lib/supabase';
 import { useTimerStore } from '@/store/useTimerStore';
+import { useNotifications } from '@/hooks/useNotifications';
 
 export default function Home() {
   const [currentPage, setCurrentPage] = useState<PageId>('dashboard');
   const [session, setSession] = useState<any>(null);
   const [loading, setLoading] = useState(true);
+  const [showNotifBanner, setShowNotifBanner] = useState(false);
   const [onboarded, setOnboarded] = useState<boolean | null>(() => {
     if (typeof window !== 'undefined') {
       const isDone = localStorage.getItem('workflow_onboarded') === 'true' ||
@@ -40,6 +42,17 @@ export default function Home() {
   const isActive = useTimerStore((state) => state.isActive);
   const timeLeft = useTimerStore((state) => state.timeLeft);
   const tick = useTimerStore((state) => state.tick);
+
+  // Notifications hook
+  const { permission: notifPermission, requestPermission: askNotifPermission } = useNotifications();
+
+  // Show banner once after login if permission not yet decided
+  useEffect(() => {
+    if (session && notifPermission === 'default') {
+      const timer = setTimeout(() => setShowNotifBanner(true), 3000);
+      return () => clearTimeout(timer);
+    }
+  }, [session, notifPermission]);
 
   // Global tick — survives page navigation since page.tsx never unmounts
   const globalTickRef = useRef<NodeJS.Timeout | null>(null);
@@ -274,6 +287,55 @@ export default function Home() {
                 <div className="text-sm opacity-80 mt-0.5">{notification.subtext}</div>
               )}
             </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Push Notification Permission Banner */}
+      <AnimatePresence>
+        {showNotifBanner && notifPermission === 'default' && (
+          <motion.div
+            initial={{ opacity: 0, y: 80 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 80 }}
+            transition={{ type: 'spring', stiffness: 300, damping: 28 }}
+            className="fixed bottom-20 md:bottom-6 left-1/2 -translate-x-1/2 z-[99] flex items-center gap-3 px-5 py-3.5 rounded-2xl border shadow-xl"
+            style={{
+              background: 'var(--surface-2)',
+              borderColor: 'var(--border-default)',
+              color: 'var(--text-1)',
+              maxWidth: '90vw',
+            }}
+          >
+            <div
+              className="w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0"
+              style={{ background: 'var(--accent-subtle)' }}
+            >
+              <Bell size={18} style={{ color: 'var(--accent)' }} />
+            </div>
+            <div className="flex-1 min-w-0">
+              <div className="font-semibold text-sm" style={{ color: 'var(--text-1)' }}>Enable Study Reminders</div>
+              <div className="text-xs mt-0.5" style={{ color: 'var(--text-3)' }}>
+                Get notified when sessions finish & streak reminders at 7 PM
+              </div>
+            </div>
+            <button
+              onClick={async () => {
+                await askNotifPermission();
+                setShowNotifBanner(false);
+              }}
+              className="btn-primary text-xs px-3 py-1.5 rounded-lg flex-shrink-0"
+            >
+              Allow
+            </button>
+            <button
+              onClick={() => setShowNotifBanner(false)}
+              className="p-1 rounded-lg flex-shrink-0 transition-colors"
+              style={{ color: 'var(--text-3)' }}
+              aria-label="Dismiss"
+            >
+              <X size={16} />
+            </button>
           </motion.div>
         )}
       </AnimatePresence>
