@@ -78,21 +78,21 @@ export default function Leaderboard() {
   };
 
   return (
-    <div className="p-8 max-w-4xl mx-auto w-full">
-      <div className="mb-10 text-center relative">
+    <div className="p-4 sm:p-6 md:p-8 max-w-4xl mx-auto w-full">
+      <div className="mb-8 md:mb-10 text-center relative">
         <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-32 h-32 bg-purple-500/20 rounded-full blur-[40px] pointer-events-none"></div>
         <motion.div
           initial={{ scale: 0 }}
           animate={{ scale: 1 }}
           transition={{ type: 'spring', stiffness: 200, damping: 15 }}
-          className="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-gradient-to-br from-purple-500 to-cyan-500 mb-6 shadow-glow-md"
+          className="inline-flex items-center justify-center w-14 h-14 md:w-16 md:h-16 rounded-2xl bg-gradient-to-br from-purple-500 to-cyan-500 mb-4 md:mb-6 shadow-glow-md"
         >
-          <Trophy size={32} className="text-white" />
+          <Trophy size={28} className="text-white" />
         </motion.div>
         <motion.h1 
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
-          className="text-4xl font-extrabold text-transparent bg-clip-text bg-gradient-to-r from-white to-white/60 mb-3"
+          className="text-3xl md:text-4xl font-extrabold text-transparent bg-clip-text bg-gradient-to-r from-white to-white/60 mb-2 md:mb-3"
         >
           Global Arena
         </motion.h1>
@@ -100,7 +100,7 @@ export default function Leaderboard() {
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           transition={{ delay: 0.1 }}
-          className="text-white/50 text-lg max-w-lg mx-auto"
+          className="text-white/50 text-sm md:text-lg max-w-lg mx-auto"
         >
           Compete with students worldwide. Turn your focus into XP and climb the ranks.
         </motion.p>
@@ -124,15 +124,15 @@ export default function Leaderboard() {
               <motion.div
                 key={user.id}
                 variants={itemVariants}
-                className={`relative flex items-center p-4 rounded-2xl border transition-all duration-300 ${getRankStyle(index)} ${isCurrentUser ? 'ring-2 ring-purple-500/50' : ''}`}
+                className={`relative flex items-center p-3 sm:p-4 rounded-2xl border transition-all duration-300 ${getRankStyle(index)} ${isCurrentUser ? 'ring-2 ring-purple-500/50' : ''}`}
               >
                 {/* Rank */}
-                <div className="w-12 flex justify-center shrink-0">
+                <div className="w-8 sm:w-12 flex justify-center shrink-0">
                   {getRankIcon(index)}
                 </div>
 
                 {/* Avatar */}
-                <div className="w-12 h-12 rounded-full bg-dark-800 border-2 border-white/10 flex items-center justify-center text-lg font-bold shrink-0 mx-4 overflow-hidden">
+                <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-full bg-dark-800 border-2 border-white/10 flex items-center justify-center text-base sm:text-lg font-bold shrink-0 mx-2.5 sm:mx-4 overflow-hidden">
                   {user.avatar_url ? (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img src={user.avatar_url} alt={user.full_name} className="w-full h-full object-cover" />
@@ -144,33 +144,33 @@ export default function Leaderboard() {
                 {/* Info */}
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-2">
-                    <h3 className="font-bold text-white truncate text-lg">
+                    <h3 className="font-bold text-white truncate text-sm sm:text-lg">
                       {user.full_name || 'Anonymous Scholar'}
                     </h3>
                     {isCurrentUser && (
-                      <span className="text-[10px] uppercase tracking-wider font-bold bg-purple-500/20 text-purple-300 px-2 py-0.5 rounded-full">
+                      <span className="text-[10px] uppercase tracking-wider font-bold bg-purple-500/20 text-purple-300 px-2 py-0.5 rounded-full shrink-0">
                         You
                       </span>
                     )}
                   </div>
-                  <div className="flex items-center gap-4 text-sm mt-1">
+                  <div className="flex items-center gap-3 text-xs sm:text-sm mt-0.5 sm:mt-1">
                     <span className="flex items-center gap-1 text-cyan-400 font-medium">
-                      <Star size={14} /> Level {user.level || 1}
+                      <Star size={13} /> Level {user.level || 1}
                     </span>
                     {user.current_streak > 0 && (
                       <span className="flex items-center gap-1 text-amber-500 font-medium">
-                        <Flame size={14} /> {user.current_streak} Day{user.current_streak > 1 ? 's' : ''}
+                        <Flame size={13} /> {user.current_streak} Day{user.current_streak > 1 ? 's' : ''}
                       </span>
                     )}
                   </div>
                 </div>
 
                 {/* XP */}
-                <div className="text-right shrink-0 ml-4">
-                  <div className="text-2xl font-black text-transparent bg-clip-text bg-gradient-to-r from-purple-400 to-cyan-400">
+                <div className="text-right shrink-0 ml-2 sm:ml-4">
+                  <div className="text-lg sm:text-2xl font-black text-transparent bg-clip-text bg-gradient-to-r from-purple-400 to-cyan-400 tabular-nums">
                     {user.xp?.toLocaleString() || 0}
                   </div>
-                  <div className="text-xs text-white/40 font-medium uppercase tracking-wider">Total XP</div>
+                  <div className="text-[10px] sm:text-xs text-white/40 font-medium uppercase tracking-wider">XP</div>
                 </div>
               </motion.div>
             );

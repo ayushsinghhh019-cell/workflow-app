@@ -78,16 +78,40 @@ export default function Home() {
   }, []);
 
   useEffect(() => {
+    const hydrateLocalFromMetadata = (user: any) => {
+      if (typeof window === 'undefined' || !user) return;
+      const meta = user.user_metadata || {};
+      try {
+        if (meta.full_name && !localStorage.getItem('workflow_name')) {
+          localStorage.setItem('workflow_name', meta.full_name);
+        }
+        if (meta.target_exam && !localStorage.getItem('workflow_exam')) {
+          localStorage.setItem('workflow_exam', meta.target_exam);
+        }
+        if (Array.isArray(meta.subjects) && meta.subjects.length > 0 && !localStorage.getItem('workflow_subjects')) {
+          localStorage.setItem('workflow_subjects', JSON.stringify(meta.subjects));
+        }
+        if (meta.daily_target && !localStorage.getItem('workflow_daily_target')) {
+          localStorage.setItem('workflow_daily_target', String(meta.daily_target));
+        }
+        if (meta.onboarded === true) {
+          localStorage.setItem('workflow_onboarded', 'true');
+          localStorage.setItem(`workflow_onboarded_${user.id}`, 'true');
+        }
+      } catch {}
+    };
+
     const initProfile = async (user: any) => {
       if (!user) return;
+      hydrateLocalFromMetadata(user);
 
       const localOnboarded = typeof window !== 'undefined' && (
         localStorage.getItem(`workflow_onboarded_${user.id}`) === 'true' ||
         localStorage.getItem('workflow_onboarded') === 'true' ||
-        Boolean(localStorage.getItem('workflow_name') && localStorage.getItem('workflow_exam'))
+        Boolean(localStorage.getItem('workflow_name') && localStorage.getItem('workflow_exam')) ||
+        user.user_metadata?.onboarded === true
       );
 
-      // If user has already onboarded locally, set it immediately so there's zero flash or re-prompt
       if (localOnboarded) {
         setOnboarded(true);
       }
@@ -95,16 +119,17 @@ export default function Home() {
       try {
         const { data: existing, error } = await supabase
           .from('user_profiles')
-          .select('id, full_name, onboarded')
+          .select('id, full_name, email, onboarded')
           .eq('id', user.id)
           .maybeSingle();
 
         if (error) {
           console.warn('Profile init note (query error):', error);
-          // Don't trap the user in onboarding on query errors if they completed it
           setOnboarded(localOnboarded ? true : false);
           return;
         }
+
+        const nowIso = new Date().toISOString();
 
         if (!existing) {
           const defaultName = (typeof window !== 'undefined' ? localStorage.getItem('workflow_name') : null) ||
@@ -112,30 +137,28 @@ export default function Home() {
             user.email?.split('@')[0] ||
             'Student';
 
-          await supabase.from('user_profiles').insert({
+          await supabase.from('user_profiles').upsert({
             id: user.id,
             email: user.email,
             full_name: defaultName,
-            last_login_at: new Date().toISOString(),
-            onboarded: localOnboarded
-          });
+            last_login_at: nowIso,
+            onboarded: localOnboarded,
+          }, { onConflict: 'id' });
 
           setOnboarded(localOnboarded ? true : false);
         } else {
-          // If profile exists
           if (existing.full_name && typeof window !== 'undefined' && !localStorage.getItem('workflow_name')) {
             localStorage.setItem('workflow_name', existing.full_name);
           }
 
           const isUserOnboarded = existing.onboarded === true || localOnboarded;
 
-          // Sync local completion to Supabase if DB didn't reflect it
-          if (localOnboarded && existing.onboarded !== true) {
-            await supabase.from('user_profiles').update({
-              onboarded: true,
-              last_login_at: new Date().toISOString()
-            }).eq('id', user.id);
-          }
+          // Always record last_login_at (and sync email/onboarded if missing) on every login
+          await supabase.from('user_profiles').update({
+            email: existing.email || user.email,
+            last_login_at: nowIso,
+            ...(isUserOnboarded && existing.onboarded !== true ? { onboarded: true } : {}),
+          }).eq('id', user.id);
 
           if (isUserOnboarded && typeof window !== 'undefined') {
             localStorage.setItem('workflow_onboarded', 'true');
@@ -155,21 +178,33 @@ export default function Home() {
         const { data: { session: supaSession } } = await supabase.auth.getSession();
         let active = supaSession;
 
-        if (!active) {
+        if (!active && typeof window !== 'undefined') {
           try {
             const cached = localStorage.getItem('workflow_session');
             if (cached) {
-              active = JSON.parse(cached);
+              const parsed = JSON.parse(cached);
+              if (parsed?.refresh_token) {
+                const { data: refreshed } = await supabase.auth.refreshSession({
+                  refresh_token: parsed.refresh_token,
+                });
+                active = refreshed.session;
+              }
+              if (!active) {
+                localStorage.removeItem('workflow_session');
+              }
             }
           } catch (e) {
-            console.warn('Local session parse note:', e);
+            console.warn('Local session refresh note:', e);
           }
         }
 
         if (active) {
           setSession(active);
           useTimerStore.getState().setUser(active.user || null);
-          await initProfile(active.user); // sets onboarded state inside
+          try {
+            localStorage.setItem('workflow_session', JSON.stringify(active));
+          } catch {}
+          await initProfile(active.user);
         }
       } catch (e) {
         console.warn('Session restore note:', e);
@@ -182,20 +217,23 @@ export default function Home() {
 
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange(async (_event, newSession) => {
+    } = supabase.auth.onAuthStateChange(async (event, newSession) => {
       if (newSession) {
         setSession(newSession);
         useTimerStore.getState().setUser(newSession.user || null);
         try {
           localStorage.setItem('workflow_session', JSON.stringify(newSession));
-        } catch (e) {}
-        initProfile(newSession.user); // sets onboarded state inside
-      } else if (_event === 'SIGNED_OUT') {
+        } catch {}
+        if (event === 'SIGNED_IN' || event === 'USER_UPDATED') {
+          initProfile(newSession.user);
+        }
+      } else if (event === 'SIGNED_OUT') {
         setSession(null);
+        setOnboarded(null);
         useTimerStore.getState().setUser(null);
         try {
           localStorage.removeItem('workflow_session');
-        } catch (e) {}
+        } catch {}
       }
     });
 
@@ -251,7 +289,14 @@ export default function Home() {
   }
 
   if (!session) {
-    return <Auth onAuthSuccess={(s) => setSession(s)} />;
+    return (
+      <Auth
+        onAuthSuccess={(s) => {
+          setSession(s);
+          useTimerStore.getState().setUser(s?.user || null);
+        }}
+      />
+    );
   }
 
   if (onboarded === false) {
@@ -347,7 +392,7 @@ export default function Home() {
         </>
       )}
 
-      <div className={`flex-1 relative z-10 transition-all duration-300 ${currentPage !== 'focus' ? 'pb-[72px] md:pb-0 md:ml-[72px]' : ''} h-[100dvh] overflow-y-auto custom-scrollbar`}>
+      <div className={`flex-1 relative z-10 transition-all duration-300 ${currentPage !== 'focus' ? 'pb-[calc(68px+env(safe-area-inset-bottom))] md:pb-0 md:ml-[68px]' : ''} h-[100dvh] overflow-y-auto custom-scrollbar`}>
         <AnimatePresence mode="wait">
           <motion.div
             key={currentPage}

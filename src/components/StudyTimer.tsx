@@ -185,16 +185,16 @@ export default function StudyTimer() {
       </div>
 
       {/* ── Duration Controls ── */}
-      <div className="flex items-center gap-4">
+      <div className="flex flex-wrap items-center justify-center gap-2 sm:gap-4 w-full">
         <button
           onClick={() => adjustTime(-5)}
           disabled={isActive || initialTime <= 300}
-          className="w-9 h-9 rounded-full bg-white/5 border border-white/10 flex items-center justify-center text-white/60 hover:bg-white/10 hover:text-white transition-all disabled:opacity-30 disabled:cursor-not-allowed"
+          className="w-9 h-9 rounded-full bg-white/5 border border-white/10 flex items-center justify-center text-white/60 hover:bg-white/10 hover:text-white transition-all disabled:opacity-30 disabled:cursor-not-allowed shrink-0"
         >
           <Minus size={16} />
         </button>
 
-        <div className="flex gap-2">
+        <div className="flex flex-wrap justify-center gap-1.5 sm:gap-2">
           {presets.map(mins => (
             <button
               key={mins}

@@ -69,11 +69,10 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: '#030014',
+  themeColor: '#f5f5f9',
   width: 'device-width',
   initialScale: 1,
-  maximumScale: 1,
-  userScalable: false,
+  viewportFit: 'cover',
 };
 
 export default function RootLayout({
@@ -93,7 +92,7 @@ export default function RootLayout({
           }}
         />
       </head>
-      <body className="selection:bg-indigo-200 selection:text-indigo-900" style={{ background: 'var(--color-bg-base)', color: 'var(--color-text-primary)' }}>
+      <body style={{ background: 'var(--surface-0)', color: 'var(--text-1)' }}>
         {children}
       </body>
     </html>

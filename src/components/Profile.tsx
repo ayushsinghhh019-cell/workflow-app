@@ -42,7 +42,7 @@ export default function Profile() {
     async function fetchName() {
       if (user) {
         try {
-          const { data } = await supabase.from('user_profiles').select('full_name').eq('id', user.id).single();
+          const { data } = await supabase.from('user_profiles').select('full_name').eq('id', user.id).maybeSingle();
           if (data?.full_name) {
             setFullName(data.full_name);
           } else {

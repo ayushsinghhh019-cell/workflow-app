@@ -47,11 +47,11 @@ export default function Sidebar({ currentPage, setCurrentPage }: SidebarProps) {
 
   return (
     <div
-      className="fixed bottom-0 left-0 w-full h-[64px] md:top-0 md:h-full md:w-[68px] flex flex-row md:flex-col items-center py-2 md:py-5 z-50 justify-between md:justify-start"
+      className="fixed bottom-0 left-0 w-full min-h-[64px] md:top-0 md:h-full md:w-[68px] flex flex-row md:flex-col items-center py-1.5 md:py-5 z-50 justify-between md:justify-start border-t md:border-t-0 md:border-r"
       style={{
         background: 'var(--surface-1)',
-        borderTop: 'var(--border-default)',
-        borderRight: '1px solid var(--border-default)',
+        borderColor: 'var(--border-default)',
+        paddingBottom: 'max(6px, env(safe-area-inset-bottom))',
       }}
     >
       {/* ── Logo ── */}

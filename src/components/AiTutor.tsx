@@ -104,8 +104,8 @@ export default function AiTutor() {
   const msgColor = isCounselor ? 'bg-emerald-600/30 border-emerald-500/30' : 'bg-purple-600/30 border-purple-500/30';
 
   return (
-    <div className="h-screen py-8 px-4 max-w-4xl mx-auto w-full flex flex-col">
-      <div className="mb-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
+    <div className="h-[calc(100dvh-72px)] md:h-[100dvh] pt-4 pb-3 md:py-8 px-4 max-w-4xl mx-auto w-full flex flex-col">
+      <div className="mb-4 md:mb-6 flex flex-col md:flex-row md:items-center justify-between gap-3 pr-11 md:pr-0">
         <div className="flex items-center gap-3">
           <div className={`w-10 h-10 rounded-full bg-gradient-to-br ${themeColor} flex items-center justify-center shadow-glow-sm transition-colors`}>
             {isCounselor ? <Heart size={20} className="text-white" /> : <Bot size={20} className="text-white" />}
@@ -217,7 +217,7 @@ export default function AiTutor() {
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && handleSend()}
             placeholder={isCounselor ? "Share what's on your mind..." : "Ask anything..."}
-            className="flex-1 bg-transparent border-none outline-none text-white placeholder-white/30"
+            className="flex-1 bg-transparent border-none outline-none text-white placeholder-white/30 text-base sm:text-sm"
           />
           <button 
             onClick={handleSend}

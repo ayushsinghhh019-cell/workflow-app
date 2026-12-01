@@ -51,12 +51,16 @@ function TiltCard({
 
   const handleMouseMove = useCallback((e: React.MouseEvent<HTMLDivElement>) => {
     if (!ref.current) return;
+    if (typeof window !== 'undefined' && window.matchMedia('(hover: none)').matches) return;
     const rect = ref.current.getBoundingClientRect();
     x.set((e.clientX - rect.left) / rect.width - 0.5);
     y.set((e.clientY - rect.top)  / rect.height - 0.5);
   }, [x, y]);
 
-  const handleMouseEnter = useCallback(() => scale.set(1.025), [scale]);
+  const handleMouseEnter = useCallback(() => {
+    if (typeof window !== 'undefined' && window.matchMedia('(hover: none)').matches) return;
+    scale.set(1.025);
+  }, [scale]);
   const handleMouseLeave = useCallback(() => { x.set(0); y.set(0); scale.set(1); }, [x, y, scale]);
 
   return (
@@ -107,8 +111,9 @@ export default function Dashboard({ setCurrentPage }: { setCurrentPage: (p: Page
   const [recentSessions, setRecentSessions] = useState<any[]>([]);
   const [loading,        setLoading]        = useState(true);
 
-  const { xp, level }     = useTimerStore();
-  const { currentStreak } = useStreakStore();
+  const { xp, level, currentStreak: backendStreak } = useTimerStore();
+  const { currentStreak: localStreak }             = useStreakStore();
+  const currentStreak = Math.max(backendStreak || 0, localStreak || 0);
 
   const dailyGoalMins = Number(
     typeof window !== 'undefined' ? localStorage.getItem('workflow_daily_target') ?? '4' : '4'
@@ -128,14 +133,15 @@ export default function Dashboard({ setCurrentPage }: { setCurrentPage: (p: Page
           setUserName(savedName.trim().split(' ')[0]);
         } else {
           const { data: prof } = await supabase
-            .from('user_profiles').select('full_name').eq('id', session.user.id).single();
-          const raw = prof?.full_name || session.user.email?.split('@')[0] || '';
+            .from('user_profiles').select('full_name').eq('id', session.user.id).maybeSingle();
+          const raw = prof?.full_name || session.user.user_metadata?.full_name || session.user.email?.split('@')[0] || '';
           setUserName(raw.trim().split(' ')[0]);
         }
 
         const { data: sessions } = await supabase
           .from('study_sessions')
           .select('subject, duration_minutes, session_type, created_at')
+          .eq('user_id', session.user.id)
           .order('created_at', { ascending: false })
           .limit(5);
 
@@ -167,7 +173,7 @@ export default function Dashboard({ setCurrentPage }: { setCurrentPage: (p: Page
       className="p-5 md:p-8 max-w-5xl mx-auto w-full space-y-5"
     >
       {/* ── HEADER ── */}
-      <motion.div variants={item} className="flex items-start justify-between gap-4 pt-1">
+      <motion.div variants={item} className="flex items-start justify-between gap-4 pt-1 pr-11 md:pr-0">
         <div>
           <div className="flex items-center gap-2 mb-1">
             <span

@@ -185,7 +185,7 @@ export const useTimerStore = create<TimerState>((set, get) => ({
         .from('user_profiles')
         .select('xp, level, current_streak, longest_streak, last_study_date')
         .eq('id', user.id)
-        .single();
+        .maybeSingle();
         
       if (data && !error) {
         // Check if streak is still alive (studied yesterday or today)
@@ -245,7 +245,7 @@ export const useTimerStore = create<TimerState>((set, get) => ({
         .from('user_profiles')
         .select('last_study_date, current_streak')
         .eq('id', user.id)
-        .single();
+        .maybeSingle();
 
       let newStreak = 1;
 

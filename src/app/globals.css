@@ -106,8 +106,14 @@
     -moz-osx-font-smoothing: grayscale;
     text-rendering: optimizeLegibility;
     overflow-x: hidden;
+    overscroll-behavior-y: contain;
+    -webkit-tap-highlight-color: transparent;
     letter-spacing: -0.01em;
     transition: background-color 0.3s ease, color 0.3s ease;
+  }
+
+  button, a, input, select, textarea {
+    touch-action: manipulation;
   }
 
   /* Smooth theme color transitions — only on color props, never layout */
@@ -172,6 +178,13 @@
   }
   .card-hover:active {
     transform: translateY(0px);
+  }
+
+  @media (hover: none) {
+    .card-hover:hover {
+      transform: none;
+      box-shadow: var(--shadow-sm);
+    }
   }
 
   /* ── Legacy alias ── */
