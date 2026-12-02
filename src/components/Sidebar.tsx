@@ -20,7 +20,7 @@ interface SidebarProps {
 
 const NAV_ITEMS: { id: PageId; icon: React.ElementType; label: string }[] = [
   { id: 'dashboard',    icon: LayoutDashboard, label: 'Dashboard'   },
-  { id: 'timer',        icon: Timer,           label: 'Timer'       },
+  { id: 'timer',        icon: Timer,           label: 'Focus Studio'},
   { id: 'duel',         icon: Swords,          label: 'Focus Duel'  },
   { id: 'planner',      icon: Calendar,        label: 'Planner'     },
   { id: 'mistake_book', icon: BookMarked,      label: 'Error Matrix'},
@@ -28,7 +28,7 @@ const NAV_ITEMS: { id: PageId; icon: React.ElementType; label: string }[] = [
   { id: 'attendance',   icon: CalendarCheck,   label: 'Attendance'  },
   { id: 'insights',     icon: BarChart3,       label: 'Insights'    },
   { id: 'tutor',        icon: MessageSquare,   label: 'AI Tutor'    },
-  { id: 'focus',        icon: Target,          label: 'Focus Mode'  },
+  { id: 'focus',        icon: Target,          label: 'Zen Lock'    },
   { id: 'profile',      icon: User,            label: 'Profile'     },
 ];
 

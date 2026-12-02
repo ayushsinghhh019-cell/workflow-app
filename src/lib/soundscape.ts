@@ -1,0 +1,226 @@
+/**
+ * Work Flow AI — Procedural Web Audio Focus Soundscape & Frequency Engine
+ * Zero external MP3 dependencies; works instantaneously offline.
+ */
+
+export type SoundscapeId = 'rain' | 'gamma40' | 'alpha10' | 'brown';
+
+class SoundscapeEngine {
+  private ctx: AudioContext | null = null;
+  private masterGain: GainNode | null = null;
+  private activeNodes: AudioNode[] = [];
+  private activeSourceIds: SoundscapeId | null = null;
+  private currentVolume = 0.45;
+
+  private ensureContext(): AudioContext | null {
+    if (typeof window === 'undefined') return null;
+    const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
+    if (!AudioCtx) return null;
+
+    if (!this.ctx) {
+      this.ctx = new AudioCtx();
+    }
+    if (this.ctx.state === 'suspended') {
+      this.ctx.resume().catch(() => {});
+    }
+    return this.ctx;
+  }
+
+  private createNoiseBuffer(ctx: AudioContext, type: 'pink' | 'brown', durationSec = 3): AudioBuffer {
+    const bufferSize = ctx.sampleRate * durationSec;
+    const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+    const output = buffer.getChannelData(0);
+
+    if (type === 'brown') {
+      let lastOut = 0.0;
+      for (let i = 0; i < bufferSize; i++) {
+        const white = Math.random() * 2 - 1;
+        output[i] = (lastOut + 0.025 * white) / 1.025;
+        lastOut = output[i];
+        output[i] *= 2.8;
+      }
+    } else {
+      let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0;
+      for (let i = 0; i < bufferSize; i++) {
+        const white = Math.random() * 2 - 1;
+        b0 = 0.99886 * b0 + white * 0.0555179;
+        b1 = 0.99332 * b1 + white * 0.0750759;
+        b2 = 0.96900 * b2 + white * 0.1538520;
+        b3 = 0.86650 * b3 + white * 0.3104856;
+        b4 = 0.55000 * b4 + white * 0.5329522;
+        b5 = -0.7616 * b5 - white * 0.0168980;
+        output[i] = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + white * 0.5362) * 0.09;
+        b6 = white * 0.115926;
+      }
+    }
+    return buffer;
+  }
+
+  public start(id: SoundscapeId, volume = this.currentVolume): void {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+
+    this.currentVolume = Math.max(0, Math.min(1, volume));
+    if (this.activeSourceIds === id && this.activeNodes.length > 0) {
+      this.setVolume(this.currentVolume);
+      return;
+    }
+
+    this.stop();
+    this.activeSourceIds = id;
+
+    const master = ctx.createGain();
+    master.gain.setValueAtTime(0.001, ctx.currentTime);
+    master.gain.exponentialRampToValueAtTime(Math.max(0.01, this.currentVolume * 0.55), ctx.currentTime + 0.6);
+    master.connect(ctx.destination);
+    this.masterGain = master;
+
+    if (id === 'brown') {
+      const src = ctx.createBufferSource();
+      src.buffer = this.createNoiseBuffer(ctx, 'brown', 4);
+      src.loop = true;
+
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.value = 340;
+
+      src.connect(filter);
+      filter.connect(master);
+      src.start();
+      this.activeNodes.push(src, filter);
+    } else if (id === 'rain') {
+      const src = ctx.createBufferSource();
+      src.buffer = this.createNoiseBuffer(ctx, 'pink', 4);
+      src.loop = true;
+
+      const lowpass = ctx.createBiquadFilter();
+      lowpass.type = 'lowpass';
+      lowpass.frequency.value = 1400;
+
+      const highpass = ctx.createBiquadFilter();
+      highpass.type = 'highpass';
+      highpass.frequency.value = 260;
+
+      // Subtle slow LFO swell simulating rain waves
+      const lfo = ctx.createOscillator();
+      lfo.frequency.value = 0.12;
+      const lfoGain = ctx.createGain();
+      lfoGain.gain.value = 280;
+      lfo.connect(lfoGain);
+      lfoGain.connect(lowpass.frequency);
+
+      src.connect(highpass);
+      highpass.connect(lowpass);
+      lowpass.connect(master);
+      src.start();
+      lfo.start();
+      this.activeNodes.push(src, highpass, lowpass, lfo, lfoGain);
+    } else if (id === 'gamma40' || id === 'alpha10') {
+      // Soft binaural focus waves + subtle warm brown bed
+      const bed = ctx.createBufferSource();
+      bed.buffer = this.createNoiseBuffer(ctx, 'brown', 4);
+      bed.loop = true;
+
+      const bedFilter = ctx.createBiquadFilter();
+      bedFilter.type = 'lowpass';
+      bedFilter.frequency.value = 220;
+
+      const bedGain = ctx.createGain();
+      bedGain.gain.value = 0.45;
+      bed.connect(bedFilter);
+      bedFilter.connect(bedGain);
+      bedGain.connect(master);
+      bed.start();
+
+      // Stereo binaural oscillators
+      const baseFreq = id === 'gamma40' ? 200 : 174;
+      const beatHz = id === 'gamma40' ? 40 : 10;
+
+      const leftOsc = ctx.createOscillator();
+      const rightOsc = ctx.createOscillator();
+      leftOsc.type = 'sine';
+      rightOsc.type = 'sine';
+      leftOsc.frequency.value = baseFreq;
+      rightOsc.frequency.value = baseFreq + beatHz;
+
+      const oscGain = ctx.createGain();
+      oscGain.gain.value = 0.14;
+
+      if (typeof ctx.createStereoPanner === 'function') {
+        const panL = ctx.createStereoPanner();
+        const panR = ctx.createStereoPanner();
+        panL.pan.value = -0.8;
+        panR.pan.value = 0.8;
+        leftOsc.connect(panL);
+        rightOsc.connect(panR);
+        panL.connect(oscGain);
+        panR.connect(oscGain);
+        this.activeNodes.push(panL, panR);
+      } else {
+        leftOsc.connect(oscGain);
+        rightOsc.connect(oscGain);
+      }
+
+      oscGain.connect(master);
+      leftOsc.start();
+      rightOsc.start();
+      this.activeNodes.push(bed, bedFilter, bedGain, leftOsc, rightOsc, oscGain);
+    }
+  }
+
+  public setVolume(volume: number): void {
+    this.currentVolume = Math.max(0, Math.min(1, volume));
+    if (this.ctx && this.masterGain) {
+      this.masterGain.gain.setTargetAtTime(
+        Math.max(0.001, this.currentVolume * 0.55),
+        this.ctx.currentTime,
+        0.08
+      );
+    }
+  }
+
+  public stop(): void {
+    this.activeSourceIds = null;
+    for (const node of this.activeNodes) {
+      try {
+        if ('stop' in node && typeof (node as AudioScheduledSourceNode).stop === 'function') {
+          (node as AudioScheduledSourceNode).stop();
+        }
+        node.disconnect();
+      } catch {}
+    }
+    this.activeNodes = [];
+    if (this.masterGain) {
+      try {
+        this.masterGain.disconnect();
+      } catch {}
+      this.masterGain = null;
+    }
+  }
+
+  public playCompletionChime(): void {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    try {
+      const notes = [523.25, 659.25, 783.99, 1046.5]; // C5 - E5 - G5 - C6 warm bell chord
+      notes.forEach((freq, idx) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        const startAt = ctx.currentTime + idx * 0.14;
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq, startAt);
+
+        gain.gain.setValueAtTime(0.001, startAt);
+        gain.gain.exponentialRampToValueAtTime(0.14, startAt + 0.04);
+        gain.gain.exponentialRampToValueAtTime(0.0008, startAt + 1.4);
+
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(startAt);
+        osc.stop(startAt + 1.45);
+      });
+    } catch {}
+  }
+}
+
+export const soundscapeEngine = new SoundscapeEngine();

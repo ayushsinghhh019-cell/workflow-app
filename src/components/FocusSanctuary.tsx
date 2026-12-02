@@ -1,0 +1,865 @@
+'use client';
+
+import { useState, useEffect, useRef, useCallback } from 'react';
+import { motion, AnimatePresence } from 'framer-motion';
+import {
+  Play,
+  Pause,
+  RotateCcw,
+  Plus,
+  Minus,
+  Maximize2,
+  Minimize2,
+  ShieldCheck,
+  ShieldAlert,
+  Sparkles,
+  Volume2,
+  Music,
+  Check,
+  Edit3,
+  BookMarked,
+  X,
+  Trees,
+  Radio,
+  CloudRain,
+  Wind,
+  Activity,
+} from 'lucide-react';
+import type { PageId } from '@/components/Sidebar';
+import { useTimerStore, AtmosphereId } from '@/store/useTimerStore';
+import { ATMOSPHERES, AtmosphereCanvas, GrowingTreePot } from '@/components/GrowingTreePot';
+import { supabase } from '@/lib/supabase';
+
+const DEFAULT_SUBJECTS = ['Physics', 'Chemistry', 'Mathematics', 'Biology', 'English', 'Deep Work'];
+const PRESETS = [25, 45, 60, 90];
+
+const SOUNDSCAPES = [
+  { id: 'rain', label: 'Cozy Rain', icon: CloudRain },
+  { id: 'gamma40', label: '40Hz Gamma', icon: Activity },
+  { id: 'alpha10', label: '10Hz Alpha', icon: Radio },
+  { id: 'brown', label: 'Brown Noise', icon: Wind },
+];
+
+const CURATED_SPOTIFY = [
+  { label: 'Lofi Beats', url: 'https://open.spotify.com/embed/playlist/0vvXsWCC9xrXsKd4FyS8kM' },
+  { label: 'Deep Focus', url: 'https://open.spotify.com/embed/playlist/37i9dQZF1DWZeKCadgRdKQ' },
+  { label: 'Calm Piano', url: 'https://open.spotify.com/embed/playlist/37i9dQZF1DX4sWSpwq3LiO' },
+];
+
+function parseSpotifyEmbedUrl(raw: string): string | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  try {
+    const u = new URL(trimmed);
+    if (!u.hostname.endsWith('spotify.com')) return null;
+    const match = u.pathname.match(/\/(?:embed\/)?(playlist|track|album|episode)\/([a-zA-Z0-9]+)/);
+    if (!match) return null;
+    return `https://open.spotify.com/embed/${match[1]}/${match[2]}`;
+  } catch {
+    return null;
+  }
+}
+
+export default function FocusSanctuary({
+  isFullscreenMode,
+  setCurrentPage,
+}: {
+  isFullscreenMode: boolean;
+  setCurrentPage: (page: PageId) => void;
+}) {
+  const {
+    user,
+    mode,
+    initialTime,
+    timeLeft,
+    elapsedSeconds,
+    isActive,
+    selectedSubject,
+    topic,
+    atmosphere,
+    activeSound,
+    volume,
+    spotifyOpen,
+    spotifyUrl,
+    zenMode,
+    penalties,
+    lastSessionSummary,
+    focusGarden,
+    toggleTimer,
+    toggleZenMode,
+    setZenMode,
+    addPenalty,
+    resetTimer,
+    setMode,
+    setPreset,
+    setSubject,
+    setTopic,
+    setAtmosphere,
+    setSound,
+    setVolume,
+    setSpotifyOpen,
+    setSpotifyUrl,
+    clearLastSessionSummary,
+    hydrateSettings,
+    finishEarly,
+    showNotification,
+  } = useTimerStore();
+
+  const [subjects, setSubjects] = useState<string[]>(DEFAULT_SUBJECTS);
+  const [editingBoard, setEditingBoard] = useState(false);
+  const [topicDraft, setTopicDraft] = useState('');
+  const [spotifyInput, setSpotifyInput] = useState('');
+  const [spotifyErr, setSpotifyErr] = useState<string | null>(null);
+  const [activePeers, setActivePeers] = useState(1);
+  const [isIdle, setIsIdle] = useState(false);
+  const [showExitConfirm, setShowExitConfirm] = useState(false);
+
+  const idleTimerRef = useRef<NodeJS.Timeout | null>(null);
+
+  const theme = ATMOSPHERES[atmosphere];
+
+  // Hydrate onboarding subjects & saved settings on mount
+  useEffect(() => {
+    hydrateSettings();
+    try {
+      const saved = localStorage.getItem('workflow_subjects');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          const merged = Array.from(new Set([...parsed, 'Deep Work']));
+          setSubjects(merged);
+        }
+      }
+    } catch {}
+  }, [hydrateSettings]);
+
+  // Sync draft when opening board editor
+  useEffect(() => {
+    setTopicDraft(topic);
+  }, [topic]);
+
+  // Live peer focus count via Supabase Presence
+  useEffect(() => {
+    if (!user) return;
+    const room = supabase.channel('global_study_room', {
+      config: { presence: { key: user.id } },
+    });
+
+    room
+      .on('presence', { event: 'sync' }, () => {
+        const count = Object.keys(room.presenceState()).length;
+        setActivePeers(Math.max(1, count));
+      })
+      .subscribe(async (status) => {
+        if (status === 'SUBSCRIBED') {
+          await room.track({ online_at: new Date().toISOString() });
+        }
+      });
+
+    return () => {
+      supabase.removeChannel(room);
+    };
+  }, [user]);
+
+  // Request / Exit native Fullscreen cleanly when Zen Lock toggles in fullscreen mode
+  useEffect(() => {
+    if (!isFullscreenMode) return;
+    if (zenMode) {
+      document.documentElement.requestFullscreen?.().catch(() => {});
+    } else if (document.fullscreenElement) {
+      document.exitFullscreen?.().catch(() => {});
+    }
+  }, [zenMode, isFullscreenMode]);
+
+  // Tab switch & fullscreen escape anti-cheat when Zen Lock is active
+  useEffect(() => {
+    const onVisibility = () => {
+      if (document.hidden && zenMode && isActive) {
+        addPenalty();
+        showNotification('Focus Broken', 'Zen Lock recorded a tab switch (-5 XP). Stay locked in!', 'error');
+      }
+    };
+    const onFullscreenChange = () => {
+      if (!document.fullscreenElement && zenMode && isActive && isFullscreenMode) {
+        addPenalty();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    document.addEventListener('fullscreenchange', onFullscreenChange);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
+      document.removeEventListener('fullscreenchange', onFullscreenChange);
+    };
+  }, [zenMode, isActive, isFullscreenMode, addPenalty, showNotification]);
+
+  // Auto-fade secondary HUD after 4.5s of inactivity during active fullscreen focus
+  const wakeHud = useCallback(() => {
+    setIsIdle(false);
+    if (idleTimerRef.current) clearTimeout(idleTimerRef.current);
+    if (isFullscreenMode && isActive) {
+      idleTimerRef.current = setTimeout(() => setIsIdle(true), 4500);
+    }
+  }, [isFullscreenMode, isActive]);
+
+  useEffect(() => {
+    wakeHud();
+    return () => {
+      if (idleTimerRef.current) clearTimeout(idleTimerRef.current);
+    };
+  }, [wakeHud]);
+
+  // Format HH : MM : SS
+  const formatTime = (seconds: number) => {
+    const h = Math.floor(seconds / 3600);
+    const m = Math.floor((seconds % 3600) / 60);
+    const s = seconds % 60;
+    return {
+      h: h.toString().padStart(2, '0'),
+      m: m.toString().padStart(2, '0'),
+      s: s.toString().padStart(2, '0'),
+    };
+  };
+
+  const { h, m, s } = formatTime(timeLeft);
+
+  // Tree Growth Progress (0 -> 100%)
+  // In stopwatch mode, tree blooms continuously across a 60-minute deep-work arc.
+  const progress =
+    mode === 'stopwatch'
+      ? Math.min(100, (elapsedSeconds / 3600) * 100)
+      : initialTime > 0
+      ? ((initialTime - timeLeft) / initialTime) * 100
+      : 0;
+
+  const isUrgent = mode === 'focus' && timeLeft <= 300 && isActive;
+  const retentionLive = Math.max(25, Math.min(100, 100 - penalties * 15));
+
+  const adjustTime = (deltaMins: number) => {
+    if (isActive || mode === 'stopwatch') return;
+    const nextSecs = Math.max(300, Math.min(10800, initialTime + deltaMins * 60));
+    setPreset(Math.round(nextSecs / 60));
+  };
+
+  const handleBoardSave = (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    setTopic(topicDraft.trim());
+    setEditingBoard(false);
+  };
+
+  const handleApplySpotify = (e: React.FormEvent) => {
+    e.preventDefault();
+    setSpotifyErr(null);
+    const parsed = parseSpotifyEmbedUrl(spotifyInput);
+    if (!parsed) {
+      setSpotifyErr('Paste a valid open.spotify.com playlist, album, or track URL.');
+      return;
+    }
+    setSpotifyUrl(parsed);
+    setSpotifyInput('');
+  };
+
+  const handleExitFullscreen = () => {
+    if (zenMode && isActive) {
+      setShowExitConfirm(true);
+      return;
+    }
+    if (document.fullscreenElement) {
+      document.exitFullscreen?.().catch(() => {});
+    }
+    setCurrentPage('timer');
+  };
+
+  const hudOpacity = isIdle && isFullscreenMode && isActive ? 0.22 : 1;
+
+  return (
+    <div
+      onMouseMove={wakeHud}
+      onTouchStart={wakeHud}
+      onKeyDown={wakeHud}
+      className={`${
+        isFullscreenMode ? 'fixed inset-0 z-50 overflow-y-auto' : 'min-h-[calc(100dvh-68px)] md:min-h-[100dvh] w-full'
+      } relative flex flex-col justify-between transition-colors duration-700`}
+      style={{
+        background: theme.bgGradient,
+        color: theme.textPrimary,
+      }}
+    >
+      {/* Living Animated Particles */}
+      <AtmosphereCanvas atmosphere={atmosphere} isActive={isActive} />
+
+      {/* Main Content Container */}
+      <div className="relative z-10 w-full max-w-4xl mx-auto px-4 sm:px-6 pt-4 pb-6 md:py-7 flex-1 flex flex-col justify-between gap-4">
+        {/* ── 1. TOP HUD BAR ── */}
+        <div
+          className="flex flex-wrap items-center justify-between gap-2 transition-opacity duration-500 pr-11 md:pr-0"
+          style={{ opacity: hudOpacity }}
+        >
+          <div className="flex flex-wrap items-center gap-2">
+            {/* Live Peers */}
+            <div
+              className="px-3 py-1.5 rounded-full text-xs font-semibold flex items-center gap-2 border"
+              style={{ background: theme.cardBg, borderColor: theme.cardBorder, color: theme.textPrimary }}
+            >
+              <span className="w-2 h-2 rounded-full animate-pulse" style={{ background: theme.accent }} />
+              <span>
+                {activePeers} {activePeers === 1 ? 'scholar' : 'scholars'} focusing
+              </span>
+            </div>
+
+            {/* Zen Lock Shield */}
+            <button
+              onClick={toggleZenMode}
+              className="px-3 py-1.5 rounded-full text-xs font-semibold flex items-center gap-1.5 border transition-colors"
+              style={{
+                background: zenMode ? 'rgba(239, 68, 68, 0.16)' : theme.cardBg,
+                borderColor: zenMode ? 'rgba(239, 68, 68, 0.45)' : theme.cardBorder,
+                color: zenMode ? '#FCA5A5' : theme.textSecondary,
+              }}
+            >
+              {zenMode ? <ShieldCheck size={14} /> : <ShieldAlert size={14} />}
+              <span>Zen Lock {zenMode ? 'ON' : 'OFF'}</span>
+            </button>
+          </div>
+
+          <div className="flex items-center gap-2">
+            {/* Focus Retention Live Badge */}
+            <div
+              className="hidden sm:flex px-3 py-1.5 rounded-full text-xs font-semibold items-center gap-1.5 border tabular-nums"
+              style={{ background: theme.cardBg, borderColor: theme.cardBorder, color: theme.textSecondary }}
+            >
+              <Sparkles size={13} style={{ color: theme.accent }} />
+              <span>Nova Telemetry · {retentionLive}%</span>
+            </div>
+
+            {/* Fullscreen Toggle */}
+            <button
+              onClick={() => {
+                if (isFullscreenMode) {
+                  handleExitFullscreen();
+                } else {
+                  setCurrentPage('focus');
+                }
+              }}
+              className="px-3 py-1.5 rounded-full text-xs font-semibold flex items-center gap-1.5 border transition-colors"
+              style={{ background: theme.cardBg, borderColor: theme.cardBorder, color: theme.textPrimary }}
+            >
+              {isFullscreenMode ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
+              <span>{isFullscreenMode ? 'Exit Zen' : 'Fullscreen'}</span>
+            </button>
+          </div>
+        </div>
+
+        {/* ── 2. COZY STUDY TOPIC BOARD ── */}
+        <div className="w-full max-w-xl mx-auto">
+          <div
+            className="rounded-2xl p-3 sm:p-4 border transition-colors"
+            style={{ background: theme.cardBg, borderColor: theme.cardBorder }}
+          >
+            {editingBoard ? (
+              <form onSubmit={handleBoardSave} className="space-y-3">
+                <div className="flex flex-wrap gap-1.5">
+                  {subjects.map((sub) => {
+                    const active = selectedSubject === sub;
+                    return (
+                      <button
+                        type="button"
+                        key={sub}
+                        onClick={() => setSubject(sub)}
+                        className="px-2.5 py-1 rounded-lg text-xs font-semibold border transition-colors"
+                        style={{
+                          background: active ? theme.accent : 'transparent',
+                          borderColor: active ? theme.accent : theme.cardBorder,
+                          color: active ? (theme.isLightSurface ? '#fff' : '#09090B') : theme.textSecondary,
+                        }}
+                      >
+                        {sub}
+                      </button>
+                    );
+                  })}
+                </div>
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    value={topicDraft}
+                    onChange={(e) => setTopicDraft(e.target.value)}
+                    placeholder="What are you studying? (e.g. Rotational Mechanics — 30 PYQs)"
+                    autoFocus
+                    className="flex-1 px-3 py-2 rounded-xl border text-base sm:text-sm outline-none"
+                    style={{
+                      background: theme.isLightSurface ? '#FFFFFF' : 'rgba(0,0,0,0.28)',
+                      borderColor: theme.cardBorder,
+                      color: theme.textPrimary,
+                    }}
+                  />
+                  <button
+                    type="submit"
+                    className="px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-1 shrink-0"
+                    style={{
+                      background: theme.accent,
+                      color: theme.isLightSurface ? '#fff' : '#09090B',
+                    }}
+                  >
+                    <Check size={14} /> Set
+                  </button>
+                </div>
+              </form>
+            ) : (
+              <div
+                onClick={() => setEditingBoard(true)}
+                className="flex items-center justify-between gap-3 cursor-pointer group"
+                role="button"
+                tabIndex={0}
+                onKeyDown={(e) => e.key === 'Enter' && setEditingBoard(true)}
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <span
+                    className="px-2.5 py-1 rounded-lg text-[11px] font-bold uppercase tracking-wider shrink-0"
+                    style={{
+                      background: theme.isLightSurface ? 'rgba(79,70,229,0.1)' : 'rgba(255,255,255,0.12)',
+                      color: theme.accent,
+                    }}
+                  >
+                    {selectedSubject}
+                  </span>
+                  <span
+                    className="text-sm sm:text-base font-bold truncate"
+                    style={{ color: topic ? theme.textPrimary : theme.textSecondary }}
+                  >
+                    {topic || 'Tap to write what you are studying...'}
+                  </span>
+                </div>
+                <span
+                  className="text-xs font-semibold px-2.5 py-1 rounded-lg border shrink-0 flex items-center gap-1"
+                  style={{ borderColor: theme.cardBorder, color: theme.textSecondary }}
+                >
+                  <Edit3 size={12} /> Edit
+                </span>
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* ── 3. NOVA AI POST-SESSION DEBRIEF BANNER ── */}
+        <AnimatePresence>
+          {lastSessionSummary && !isActive && (
+            <motion.div
+              initial={{ opacity: 0, y: -10 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -10 }}
+              className="w-full max-w-xl mx-auto rounded-2xl p-4 border flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+              style={{ background: theme.cardBg, borderColor: theme.accent }}
+            >
+              <div className="space-y-0.5">
+                <div className="text-xs font-bold flex items-center gap-1.5" style={{ color: theme.accent }}>
+                  <Sparkles size={14} />
+                  Nova AI Debrief · +{lastSessionSummary.xpEarned} XP · {lastSessionSummary.retentionScore}% Focus Retention
+                </div>
+                <p className="text-xs" style={{ color: theme.textSecondary }}>
+                  Logged {lastSessionSummary.minutes}m on {lastSessionSummary.subject}
+                  {lastSessionSummary.topic ? ` (${lastSessionSummary.topic})` : ''}. Your tree bloomed cleanly!
+                </p>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  onClick={() => {
+                    clearLastSessionSummary();
+                    setCurrentPage('mistake_book');
+                  }}
+                  className="px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5"
+                  style={{
+                    background: theme.accent,
+                    color: theme.isLightSurface ? '#fff' : '#09090B',
+                  }}
+                >
+                  <BookMarked size={13} /> Log Mistake
+                </button>
+                <button
+                  onClick={clearLastSessionSummary}
+                  className="p-1.5 rounded-lg"
+                  style={{ color: theme.textSecondary }}
+                  aria-label="Dismiss debrief"
+                >
+                  <X size={15} />
+                </button>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        {/* ── 4. CENTERPIECE: GROWING TREE & POT TIMER ── */}
+        <div className="flex flex-col items-center justify-center py-1">
+          {penalties > 0 && (
+            <div
+              className="mb-2 px-3 py-1 rounded-full text-xs font-bold flex items-center gap-1.5 border"
+              style={{
+                background: 'rgba(220,38,38,0.16)',
+                borderColor: 'rgba(239,68,68,0.4)',
+                color: '#FCA5A5',
+              }}
+            >
+              <ShieldAlert size={13} /> {penalties} Distraction{penalties > 1 ? 's' : ''} (-{penalties * 5} XP)
+            </div>
+          )}
+
+          <GrowingTreePot
+            progress={progress}
+            h={h}
+            m={m}
+            s={s}
+            atmosphere={atmosphere}
+            isActive={isActive}
+            isUrgent={isUrgent}
+            mode={mode}
+          />
+        </div>
+
+        {/* ── 5. TIMER CONTROLS, MODES & PRESETS ── */}
+        <div
+          className="flex flex-col items-center gap-3.5 transition-opacity duration-500"
+          style={{ opacity: hudOpacity }}
+        >
+          {/* Play / Reset / Early Finish */}
+          <div className="flex items-center gap-4">
+            <button
+              onClick={resetTimer}
+              className="w-11 h-11 rounded-full border flex items-center justify-center transition-transform active:scale-95"
+              style={{ background: theme.cardBg, borderColor: theme.cardBorder, color: theme.textSecondary }}
+              title="Reset"
+              aria-label="Reset Timer"
+            >
+              <RotateCcw size={18} />
+            </button>
+
+            <motion.button
+              onClick={toggleTimer}
+              whileTap={{ scale: 0.94 }}
+              whileHover={{ scale: 1.04 }}
+              className="w-16 h-16 rounded-full flex items-center justify-center shadow-lg"
+              style={{
+                background: isUrgent ? '#EF4444' : theme.accent,
+                color: theme.isLightSurface ? '#fff' : '#09090B',
+              }}
+              aria-label={isActive ? 'Pause' : 'Start'}
+            >
+              {isActive ? <Pause size={26} fill="currentColor" /> : <Play size={26} fill="currentColor" className="ml-0.5" />}
+            </motion.button>
+
+            {elapsedSeconds >= 60 && mode !== 'break' ? (
+              <button
+                onClick={finishEarly}
+                className="px-3.5 h-11 rounded-full border text-xs font-bold flex items-center gap-1.5 transition-colors"
+                style={{ background: theme.cardBg, borderColor: theme.accent, color: theme.accent }}
+                title="Save session & plant tree"
+              >
+                <Check size={15} /> Finish ({Math.max(1, Math.round(elapsedSeconds / 60))}m)
+              </button>
+            ) : (
+              <div className="w-11 h-11" />
+            )}
+          </div>
+
+          {/* Mode + Duration Presets */}
+          <div className="flex flex-wrap items-center justify-center gap-2">
+            <div
+              className="flex p-1 rounded-full border"
+              style={{ background: theme.cardBg, borderColor: theme.cardBorder }}
+            >
+              {[
+                { id: 'focus', label: 'Focus' },
+                { id: 'break', label: 'Break 5m' },
+                { id: 'stopwatch', label: 'Stopwatch' },
+              ].map((mItem) => {
+                const active = mode === mItem.id;
+                return (
+                  <button
+                    key={mItem.id}
+                    onClick={() => setMode(mItem.id as any)}
+                    className="px-3 py-1 rounded-full text-xs font-semibold transition-colors"
+                    style={{
+                      background: active ? theme.accent : 'transparent',
+                      color: active ? (theme.isLightSurface ? '#fff' : '#09090B') : theme.textSecondary,
+                    }}
+                  >
+                    {mItem.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            {mode === 'focus' && (
+              <div
+                className="flex items-center gap-1 p-1 rounded-full border"
+                style={{ background: theme.cardBg, borderColor: theme.cardBorder }}
+              >
+                <button
+                  onClick={() => adjustTime(-5)}
+                  disabled={isActive}
+                  className="w-7 h-7 rounded-full flex items-center justify-center disabled:opacity-35"
+                  style={{ color: theme.textSecondary }}
+                  aria-label="Decrease 5 minutes"
+                >
+                  <Minus size={13} />
+                </button>
+                {PRESETS.map((mins) => {
+                  const active = initialTime === mins * 60;
+                  return (
+                    <button
+                      key={mins}
+                      onClick={() => setPreset(mins)}
+                      disabled={isActive}
+                      className="px-2.5 py-1 rounded-full text-xs font-bold transition-colors disabled:opacity-50"
+                      style={{
+                        background: active ? theme.accent : 'transparent',
+                        color: active ? (theme.isLightSurface ? '#fff' : '#09090B') : theme.textSecondary,
+                      }}
+                    >
+                      {mins >= 60 ? `${mins / 60}h` : `${mins}m`}
+                    </button>
+                  );
+                })}
+                <button
+                  onClick={() => adjustTime(5)}
+                  disabled={isActive}
+                  className="w-7 h-7 rounded-full flex items-center justify-center disabled:opacity-35"
+                  style={{ color: theme.textSecondary }}
+                  aria-label="Increase 5 minutes"
+                >
+                  <Plus size={13} />
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* ── 6. ATMOSPHERE, FREQUENCY MIXER & SPOTIFY DOCK ── */}
+        <div
+          className="w-full max-w-3xl mx-auto space-y-2.5 transition-opacity duration-500"
+          style={{ opacity: hudOpacity }}
+        >
+          <div
+            className="rounded-2xl p-3 border flex flex-col lg:flex-row items-center justify-between gap-3"
+            style={{ background: theme.cardBg, borderColor: theme.cardBorder }}
+          >
+            {/* 4 Color Atmosphere Swatches */}
+            <div className="flex flex-wrap items-center justify-center gap-1.5">
+              {(Object.keys(ATMOSPHERES) as AtmosphereId[]).map((id) => {
+                const a = ATMOSPHERES[id];
+                const active = atmosphere === id;
+                return (
+                  <button
+                    key={id}
+                    onClick={() => setAtmosphere(id)}
+                    title={a.scienceHint}
+                    className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-xs font-semibold border transition-all"
+                    style={{
+                      background: active ? (theme.isLightSurface ? '#18181B' : 'rgba(255,255,255,0.16)') : 'transparent',
+                      borderColor: active ? a.accent : theme.cardBorder,
+                      color: active ? '#FFFFFF' : theme.textSecondary,
+                    }}
+                  >
+                    <span
+                      className="w-3 h-3 rounded-full border border-white/40 shrink-0"
+                      style={{ background: a.swatchColor }}
+                    />
+                    <span>{a.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Focus Frequencies + Volume + Spotify Trigger */}
+            <div className="flex flex-wrap items-center justify-center gap-1.5">
+              {SOUNDSCAPES.map((snd) => {
+                const active = activeSound === snd.id;
+                return (
+                  <button
+                    key={snd.id}
+                    onClick={() => setSound(active ? null : snd.id)}
+                    className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-xs font-semibold border transition-colors"
+                    style={{
+                      background: active ? theme.accent : 'transparent',
+                      borderColor: active ? theme.accent : theme.cardBorder,
+                      color: active ? (theme.isLightSurface ? '#fff' : '#09090B') : theme.textSecondary,
+                    }}
+                  >
+                    <snd.icon size={13} />
+                    <span>{snd.label}</span>
+                  </button>
+                );
+              })}
+
+              {activeSound && (
+                <div className="flex items-center gap-1.5 px-2">
+                  <Volume2 size={13} style={{ color: theme.accent }} />
+                  <input
+                    type="range"
+                    min={0.05}
+                    max={1}
+                    step={0.05}
+                    value={volume}
+                    onChange={(e) => setVolume(Number(e.target.value))}
+                    className="w-16 cursor-pointer"
+                    style={{ accentColor: theme.accent }}
+                    aria-label="Soundscape volume"
+                  />
+                </div>
+              )}
+
+              <button
+                onClick={() => setSpotifyOpen(!spotifyOpen)}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold border transition-colors"
+                style={{
+                  background: spotifyOpen ? '#1DB954' : 'transparent',
+                  borderColor: spotifyOpen ? '#1DB954' : theme.cardBorder,
+                  color: spotifyOpen ? '#000' : theme.textPrimary,
+                }}
+              >
+                <Music size={13} />
+                <span>Spotify</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Collapsible Spotify Mini-Player */}
+          <AnimatePresence>
+            {spotifyOpen && (
+              <motion.div
+                initial={{ opacity: 0, height: 0 }}
+                animate={{ opacity: 1, height: 'auto' }}
+                exit={{ opacity: 0, height: 0 }}
+                className="overflow-hidden"
+              >
+                <div
+                  className="rounded-2xl p-3.5 border space-y-3"
+                  style={{ background: theme.cardBg, borderColor: theme.cardBorder }}
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {CURATED_SPOTIFY.map((p) => {
+                        const active = spotifyUrl === p.url;
+                        return (
+                          <button
+                            key={p.label}
+                            onClick={() => setSpotifyUrl(p.url)}
+                            className="px-2.5 py-1 rounded-lg text-xs font-semibold border transition-colors"
+                            style={{
+                              background: active ? '#1DB954' : 'transparent',
+                              borderColor: active ? '#1DB954' : theme.cardBorder,
+                              color: active ? '#000' : theme.textSecondary,
+                            }}
+                          >
+                            {p.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    <form onSubmit={handleApplySpotify} className="flex items-center gap-1.5 flex-1 sm:flex-initial">
+                      <input
+                        type="url"
+                        value={spotifyInput}
+                        onChange={(e) => setSpotifyInput(e.target.value)}
+                        placeholder="Paste Spotify playlist/track link..."
+                        className="px-3 py-1.5 rounded-lg border text-base sm:text-xs outline-none w-full sm:w-56"
+                        style={{
+                          background: theme.isLightSurface ? '#FFFFFF' : 'rgba(0,0,0,0.28)',
+                          borderColor: theme.cardBorder,
+                          color: theme.textPrimary,
+                        }}
+                      />
+                      <button
+                        type="submit"
+                        className="px-3 py-1.5 rounded-lg text-xs font-bold shrink-0"
+                        style={{ background: '#1DB954', color: '#000' }}
+                      >
+                        Load
+                      </button>
+                    </form>
+                  </div>
+
+                  {spotifyErr && (
+                    <p className="text-xs font-medium text-red-400">{spotifyErr}</p>
+                  )}
+
+                  <iframe
+                    src={`${spotifyUrl}?utm_source=generator&theme=${theme.isLightSurface ? '1' : '0'}`}
+                    width="100%"
+                    height="152"
+                    frameBorder="0"
+                    allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"
+                    loading="lazy"
+                    className="rounded-xl"
+                    title="Spotify Study Player"
+                  />
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
+
+          {/* Subtle Science Caption + Focus Garden Count */}
+          <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-[11px]" style={{ color: theme.textSecondary }}>
+            <span>{theme.scienceHint}</span>
+            <span className="flex items-center gap-1 font-semibold">
+              <Trees size={12} style={{ color: theme.accent }} />
+              {focusGarden.length} tree{focusGarden.length === 1 ? '' : 's'} grown in your garden
+            </span>
+          </div>
+        </div>
+      </div>
+
+      {/* ── ZEN LOCK EXIT CONFIRMATION MODAL (replaces native alert) ── */}
+      <AnimatePresence>
+        {showExitConfirm && (
+          <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
+            <div
+              onClick={() => setShowExitConfirm(false)}
+              className="fixed inset-0"
+              style={{ background: 'rgba(0,0,0,0.65)', backdropFilter: 'blur(6px)' }}
+            />
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.95 }}
+              className="relative z-10 w-full max-w-sm rounded-2xl p-6 border space-y-4"
+              style={{
+                background: 'var(--surface-2)',
+                borderColor: 'var(--border-default)',
+                color: 'var(--text-1)',
+              }}
+            >
+              <div className="flex items-center gap-2.5 text-amber-500 font-bold text-base">
+                <ShieldAlert size={20} />
+                Leave Zen Lock Session?
+              </div>
+              <p className="text-xs sm:text-sm leading-relaxed" style={{ color: 'var(--text-2)' }}>
+                Your timer is still running with Zen Lock ON. Leaving now records a distraction penalty (-5 XP), or you can stay and finish blooming your tree.
+              </p>
+              <div className="flex gap-2.5 pt-1">
+                <button
+                  onClick={() => setShowExitConfirm(false)}
+                  className="btn-primary flex-1 text-xs"
+                  style={{ height: 40 }}
+                >
+                  Keep Focusing
+                </button>
+                <button
+                  onClick={() => {
+                    addPenalty();
+                    setZenMode(false);
+                    setShowExitConfirm(false);
+                    if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
+                    setCurrentPage('timer');
+                  }}
+                  className="btn-secondary flex-1 text-xs"
+                  style={{ height: 40 }}
+                >
+                  Leave Anyway
+                </button>
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}

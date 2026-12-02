@@ -22,6 +22,7 @@ import Onboarding from '@/components/Onboarding';
 import { supabase } from '@/lib/supabase';
 import { useTimerStore } from '@/store/useTimerStore';
 import { useNotifications } from '@/hooks/useNotifications';
+import { soundscapeEngine, SoundscapeId } from '@/lib/soundscape';
 
 export default function Home() {
   const [currentPage, setCurrentPage] = useState<PageId>('dashboard');
@@ -41,10 +42,22 @@ export default function Home() {
   const notification = useTimerStore((state) => state.notification);
   const isActive = useTimerStore((state) => state.isActive);
   const timeLeft = useTimerStore((state) => state.timeLeft);
+  const mode = useTimerStore((state) => state.mode);
+  const activeSound = useTimerStore((state) => state.activeSound);
+  const volume = useTimerStore((state) => state.volume);
   const tick = useTimerStore((state) => state.tick);
 
   // Notifications hook
   const { permission: notifPermission, requestPermission: askNotifPermission } = useNotifications();
+
+  // Global Web Audio soundscape sync — keeps focus frequencies seamless across screens
+  useEffect(() => {
+    if (activeSound && ['rain', 'gamma40', 'alpha10', 'brown'].includes(activeSound)) {
+      soundscapeEngine.start(activeSound as SoundscapeId, volume);
+    } else {
+      soundscapeEngine.stop();
+    }
+  }, [activeSound, volume]);
 
   // Show banner once after login if permission not yet decided
   useEffect(() => {
@@ -58,13 +71,13 @@ export default function Home() {
   const globalTickRef = useRef<NodeJS.Timeout | null>(null);
   useEffect(() => {
     if (globalTickRef.current) clearInterval(globalTickRef.current);
-    if (isActive && timeLeft > 0) {
+    if (isActive && (mode === 'stopwatch' || timeLeft > 0)) {
       globalTickRef.current = setInterval(() => tick(), 1000);
     }
     return () => {
       if (globalTickRef.current) clearInterval(globalTickRef.current);
     };
-  }, [isActive, timeLeft, tick]);
+  }, [isActive, mode, timeLeft, tick]);
 
   useEffect(() => {
     if (typeof window !== 'undefined') {
@@ -245,7 +258,7 @@ export default function Home() {
       case 'dashboard':
         return <Dashboard setCurrentPage={setCurrentPage} />;
       case 'timer':
-        return <StudyTimer />;
+        return <StudyTimer setCurrentPage={setCurrentPage} />;
       case 'duel':
         return <FocusDuel initialRoomCode={urlDuelCode} />;
       case 'planner':
