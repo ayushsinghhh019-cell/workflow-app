@@ -6,7 +6,7 @@ export const dynamic = 'force-dynamic';
 const DEFAULT_FOUNDERS = ['ayushraj.builds@gmail.com', 'ayushsinghhh019@gmail.com'];
 
 function getAllowedFounders(): string[] {
-  const fromEnv = [process.env.FOUNDER_EMAIL, process.env.FOUNDER_EMAILS, process.env.NEXT_PUBLIC_FOUNDER_EMAIL]
+  const fromEnv = [process.env.FOUNDER_EMAIL, process.env.FOUNDER_EMAILS]
     .filter(Boolean)
     .join(',')
     .split(',')
@@ -41,8 +41,9 @@ export async function GET(req: NextRequest) {
     }
 
     const callerEmail = (userData.user.email || '').toLowerCase();
+    const isVerifiedEmail = Boolean(userData.user.email_confirmed_at);
     const allowedFounders = getAllowedFounders();
-    if (!allowedFounders.includes(callerEmail)) {
+    if (!isVerifiedEmail || !allowedFounders.includes(callerEmail)) {
       return NextResponse.json(
         { error: `Founder access required. Signed in as ${callerEmail}.` },
         { status: 403 }
