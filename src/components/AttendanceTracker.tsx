@@ -4,12 +4,25 @@ import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useAttendanceStore } from '@/store/useAttendanceStore';
 import { useTimerStore } from '@/store/useTimerStore';
-import { CalendarCheck, Plus, Check, X, Target, Trash2, ShieldAlert, ShieldCheck, Calculator } from 'lucide-react';
+import {
+  CalendarCheck,
+  Plus,
+  Check,
+  X,
+  Target,
+  Trash2,
+  ShieldAlert,
+  ShieldCheck,
+  Calculator,
+  ChevronDown,
+  ChevronRight,
+  Calendar,
+} from 'lucide-react';
 
 export default function AttendanceTracker() {
   const { user } = useTimerStore();
   const { subjects, loading, fetchSubjects, addSubject, updateAttendance, deleteSubject } = useAttendanceStore();
-  
+
   const [isAdding, setIsAdding] = useState(false);
   const [newSubName, setNewSubName] = useState('');
   const [newSubTarget, setNewSubTarget] = useState(75);
@@ -37,356 +50,433 @@ export default function AttendanceTracker() {
     const unit = isDaily ? 'day' : 'class';
     const units = isDaily ? 'days' : 'classes';
 
-    if (total === 0) return { text: "No data yet", color: "text-white/50", safe: true };
+    if (total === 0) return { text: 'No classes logged yet', color: 'var(--text-3)', bg: 'var(--surface-3)', safe: true };
     const current = (attended / total) * 100;
     const targetDecimal = target / 100;
 
     if (current >= target) {
-      const bunks = Math.floor((attended - (targetDecimal * total)) / targetDecimal);
-      if (bunks <= 0) return { text: `On track (Can't miss next ${unit})`, color: "text-amber-400", safe: true };
-      return { text: `Safe to take ${bunks} ${bunks > 1 ? units : unit} off`, color: "text-emerald-400", safe: true };
+      const bunks = Math.floor((attended - targetDecimal * total) / targetDecimal);
+      if (bunks <= 0) {
+        return {
+          text: `On track — can't miss next ${unit}`,
+          color: 'var(--color-warning)',
+          bg: 'rgba(217,119,6,0.08)',
+          safe: true,
+        };
+      }
+      return {
+        text: `Safe to skip ${bunks} ${bunks > 1 ? units : unit}`,
+        color: 'var(--color-success)',
+        bg: 'rgba(5,150,105,0.08)',
+        safe: true,
+      };
     } else {
-      const needed = Math.ceil(((targetDecimal * total) - attended) / (1 - targetDecimal));
-      return { text: `Attend next ${needed} ${needed > 1 ? units : unit} continuously`, color: "text-red-400", safe: false };
+      const needed = Math.ceil((targetDecimal * total - attended) / (1 - targetDecimal));
+      return {
+        text: `Attend next ${needed} ${needed > 1 ? units : unit} in a row`,
+        color: 'var(--color-danger)',
+        bg: 'rgba(220,38,38,0.08)',
+        safe: false,
+      };
     }
   };
 
-  // Filter out the old CBSE tracker if it exists so it doesn't clutter
-  const displaySubjects = subjects.filter(s => s.subject_name !== 'School Attendance (CBSE)');
+  const displaySubjects = subjects.filter((s) => s.subject_name !== 'School Attendance (CBSE)');
 
   return (
-    <div className="p-4 md:p-8 max-w-5xl mx-auto w-full pb-24 md:pb-8">
+    <div className="p-4 sm:p-6 md:p-8 max-w-5xl mx-auto w-full space-y-6">
       {/* Header */}
-      <div className="flex items-center justify-between mb-8">
-        <div className="flex items-center gap-4">
-          <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-600 flex items-center justify-center shadow-glow-sm">
-            <CalendarCheck size={24} className="text-white" />
+      <div className="flex items-start justify-between gap-4 pr-11 md:pr-0">
+        <div className="flex items-center gap-3.5">
+          <div
+            className="w-11 h-11 rounded-2xl flex items-center justify-center text-white shrink-0 shadow-sm"
+            style={{ background: 'linear-gradient(135deg, #059669 0%, #0d9488 100%)' }}
+          >
+            <CalendarCheck size={22} />
           </div>
           <div>
-            <h1 className="text-2xl md:text-3xl font-extrabold text-transparent bg-clip-text bg-gradient-to-r from-white to-white/70">
+            <h1 className="text-2xl sm:text-3xl font-bold" style={{ color: 'var(--text-1)' }}>
               The Bunk Meter
             </h1>
-            <p className="text-white/50 text-sm md:text-base">Calculate and track your attendance.</p>
+            <p className="text-xs sm:text-sm mt-0.5" style={{ color: 'var(--text-3)' }}>
+              Calculate safe leaves &amp; track subject attendance cleanly.
+            </p>
           </div>
         </div>
       </div>
 
-      <div className="flex flex-col gap-10">
-        
-        {/* SECTION 1: INSTANT CALCULATOR */}
-        <section>
-          <div className="glass-card p-6 md:p-8 border-emerald-500/30 relative overflow-hidden group">
-            <div className="absolute inset-0 bg-gradient-to-br from-emerald-500/5 to-teal-500/10"></div>
-            
-            <div className="relative z-10 flex flex-col md:flex-row gap-8">
-              <div className="flex-1">
-                <h2 className="text-xl font-bold text-white mb-2 flex items-center gap-2">
-                  <Calculator className="text-emerald-400" /> Quick School Calculator
-                </h2>
-                <p className="text-white/60 mb-6 text-sm">
-                  Enter your current school attendance data to instantly see how many days you need to attend or can safely miss.
-                </p>
+      {/* SECTION 1: INSTANT CALCULATOR */}
+      <section className="card p-5 sm:p-6">
+        <div className="flex flex-col lg:flex-row gap-6">
+          <div className="flex-1">
+            <h2 className="text-base sm:text-lg font-bold mb-1 flex items-center gap-2" style={{ color: 'var(--text-1)' }}>
+              <Calculator size={18} style={{ color: 'var(--color-success)' }} />
+              Quick Attendance Calculator
+            </h2>
+            <p className="text-xs sm:text-sm mb-5" style={{ color: 'var(--text-3)' }}>
+              Enter your total working days and attended days to see your exact safe margin.
+            </p>
 
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
-                  <div>
-                    <label className="text-xs text-white/50 uppercase tracking-wider mb-2 block">Total Working Days</label>
-                    <input 
-                      type="number" 
-                      value={calcTotal}
-                      onChange={(e) => setCalcTotal(e.target.value ? Number(e.target.value) : '')}
-                      placeholder="e.g. 120"
-                      className="w-full bg-dark-900 border border-white/10 rounded-xl p-3 text-white focus:border-emerald-500 outline-none transition-colors"
-                    />
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+              <div>
+                <label className="text-[11px] font-semibold uppercase tracking-wider mb-1.5 block" style={{ color: 'var(--text-3)' }}>
+                  Total Working Days
+                </label>
+                <input
+                  type="number"
+                  value={calcTotal}
+                  onChange={(e) => setCalcTotal(e.target.value ? Number(e.target.value) : '')}
+                  placeholder="e.g. 120"
+                  className="input-premium text-base sm:text-sm"
+                />
+              </div>
+              <div>
+                <label className="text-[11px] font-semibold uppercase tracking-wider mb-1.5 block" style={{ color: 'var(--text-3)' }}>
+                  Days Present
+                </label>
+                <input
+                  type="number"
+                  value={calcAttended}
+                  onChange={(e) => setCalcAttended(e.target.value ? Number(e.target.value) : '')}
+                  placeholder="e.g. 90"
+                  className="input-premium text-base sm:text-sm"
+                />
+              </div>
+              <div>
+                <label className="text-[11px] font-semibold uppercase tracking-wider mb-1.5 block" style={{ color: 'var(--text-3)' }}>
+                  Target %
+                </label>
+                <input
+                  type="number"
+                  value={calcTarget}
+                  onChange={(e) => setCalcTarget(Number(e.target.value))}
+                  min={1}
+                  max={100}
+                  className="input-premium text-base sm:text-sm"
+                />
+              </div>
+            </div>
+          </div>
+
+          {/* Output Box */}
+          <div
+            className="w-full lg:w-72 shrink-0 p-5 rounded-2xl border flex flex-col justify-center"
+            style={{ background: 'var(--surface-3)', borderColor: 'var(--border-default)' }}
+          >
+            {typeof calcTotal === 'number' && typeof calcAttended === 'number' && calcTotal > 0 ? (
+              <>
+                <div className="text-center mb-3.5">
+                  <div className="text-[11px] font-semibold uppercase tracking-wider mb-1" style={{ color: 'var(--text-3)' }}>
+                    Current Attendance
                   </div>
-                  <div>
-                    <label className="text-xs text-white/50 uppercase tracking-wider mb-2 block">Days Present</label>
-                    <input 
-                      type="number" 
-                      value={calcAttended}
-                      onChange={(e) => setCalcAttended(e.target.value ? Number(e.target.value) : '')}
-                      placeholder="e.g. 90"
-                      className="w-full bg-dark-900 border border-white/10 rounded-xl p-3 text-white focus:border-emerald-500 outline-none transition-colors"
-                    />
-                  </div>
-                  <div>
-                    <label className="text-xs text-white/50 uppercase tracking-wider mb-2 block">Target %</label>
-                    <input 
-                      type="number" 
-                      value={calcTarget}
-                      onChange={(e) => setCalcTarget(Number(e.target.value))}
-                      className="w-full bg-dark-900 border border-white/10 rounded-xl p-3 text-white focus:border-emerald-500 outline-none transition-colors"
-                    />
+                  <div
+                    className="text-4xl font-extrabold tabular-nums"
+                    style={{
+                      color: (calcAttended / calcTotal) * 100 >= calcTarget ? 'var(--color-success)' : 'var(--color-danger)',
+                    }}
+                  >
+                    {Math.round((calcAttended / calcTotal) * 100)}%
                   </div>
                 </div>
-              </div>
-
-              {/* Calculator Output */}
-              <div className="w-full md:w-72 shrink-0 bg-dark-950/50 p-6 rounded-2xl border border-white/5 flex flex-col justify-center">
-                {typeof calcTotal === 'number' && typeof calcAttended === 'number' && calcTotal > 0 ? (
-                  <>
-                    <div className="text-center mb-4">
-                      <div className="text-sm text-white/50 uppercase tracking-wider mb-1">Current Percentage</div>
-                      <div className={`text-4xl font-black ${(calcAttended / calcTotal) * 100 >= calcTarget ? 'text-emerald-400' : 'text-red-400'}`}>
-                        {Math.round((calcAttended / calcTotal) * 100)}%
-                      </div>
-                    </div>
-                    {(() => {
-                      const status = getBunkLogic(calcAttended, calcTotal, calcTarget, true);
-                      return (
-                        <div className={`p-3 rounded-xl flex items-start gap-2 bg-white/5 ${status.color}`}>
-                          <div className="mt-0.5 shrink-0">
-                            {status.safe ? <ShieldCheck size={16} /> : <ShieldAlert size={16} />}
-                          </div>
-                          <div className="text-sm font-semibold leading-tight">{status.text}</div>
-                        </div>
-                      );
-                    })()}
-                  </>
-                ) : (
-                  <div className="text-center text-white/30 text-sm">
-                    Enter your total days and days present to see your status.
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
-        </section>
-
-        {/* SECTION 1.5: SMART SESSION PLANNER — THE FUN ONE */}
-        <SmartSessionPlanner />
-
-        {/* SECTION 2: SAVED SUBJECT TRACKER (ORIGINAL) */}
-        <section>
-          <div className="flex items-center justify-between mb-6">
-            <div>
-              <h2 className="text-xl font-bold text-white mb-1">Track Specific Subjects</h2>
-              <p className="text-white/50 text-sm">Save and track attendance for individual classes.</p>
-            </div>
-            <button 
-              onClick={() => setIsAdding(true)}
-              className="bg-white/10 hover:bg-white/20 text-white border border-white/10 px-4 py-2 rounded-xl flex items-center gap-2 font-medium transition-all"
-            >
-              <Plus size={18} /> <span className="hidden md:inline">Add Subject</span>
-            </button>
-          </div>
-
-          <AnimatePresence>
-            {isAdding && (
-              <motion.div 
-                initial={{ opacity: 0, y: -20, height: 0 }}
-                animate={{ opacity: 1, y: 0, height: 'auto' }}
-                exit={{ opacity: 0, y: -20, height: 0 }}
-                className="glass-card p-6 mb-6 border-white/10 overflow-hidden"
-              >
-                <form onSubmit={handleAddSubmit} className="flex flex-col md:flex-row gap-4 items-end">
-                  <div className="w-full md:w-auto flex-1">
-                    <label className="text-xs text-white/50 uppercase tracking-wider mb-2 block">Subject Name</label>
-                    <input 
-                      type="text" 
-                      value={newSubName}
-                      onChange={(e) => setNewSubName(e.target.value)}
-                      placeholder="e.g. Applied Physics"
-                      className="w-full bg-dark-900 border border-white/10 rounded-xl p-3 text-white focus:border-white/30 outline-none"
-                      autoFocus
-                    />
-                  </div>
-                  <div className="w-full md:w-32">
-                    <label className="text-xs text-white/50 uppercase tracking-wider mb-2 block">Target %</label>
-                    <input 
-                      type="number" 
-                      value={newSubTarget}
-                      onChange={(e) => setNewSubTarget(Number(e.target.value))}
-                      min="1" max="100"
-                      className="w-full bg-dark-900 border border-white/10 rounded-xl p-3 text-white focus:border-white/30 outline-none"
-                    />
-                  </div>
-                  <div className="flex gap-2 w-full md:w-auto">
-                    <button type="submit" className="flex-1 bg-white hover:bg-gray-200 text-dark-950 font-bold py-3 px-6 rounded-xl transition-colors">
-                      Add
-                    </button>
-                    <button type="button" onClick={() => setIsAdding(false)} className="bg-white/5 hover:bg-white/10 text-white font-bold py-3 px-4 rounded-xl transition-colors">
-                      <X size={20} />
-                    </button>
-                  </div>
-                </form>
-              </motion.div>
-            )}
-          </AnimatePresence>
-
-          {loading && displaySubjects.length === 0 ? (
-            <div className="flex justify-center p-12">
-              <div className="w-8 h-8 border-4 border-emerald-500 border-t-transparent rounded-full animate-spin"></div>
-            </div>
-          ) : displaySubjects.length === 0 ? (
-            <div className="text-center p-12 glass-card border-white/5 border-dashed">
-              <CalendarCheck size={48} className="mx-auto text-white/20 mb-4" />
-              <h3 className="text-xl font-bold text-white/50 mb-2">No subjects tracked</h3>
-              <p className="text-white/40">Add your classes here if you want to keep a saved record.</p>
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-              {displaySubjects.map(sub => {
-                const currentPercent = sub.classes_conducted === 0 ? 0 : Math.round((sub.classes_attended / sub.classes_conducted) * 100);
-                const status = getBunkLogic(sub.classes_attended, sub.classes_conducted, sub.target_percentage);
-                const isDanger = currentPercent < sub.target_percentage && sub.classes_conducted > 0;
-
-                return (
-                  <motion.div 
-                    key={sub.id}
-                    layoutId={sub.id}
-                    className={`glass-card p-5 relative overflow-hidden flex flex-col ${isDanger ? 'border-red-500/30 bg-red-950/10' : 'border-white/10'}`}
-                  >
-                    <div className={`absolute -right-10 -top-10 w-32 h-32 rounded-full blur-3xl opacity-20 pointer-events-none ${isDanger ? 'bg-red-500' : 'bg-emerald-500'}`}></div>
-
-                    <div className="flex justify-between items-start mb-4 relative z-10">
-                      <h3 className="text-lg font-bold text-white truncate pr-4">{sub.subject_name}</h3>
-                      <button 
-                        onClick={() => { if (confirm('Delete this subject?')) deleteSubject(sub.id); }}
-                        className="text-white/20 hover:text-red-400 transition-colors"
-                      >
-                        <Trash2 size={16} />
-                      </button>
-                    </div>
-
-                    <div className="flex items-end justify-between mb-4 relative z-10">
-                      <div>
-                        <div className="text-[32px] font-black leading-none flex items-baseline gap-1">
-                          <span className={isDanger ? 'text-red-400' : 'text-emerald-400'}>{currentPercent}%</span>
-                        </div>
-                        <div className="text-xs text-white/50 mt-1 font-medium flex items-center gap-1">
-                          <Target size={12} /> Target: {sub.target_percentage}%
-                        </div>
-                      </div>
-                      <div className="text-right">
-                        <div className="text-sm font-bold text-white/80">{sub.classes_attended} / {sub.classes_conducted}</div>
-                        <div className="text-[10px] text-white/40 uppercase tracking-wider">Attended</div>
-                      </div>
-                    </div>
-
-                    <div className="h-2 w-full bg-dark-900 rounded-full overflow-hidden mb-4 relative z-10">
-                      <motion.div 
-                        initial={{ width: 0 }}
-                        animate={{ width: `${currentPercent}%` }}
-                        className={`h-full ${isDanger ? 'bg-red-500' : 'bg-emerald-500'}`}
-                      />
-                      <div className="absolute top-0 bottom-0 w-0.5 bg-white/50 z-20" style={{ left: `${sub.target_percentage}%` }}></div>
-                    </div>
-
-                    <div className={`p-3 rounded-xl flex items-start gap-3 mb-4 bg-dark-900/50 ${status.color}`}>
+                {(() => {
+                  const status = getBunkLogic(calcAttended, calcTotal, calcTarget, true);
+                  return (
+                    <div
+                      className="p-3 rounded-xl flex items-start gap-2.5"
+                      style={{ background: status.bg, color: status.color }}
+                    >
                       <div className="mt-0.5 shrink-0">
                         {status.safe ? <ShieldCheck size={16} /> : <ShieldAlert size={16} />}
                       </div>
-                      <div className="text-sm font-semibold leading-tight">{status.text}</div>
+                      <div className="text-xs sm:text-sm font-semibold leading-snug">{status.text}</div>
                     </div>
+                  );
+                })()}
+              </>
+            ) : (
+              <div className="text-center text-xs sm:text-sm" style={{ color: 'var(--text-3)' }}>
+                Enter total days and days present to calculate your bunk budget.
+              </div>
+            )}
+          </div>
+        </div>
+      </section>
 
-                    <div className="grid grid-cols-2 gap-3 mt-auto relative z-10">
-                      <button 
-                        onClick={() => updateAttendance(sub.id, 1, 1)}
-                        className="py-2.5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 flex items-center justify-center gap-2 font-bold transition-all"
-                      >
-                        <Check size={18} /> Attended
-                      </button>
-                      <button 
-                        onClick={() => updateAttendance(sub.id, 0, 1)}
-                        className="py-2.5 rounded-xl border border-red-500/30 bg-red-500/10 hover:bg-red-500/20 text-red-400 flex items-center justify-center gap-2 font-bold transition-all"
-                      >
-                        <X size={18} /> Bunked
-                      </button>
-                    </div>
+      {/* SECTION 1.5: SMART SESSION PLANNER */}
+      <SmartSessionPlanner />
 
-                    <div className="mt-3 text-center">
-                       <button 
-                         onClick={() => updateAttendance(sub.id, -1, -1)}
-                         disabled={sub.classes_conducted === 0 || sub.classes_attended === 0}
-                         className="text-[10px] text-white/30 hover:text-white/70 uppercase tracking-widest disabled:opacity-0 transition-all"
-                       >
-                         Undo Last
-                       </button>
-                    </div>
-                  </motion.div>
-                );
-              })}
-            </div>
+      {/* SECTION 2: SAVED SUBJECT TRACKER */}
+      <section className="space-y-4">
+        <div className="flex items-center justify-between gap-3">
+          <div>
+            <h2 className="text-base sm:text-lg font-bold" style={{ color: 'var(--text-1)' }}>
+              Subject Tracker
+            </h2>
+            <p className="text-xs sm:text-sm" style={{ color: 'var(--text-3)' }}>
+              Save and update individual classes with one tap.
+            </p>
+          </div>
+          <button
+            onClick={() => setIsAdding((prev) => !prev)}
+            className="btn-primary text-xs sm:text-sm shrink-0"
+            style={{ height: 40, padding: '0 16px' }}
+          >
+            <Plus size={16} />
+            <span>Add Subject</span>
+          </button>
+        </div>
+
+        <AnimatePresence>
+          {isAdding && (
+            <motion.div
+              initial={{ opacity: 0, y: -12 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -12 }}
+              className="card p-5"
+            >
+              <form onSubmit={handleAddSubmit} className="flex flex-col sm:flex-row gap-3.5 items-end">
+                <div className="w-full sm:flex-1">
+                  <label className="text-[11px] font-semibold uppercase tracking-wider mb-1.5 block" style={{ color: 'var(--text-3)' }}>
+                    Subject Name
+                  </label>
+                  <input
+                    type="text"
+                    value={newSubName}
+                    onChange={(e) => setNewSubName(e.target.value)}
+                    placeholder="e.g. Applied Physics"
+                    className="input-premium text-base sm:text-sm"
+                    autoFocus
+                  />
+                </div>
+                <div className="w-full sm:w-28">
+                  <label className="text-[11px] font-semibold uppercase tracking-wider mb-1.5 block" style={{ color: 'var(--text-3)' }}>
+                    Target %
+                  </label>
+                  <input
+                    type="number"
+                    value={newSubTarget}
+                    onChange={(e) => setNewSubTarget(Number(e.target.value))}
+                    min={1}
+                    max={100}
+                    className="input-premium text-base sm:text-sm"
+                  />
+                </div>
+                <div className="flex gap-2 w-full sm:w-auto">
+                  <button type="submit" className="btn-primary flex-1 sm:flex-none" style={{ height: 46 }}>
+                    Save
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setIsAdding(false)}
+                    className="btn-secondary"
+                    style={{ height: 46, padding: '0 14px' }}
+                    aria-label="Cancel"
+                  >
+                    <X size={18} />
+                  </button>
+                </div>
+              </form>
+            </motion.div>
           )}
-        </section>
+        </AnimatePresence>
 
-      </div>
+        {loading && displaySubjects.length === 0 ? (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            {[1, 2, 3].map((i) => (
+              <div key={i} className="h-52 rounded-2xl skeleton" />
+            ))}
+          </div>
+        ) : displaySubjects.length === 0 ? (
+          <div className="card p-10 text-center space-y-2">
+            <CalendarCheck size={36} className="mx-auto" style={{ color: 'var(--text-3)' }} />
+            <h3 className="text-base font-bold" style={{ color: 'var(--text-1)' }}>No subjects tracked</h3>
+            <p className="text-xs sm:text-sm" style={{ color: 'var(--text-3)' }}>
+              Add your classes above to start tracking subject attendance.
+            </p>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            {displaySubjects.map((sub) => {
+              const currentPercent =
+                sub.classes_conducted === 0 ? 0 : Math.round((sub.classes_attended / sub.classes_conducted) * 100);
+              const status = getBunkLogic(sub.classes_attended, sub.classes_conducted, sub.target_percentage);
+              const isDanger = currentPercent < sub.target_percentage && sub.classes_conducted > 0;
+
+              return (
+                <motion.div
+                  key={sub.id}
+                  layout
+                  className="card p-5 flex flex-col"
+                  style={{
+                    borderColor: isDanger ? 'rgba(220,38,38,0.35)' : 'var(--border-default)',
+                  }}
+                >
+                  <div className="flex justify-between items-start gap-2 mb-3">
+                    <h3 className="text-base font-bold truncate" style={{ color: 'var(--text-1)' }}>
+                      {sub.subject_name}
+                    </h3>
+                    <button
+                      onClick={() => {
+                        if (confirm('Delete this subject?')) deleteSubject(sub.id);
+                      }}
+                      className="p-1.5 rounded-lg transition-colors shrink-0"
+                      style={{ color: 'var(--text-3)' }}
+                      aria-label="Delete subject"
+                    >
+                      <Trash2 size={15} />
+                    </button>
+                  </div>
+
+                  <div className="flex items-end justify-between mb-3">
+                    <div>
+                      <div
+                        className="text-3xl font-extrabold leading-none tabular-nums"
+                        style={{ color: isDanger ? 'var(--color-danger)' : 'var(--color-success)' }}
+                      >
+                        {currentPercent}%
+                      </div>
+                      <div className="text-xs mt-1.5 font-medium flex items-center gap-1" style={{ color: 'var(--text-3)' }}>
+                        <Target size={12} /> Target: {sub.target_percentage}%
+                      </div>
+                    </div>
+                    <div className="text-right">
+                      <div className="text-sm font-bold tabular-nums" style={{ color: 'var(--text-1)' }}>
+                        {sub.classes_attended} / {sub.classes_conducted}
+                      </div>
+                      <div className="text-[10px] uppercase tracking-wider font-semibold" style={{ color: 'var(--text-3)' }}>
+                        Attended
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Progress bar with target marker */}
+                  <div className="h-2 w-full rounded-full overflow-hidden mb-3.5 relative" style={{ background: 'var(--surface-4)' }}>
+                    <motion.div
+                      initial={{ width: 0 }}
+                      animate={{ width: `${currentPercent}%` }}
+                      className="h-full rounded-full"
+                      style={{ background: isDanger ? 'var(--color-danger)' : 'var(--color-success)' }}
+                    />
+                    <div
+                      className="absolute top-0 bottom-0 w-0.5 z-10"
+                      style={{ left: `${sub.target_percentage}%`, background: 'var(--text-2)' }}
+                    />
+                  </div>
+
+                  <div
+                    className="p-2.5 rounded-xl flex items-start gap-2.5 mb-4"
+                    style={{ background: status.bg, color: status.color }}
+                  >
+                    <div className="mt-0.5 shrink-0">
+                      {status.safe ? <ShieldCheck size={15} /> : <ShieldAlert size={15} />}
+                    </div>
+                    <div className="text-xs font-semibold leading-snug">{status.text}</div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2.5 mt-auto">
+                    <button
+                      onClick={() => updateAttendance(sub.id, 1, 1)}
+                      className="py-2.5 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 border transition-colors"
+                      style={{
+                        background: 'rgba(5,150,105,0.08)',
+                        borderColor: 'rgba(5,150,105,0.25)',
+                        color: 'var(--color-success)',
+                      }}
+                    >
+                      <Check size={15} /> Attended
+                    </button>
+                    <button
+                      onClick={() => updateAttendance(sub.id, 0, 1)}
+                      className="py-2.5 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 border transition-colors"
+                      style={{
+                        background: 'rgba(220,38,38,0.08)',
+                        borderColor: 'rgba(220,38,38,0.25)',
+                        color: 'var(--color-danger)',
+                      }}
+                    >
+                      <X size={15} /> Bunked
+                    </button>
+                  </div>
+
+                  <div className="mt-2.5 text-center">
+                    <button
+                      onClick={() => updateAttendance(sub.id, -1, -1)}
+                      disabled={sub.classes_conducted === 0 || sub.classes_attended === 0}
+                      className="text-[11px] uppercase tracking-wider font-semibold disabled:opacity-0 transition-opacity py-1"
+                      style={{ color: 'var(--text-3)' }}
+                    >
+                      Undo Last
+                    </button>
+                  </div>
+                </motion.div>
+              );
+            })}
+          </div>
+        )}
+      </section>
     </div>
   );
 }
 
 // ─── SMART SESSION PLANNER ──────────────────────────────────────────────────────
 
-// 2026-27 Indian Academic Calendar: Gazetted & Common School Holidays
-// Source: Govt of India Gazetted Holiday List + Common CBSE school patterns
 const INDIA_HOLIDAYS_2026_27: { date: string; name: string }[] = [
-  // October 2026
   { date: '2026-10-02', name: 'Gandhi Jayanti' },
   { date: '2026-10-12', name: 'Dussehra' },
   { date: '2026-10-20', name: 'Milad-un-Nabi' },
   { date: '2026-10-31', name: 'Diwali (Lakshmi Puja)' },
-  // November 2026
   { date: '2026-11-01', name: 'Diwali (Govardhan Puja)' },
   { date: '2026-11-02', name: 'Bhai Dooj' },
   { date: '2026-11-15', name: "Children's Day / Guru Nanak Jayanti" },
-  // December 2026
   { date: '2026-12-25', name: 'Christmas' },
-  // Winter Break (typical CBSE pattern)
   { date: '2026-12-26', name: 'Winter Break' },
   { date: '2026-12-27', name: 'Winter Break' },
   { date: '2026-12-29', name: 'Winter Break' },
   { date: '2026-12-30', name: 'Winter Break' },
   { date: '2026-12-31', name: 'Winter Break' },
-  // January 2027
   { date: '2027-01-01', name: "New Year's Day" },
   { date: '2027-01-02', name: 'Winter Break' },
   { date: '2027-01-26', name: 'Republic Day' },
-  // February 2027
   { date: '2027-02-16', name: 'Maha Shivaratri' },
-  // March 2027
   { date: '2027-03-14', name: 'Holi' },
   { date: '2027-03-15', name: 'Holi Holiday' },
   { date: '2027-03-31', name: 'Id-ul-Fitr (Eid)' },
-  // April 2026 (start of session)
   { date: '2026-04-01', name: 'Annual Day / School Reopens' },
   { date: '2026-04-06', name: 'Ram Navami' },
   { date: '2026-04-10', name: 'Mahavir Jayanti' },
   { date: '2026-04-14', name: 'Ambedkar Jayanti / Good Friday' },
-  // May 2026
   { date: '2026-05-01', name: 'May Day' },
   { date: '2026-05-13', name: 'Buddha Purnima' },
-  // Summer Vacation (typical June-July)
-  // We skip June 1 - July 5 as summer vacation
-  // August 2026
   { date: '2026-08-15', name: 'Independence Day' },
   { date: '2026-08-19', name: 'Janmashtami' },
-  // September 2026
   { date: '2026-09-05', name: "Teachers' Day" },
 ];
 
-// Summer vacation range (most CBSE schools)
 const SUMMER_VACATION_START = new Date('2026-06-01');
 const SUMMER_VACATION_END = new Date('2026-07-05');
 
 function isHoliday(date: Date): string | null {
   const dateStr = date.toISOString().split('T')[0];
-  const found = INDIA_HOLIDAYS_2026_27.find(h => h.date === dateStr);
+  const found = INDIA_HOLIDAYS_2026_27.find((h) => h.date === dateStr);
   if (found) return found.name;
-  // Summer vacation
   if (date >= SUMMER_VACATION_START && date <= SUMMER_VACATION_END) return 'Summer Vacation';
   return null;
 }
 
-function isSunday(date: Date) { return date.getDay() === 0; }
-// Most CBSE schools observe 2nd and 4th Saturday off
+function isSunday(date: Date) {
+  return date.getDay() === 0;
+}
+
 function isSecondOrFourthSaturday(date: Date) {
   if (date.getDay() !== 6) return false;
-  const dayOfMonth = date.getDate();
-  const weekNum = Math.ceil(dayOfMonth / 7);
+  const weekNum = Math.ceil(date.getDate() / 7);
   return weekNum === 2 || weekNum === 4;
 }
 
-function getWorkingDaysRemaining(fromDate: Date, sessionEnd: Date): { total: number; weeks: number; holidayList: { date: Date; name: string }[] } {
+function getWorkingDaysRemaining(
+  fromDate: Date,
+  sessionEnd: Date
+): { total: number; weeks: number; holidayList: { date: Date; name: string }[] } {
   let workingDays = 0;
   const holidayList: { date: Date; name: string }[] = [];
   const current = new Date(fromDate);
@@ -396,10 +486,8 @@ function getWorkingDaysRemaining(fromDate: Date, sessionEnd: Date): { total: num
 
   while (current <= end) {
     const holiday = isHoliday(current);
-    if (isSunday(current)) {
-      // skip
-    } else if (isSecondOrFourthSaturday(current)) {
-      // skip
+    if (isSunday(current) || isSecondOrFourthSaturday(current)) {
+      // weekend off
     } else if (holiday) {
       holidayList.push({ date: new Date(current), name: holiday });
     } else {
@@ -426,197 +514,190 @@ function SmartSessionPlanner() {
 
   const remaining = getWorkingDaysRemaining(today, SESSION_END);
 
-  const hasInput = typeof currentPercent === 'number' && typeof totalDaysSoFar === 'number' && totalDaysSoFar > 0 && currentPercent >= 0 && currentPercent <= 100;
+  const hasInput =
+    typeof currentPercent === 'number' &&
+    typeof totalDaysSoFar === 'number' &&
+    totalDaysSoFar > 0 &&
+    currentPercent >= 0 &&
+    currentPercent <= 100;
 
-  // Math
   const daysAttendedSoFar = hasInput ? Math.round((currentPercent / 100) * totalDaysSoFar) : 0;
   const daysAbsentSoFar = hasInput ? totalDaysSoFar - daysAttendedSoFar : 0;
   const totalSessionDays = hasInput ? totalDaysSoFar + remaining.total : 0;
 
-  // To reach 75%: need (attended + x) / (totalSoFar + remaining) >= 0.75
-  // x >= 0.75 * (totalSoFar + remaining) - attended
   const daysNeededToReach75 = hasInput ? Math.max(0, Math.ceil(0.75 * totalSessionDays - daysAttendedSoFar)) : 0;
   const canReach75 = hasInput ? daysNeededToReach75 <= remaining.total : true;
   const daysCanMiss = hasInput ? Math.max(0, remaining.total - daysNeededToReach75) : 0;
+  const weeklyBunkBudget = remaining.weeks > 0 ? daysCanMiss / remaining.weeks : 0;
 
-  // Weekly bunk budget
-  const weeklyBunkBudget = remaining.weeks > 0 ? (daysCanMiss / remaining.weeks) : 0;
-
-  // Fun messages based on status
-  const getFunMessage = () => {
+  const getStatusMessage = () => {
     if (!hasInput) return '';
-    if (currentPercent >= 90) return "You're a certified attendance machine! Time to strategically deploy those free days 💅";
-    if (currentPercent >= 80) return "Solid numbers! You have a healthy bunk balance. Use wisely, not wildly 😎";
-    if (currentPercent >= 75) return "You're right at the edge! One wrong move and you're in the danger zone ⚡";
-    if (currentPercent >= 65) return "Uh oh. Time to lock in. Your mornings matter now 🔥";
-    if (currentPercent >= 50) return "This is a code red. Set 5 alarms and show up EVERY. SINGLE. DAY. 🚨";
-    return "How are you still enrolled? Just kidding — but seriously, we need a miracle and maximum attendance 😅";
-  };
-
-  const getEmoji = () => {
-    if (!hasInput) return '📊';
-    if (daysCanMiss >= 15) return '🏖️';
-    if (daysCanMiss >= 8) return '😎';
-    if (daysCanMiss >= 3) return '😬';
-    if (daysCanMiss > 0) return '🥵';
-    return '💀';
+    if (currentPercent >= 90) return 'Strong buffer — plenty of safe leave days available.';
+    if (currentPercent >= 80) return 'Healthy attendance margin. Spend safe leaves strategically.';
+    if (currentPercent >= 75) return 'Right at the 75% threshold — stay consistent.';
+    if (currentPercent >= 65) return 'Below 75%. Prioritize attending every upcoming week.';
+    if (currentPercent >= 50) return 'Critical zone — maximize attendance every single day.';
+    return 'Severe deficit — check with your school advisor immediately.';
   };
 
   return (
-    <section>
-      <div className="glass-card p-6 md:p-8 border-purple-500/30 relative overflow-hidden">
-        <div className="absolute inset-0 bg-gradient-to-br from-purple-500/5 to-pink-500/5"></div>
-        <div className="absolute -right-16 -top-16 text-[120px] opacity-5 pointer-events-none select-none">{getEmoji()}</div>
-        
-        <div className="relative z-10">
-          <h2 className="text-xl font-bold text-white mb-1 flex items-center gap-2">
-            🧠 Smart Session Planner
-          </h2>
-          <p className="text-white/50 text-sm mb-6">
-            Enter your current attendance % and we'll calculate your entire remaining year — holidays, Sundays, 2nd/4th Saturdays, everything.
-          </p>
+    <section className="card p-5 sm:p-6">
+      <h2 className="text-base sm:text-lg font-bold mb-1 flex items-center gap-2" style={{ color: 'var(--text-1)' }}>
+        <Calendar size={18} style={{ color: 'var(--accent)' }} />
+        Smart Session Planner
+      </h2>
+      <p className="text-xs sm:text-sm mb-5" style={{ color: 'var(--text-3)' }}>
+        Accounts for Indian gazetted holidays, Sundays, and 2nd/4th Saturdays through March 31.
+      </p>
 
-          {/* Inputs */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-8">
-            <div>
-              <label className="text-xs text-white/50 uppercase tracking-wider mb-2 block">Your Current Attendance %</label>
-              <input 
-                type="number" 
-                value={currentPercent}
-                onChange={(e) => setCurrentPercent(e.target.value ? Number(e.target.value) : '')}
-                placeholder="e.g. 72"
-                min="0" max="100"
-                className="w-full bg-dark-900 border border-white/10 rounded-xl p-3 text-white text-lg focus:border-purple-500 outline-none transition-colors"
-              />
-            </div>
-            <div>
-              <label className="text-xs text-white/50 uppercase tracking-wider mb-2 block">Total Working Days So Far</label>
-              <input 
-                type="number" 
-                value={totalDaysSoFar}
-                onChange={(e) => setTotalDaysSoFar(e.target.value ? Number(e.target.value) : '')}
-                placeholder="e.g. 110"
-                className="w-full bg-dark-900 border border-white/10 rounded-xl p-3 text-white text-lg focus:border-purple-500 outline-none transition-colors"
-              />
-            </div>
-          </div>
-
-          {hasInput && (
-            <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="space-y-6">
-              
-              {/* Fun Message */}
-              <div className="bg-purple-500/10 border border-purple-500/30 rounded-xl p-4 text-purple-200 font-semibold text-center text-base">
-                {getFunMessage()}
-              </div>
-
-              {/* Stats Cards */}
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-                <div className="bg-dark-900/60 p-4 rounded-xl border border-white/5 text-center">
-                  <div className="text-2xl md:text-3xl font-black text-white">{remaining.total}</div>
-                  <div className="text-[10px] text-white/40 uppercase tracking-wider mt-1">Working Days Left</div>
-                </div>
-                <div className="bg-dark-900/60 p-4 rounded-xl border border-white/5 text-center">
-                  <div className="text-2xl md:text-3xl font-black text-white">{remaining.weeks}</div>
-                  <div className="text-[10px] text-white/40 uppercase tracking-wider mt-1">Weeks Left</div>
-                </div>
-                <div className="bg-dark-900/60 p-4 rounded-xl border border-emerald-500/20 text-center">
-                  <div className="text-2xl md:text-3xl font-black text-emerald-400">{daysAttendedSoFar}</div>
-                  <div className="text-[10px] text-emerald-400/50 uppercase tracking-wider mt-1">Days Attended</div>
-                </div>
-                <div className="bg-dark-900/60 p-4 rounded-xl border border-red-500/20 text-center">
-                  <div className="text-2xl md:text-3xl font-black text-red-400">{daysAbsentSoFar}</div>
-                  <div className="text-[10px] text-red-400/50 uppercase tracking-wider mt-1">Days Missed</div>
-                </div>
-              </div>
-
-              {/* The Big Insight */}
-              <div className={`rounded-2xl p-6 border-2 text-center ${canReach75 ? 'bg-emerald-500/10 border-emerald-500/40' : 'bg-red-500/10 border-red-500/40'}`}>
-                {canReach75 ? (
-                  <>
-                    <div className="text-sm text-white/60 mb-2 uppercase tracking-wider">You need to attend at least</div>
-                    <div className="text-5xl md:text-6xl font-black text-emerald-400 mb-2">{daysNeededToReach75}</div>
-                    <div className="text-sm text-white/60 mb-4">out of {remaining.total} remaining working days to hit 75%</div>
-                    
-                    {daysCanMiss > 0 && (
-                      <div className="bg-dark-900/60 rounded-xl p-4 mt-4 inline-block">
-                        <span className="text-white/70">You can safely miss </span>
-                        <span className="text-3xl font-black text-amber-400 mx-1">{daysCanMiss}</span>
-                        <span className="text-white/70"> more days this year</span>
-                      </div>
-                    )}
-                  </>
-                ) : (
-                  <>
-                    <div className="text-6xl mb-3">💀</div>
-                    <div className="text-xl font-black text-red-400 mb-2">Impossible to reach 75%</div>
-                    <div className="text-sm text-white/60">Even if you attend every remaining day ({remaining.total} days), you'll fall short. Talk to your school administration ASAP.</div>
-                  </>
-                )}
-              </div>
-
-              {/* Weekly Bunk Budget */}
-              {canReach75 && daysCanMiss > 0 && (
-                <div className="bg-gradient-to-r from-amber-500/10 to-orange-500/10 border border-amber-500/30 rounded-xl p-5">
-                  <h3 className="font-bold text-amber-400 mb-3 flex items-center gap-2">
-                    📅 Weekly Bunk Budget
-                  </h3>
-                  <div className="flex items-center gap-4">
-                    <div className="text-4xl font-black text-amber-400">
-                      {weeklyBunkBudget >= 1 ? Math.floor(weeklyBunkBudget) : '< 1'}
-                    </div>
-                    <div className="text-sm text-white/70 leading-relaxed">
-                      {weeklyBunkBudget >= 1 
-                        ? `You can take about ${Math.floor(weeklyBunkBudget)} day${Math.floor(weeklyBunkBudget) > 1 ? 's' : ''} off per week and still make it. Spread them wisely across the year — don't blow them all at once!`
-                        : `You can't afford to bunk every week. You have ${daysCanMiss} total days — use them only for emergencies or long weekends.`
-                      }
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {/* Upcoming Holidays */}
-              <div>
-                <button 
-                  onClick={() => setShowHolidays(!showHolidays)}
-                  className="text-sm font-bold text-purple-400 hover:text-purple-300 transition-colors flex items-center gap-1"
-                >
-                  {showHolidays ? '▼' : '▶'} {showHolidays ? 'Hide' : 'Show'} Upcoming Holidays & Off Days ({remaining.holidayList.length})
-                </button>
-                
-                <AnimatePresence>
-                  {showHolidays && (
-                    <motion.div 
-                      initial={{ opacity: 0, height: 0 }}
-                      animate={{ opacity: 1, height: 'auto' }}
-                      exit={{ opacity: 0, height: 0 }}
-                      className="mt-4 overflow-hidden"
-                    >
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-2 max-h-[300px] overflow-y-auto pr-2 custom-scrollbar">
-                        {remaining.holidayList.length > 0 ? remaining.holidayList.map((h, i) => (
-                          <div key={i} className="flex items-center gap-3 p-3 rounded-xl bg-white/5 border border-white/5">
-                            <div className="text-lg">🎉</div>
-                            <div className="flex-1">
-                              <div className="text-sm font-bold text-white/80">{h.name}</div>
-                              <div className="text-xs text-white/40">
-                                {h.date.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}
-                              </div>
-                            </div>
-                          </div>
-                        )) : (
-                          <div className="text-white/40 text-sm p-4">No upcoming holidays found in the calendar.</div>
-                        )}
-                      </div>
-                      <div className="text-[10px] text-white/30 mt-3 italic">
-                        * Based on 2026-27 Indian Gazetted Holidays & common CBSE school patterns. Sundays & 2nd/4th Saturdays are already excluded from working days. Your school may have additional holidays.
-                      </div>
-                    </motion.div>
-                  )}
-                </AnimatePresence>
-              </div>
-            </motion.div>
-          )}
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 mb-5">
+        <div>
+          <label className="text-[11px] font-semibold uppercase tracking-wider mb-1.5 block" style={{ color: 'var(--text-3)' }}>
+            Current Attendance %
+          </label>
+          <input
+            type="number"
+            value={currentPercent}
+            onChange={(e) => setCurrentPercent(e.target.value ? Number(e.target.value) : '')}
+            placeholder="e.g. 72"
+            min={0}
+            max={100}
+            className="input-premium text-base sm:text-sm"
+          />
+        </div>
+        <div>
+          <label className="text-[11px] font-semibold uppercase tracking-wider mb-1.5 block" style={{ color: 'var(--text-3)' }}>
+            Total Working Days So Far
+          </label>
+          <input
+            type="number"
+            value={totalDaysSoFar}
+            onChange={(e) => setTotalDaysSoFar(e.target.value ? Number(e.target.value) : '')}
+            placeholder="e.g. 110"
+            className="input-premium text-base sm:text-sm"
+          />
         </div>
       </div>
+
+      {hasInput && (
+        <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="space-y-4">
+          <div
+            className="p-3.5 rounded-xl border text-center text-xs sm:text-sm font-semibold"
+            style={{ background: 'var(--accent-subtle)', borderColor: 'var(--border-default)', color: 'var(--accent)' }}
+          >
+            {getStatusMessage()}
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            {[
+              { label: 'Working Days Left', value: remaining.total, color: 'var(--text-1)' },
+              { label: 'Weeks Left', value: remaining.weeks, color: 'var(--text-1)' },
+              { label: 'Days Attended', value: daysAttendedSoFar, color: 'var(--color-success)' },
+              { label: 'Days Missed', value: daysAbsentSoFar, color: 'var(--color-danger)' },
+            ].map((s) => (
+              <div
+                key={s.label}
+                className="p-3.5 rounded-2xl border text-center"
+                style={{ background: 'var(--surface-3)', borderColor: 'var(--border-subtle)' }}
+              >
+                <div className="text-2xl font-extrabold tabular-nums" style={{ color: s.color }}>
+                  {s.value}
+                </div>
+                <div className="text-[10px] font-semibold uppercase tracking-wider mt-1" style={{ color: 'var(--text-3)' }}>
+                  {s.label}
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <div
+            className="rounded-2xl p-5 border text-center"
+            style={{
+              background: canReach75 ? 'rgba(5,150,105,0.06)' : 'rgba(220,38,38,0.06)',
+              borderColor: canReach75 ? 'rgba(5,150,105,0.25)' : 'rgba(220,38,38,0.25)',
+            }}
+          >
+            {canReach75 ? (
+              <>
+                <div className="text-xs font-semibold uppercase tracking-wider mb-1" style={{ color: 'var(--text-3)' }}>
+                  Need to attend at least
+                </div>
+                <div className="text-4xl sm:text-5xl font-extrabold tabular-nums mb-1" style={{ color: 'var(--color-success)' }}>
+                  {daysNeededToReach75}
+                </div>
+                <div className="text-xs sm:text-sm" style={{ color: 'var(--text-2)' }}>
+                  out of {remaining.total} remaining working days to maintain 75%
+                </div>
+
+                {daysCanMiss > 0 && (
+                  <div
+                    className="mt-4 inline-flex items-center gap-2 px-4 py-2 rounded-xl border text-xs sm:text-sm"
+                    style={{ background: 'var(--surface-2)', borderColor: 'var(--border-default)', color: 'var(--text-2)' }}
+                  >
+                    <span>Safe leave budget:</span>
+                    <strong className="text-base tabular-nums" style={{ color: 'var(--color-warning)' }}>
+                      {daysCanMiss} days
+                    </strong>
+                    <span>({weeklyBunkBudget >= 1 ? `~${Math.floor(weeklyBunkBudget)}/wk` : '<1/wk'})</span>
+                  </div>
+                )}
+              </>
+            ) : (
+              <>
+                <div className="text-lg font-bold mb-1" style={{ color: 'var(--color-danger)' }}>
+                  Cannot reach 75% this session
+                </div>
+                <p className="text-xs sm:text-sm" style={{ color: 'var(--text-2)' }}>
+                  Even attending all {remaining.total} remaining working days leaves you short of 75%. Speak with your school office early.
+                </p>
+              </>
+            )}
+          </div>
+
+          <div>
+            <button
+              onClick={() => setShowHolidays(!showHolidays)}
+              className="text-xs font-semibold flex items-center gap-1.5"
+              style={{ color: 'var(--accent)' }}
+            >
+              {showHolidays ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+              {showHolidays ? 'Hide' : 'Show'} Upcoming Holidays ({remaining.holidayList.length})
+            </button>
+
+            <AnimatePresence>
+              {showHolidays && (
+                <motion.div
+                  initial={{ opacity: 0, height: 0 }}
+                  animate={{ opacity: 1, height: 'auto' }}
+                  exit={{ opacity: 0, height: 0 }}
+                  className="mt-3 overflow-hidden"
+                >
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-60 overflow-y-auto custom-scrollbar pr-1">
+                    {remaining.holidayList.length > 0 ? (
+                      remaining.holidayList.map((h, i) => (
+                        <div
+                          key={i}
+                          className="flex items-center justify-between p-2.5 rounded-xl border text-xs"
+                          style={{ background: 'var(--surface-3)', borderColor: 'var(--border-subtle)' }}
+                        >
+                          <span className="font-semibold" style={{ color: 'var(--text-1)' }}>{h.name}</span>
+                          <span style={{ color: 'var(--text-3)' }}>
+                            {h.date.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}
+                          </span>
+                        </div>
+                      ))
+                    ) : (
+                      <div className="text-xs p-3" style={{ color: 'var(--text-3)' }}>
+                        No upcoming holidays in range.
+                      </div>
+                    )}
+                  </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </div>
+        </motion.div>
+      )}
     </section>
   );
 }
