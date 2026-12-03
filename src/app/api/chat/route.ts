@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server';
 import { GoogleGenAI } from '@google/genai';
 
+export const maxDuration = 30;
+
 // Helper: sleep for ms milliseconds
 const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
@@ -65,12 +67,22 @@ Break down: (1) Why this ${mistakeContext.error_reason || 'conceptual'} slip hap
       parts: [{ text: msg.content }]
     }));
 
-    // Retry loop with exponential back-off
+    // Fast multi-model fallback chain bounded well inside serverless timeouts
+    const MODELS_TO_TRY = [
+      'gemini-3.5-flash-lite',
+      'gemini-3.5-flash',
+      'gemini-3.7-flash',
+      'gemini-3.8-flash',
+    ];
+    const startedAt = Date.now();
     let lastError: any = null;
-    for (let attempt = 0; attempt < MAX_RETRIES; attempt++) {
+
+    for (let i = 0; i < MODELS_TO_TRY.length; i++) {
+      if (Date.now() - startedAt > 18000) break;
+      const model = MODELS_TO_TRY[i];
       try {
         const response = await ai.models.generateContent({
-          model: 'gemini-3.5-flash',
+          model,
           contents,
           config: {
             systemInstruction,
@@ -80,19 +92,34 @@ Break down: (1) Why this ${mistakeContext.error_reason || 'conceptual'} slip hap
 
         const aiResponse = response.text || "I'm not sure how to respond to that. Could you try rephrasing?";
         return NextResponse.json({ message: { role: 'ai', content: aiResponse } });
-
       } catch (err: any) {
         lastError = err;
-        if (isRetryableError(err) && attempt < MAX_RETRIES - 1) {
-          console.warn(`Gemini 503/429 — retrying attempt ${attempt + 1} after ${RETRY_DELAYS[attempt]}ms...`);
-          await sleep(RETRY_DELAYS[attempt]);
+        console.warn(`Gemini chat error on ${model}:`, err?.status || err?.message || err);
+        if (isRetryableError(err) && i < MODELS_TO_TRY.length - 1) {
+          await sleep(250);
           continue;
         }
-        break;
+        // Try next model on model-not-found or transient errors too
+        if (i < MODELS_TO_TRY.length - 1) {
+          continue;
+        }
       }
     }
 
-    // All retries exhausted — return a helpful fallback message instead of a raw error
+    // All models exhausted — return mistake-aware guidance if available, else general fallback
+    if (mistakeContext) {
+      const subject = mistakeContext.subject || 'this topic';
+      const reason = mistakeContext.error_reason || 'conceptual';
+      const takeaway = mistakeContext.ai_takeaway ? `\n\n**Key takeaway:** ${mistakeContext.ai_takeaway}` : '';
+      const answer = mistakeContext.correct_answer ? `\n**Target solution:** ${mistakeContext.correct_answer}` : '';
+      return NextResponse.json({
+        message: {
+          role: 'ai',
+          content: `Live AI capacity is briefly busy right now, so here is your stored Mistake Vault breakdown for **${subject}** (${reason} slip):${answer}${takeaway}\n\nReview the exact step where your assumption diverged, then hit retry in a moment if you want a deeper walkthrough.`
+        }
+      });
+    }
+
     const fallback = FALLBACK_RESPONSES[mode] || FALLBACK_RESPONSES.tutor;
     return NextResponse.json({
       message: { role: 'ai', content: fallback }
