@@ -24,11 +24,30 @@ import {
   CloudRain,
   Wind,
   Activity,
+  SkipBack,
+  SkipForward,
+  LogOut,
+  ExternalLink,
 } from 'lucide-react';
 import type { PageId } from '@/components/Sidebar';
 import { useTimerStore, AtmosphereId } from '@/store/useTimerStore';
 import { ATMOSPHERES, AtmosphereCanvas, GrowingTreePot } from '@/components/GrowingTreePot';
 import { supabase } from '@/lib/supabase';
+import {
+  isSpotifyOAuthConfigured,
+  startSpotifyLogin,
+  getValidSpotifyToken,
+  disconnectSpotify,
+  fetchSpotifyMe,
+  fetchSpotifyPlaylists,
+  fetchSpotifyPlayback,
+  spotifyPlayContext,
+  spotifySetPlayState,
+  spotifySkipTrack,
+  type SpotifyUserProfile,
+  type SpotifyPlaylistItem,
+  type SpotifyNowPlaying,
+} from '@/lib/spotify';
 
 const DEFAULT_SUBJECTS = ['Physics', 'Chemistry', 'Mathematics', 'Biology', 'English', 'Deep Work'];
 const PRESETS = [25, 45, 60, 90];
@@ -114,9 +133,18 @@ export default function FocusSanctuary({
   const [isIdle, setIsIdle] = useState(false);
   const [showExitConfirm, setShowExitConfirm] = useState(false);
 
-  const idleTimerRef = useRef<NodeJS.Timeout | null>(null);
+  // Native Spotify OAuth & Playback state
+  const [spotifyUser, setSpotifyUser] = useState<SpotifyUserProfile | null>(null);
+  const [spotifyPlaylists, setSpotifyPlaylists] = useState<SpotifyPlaylistItem[]>([]);
+  const [nowPlaying, setNowPlaying] = useState<SpotifyNowPlaying | null>(null);
+  const [spotifyDeviceId, setSpotifyDeviceId] = useState<string | null>(null);
+  const [showEmbedFallback, setShowEmbedFallback] = useState(false);
+  const [showOAuthSetupTip, setShowOAuthSetupTip] = useState(false);
+  const sdkPlayerRef = useRef<any>(null);
 
-  const theme = ATMOSPHERES[atmosphere];
+  const idleTimerRef = useRef<NodeJS.Timeout | null>(null);
+  const theme = ATMOSPHERES[atmosphere] || ATMOSPHERES.emerald;
+  const oauthConfigured = isSpotifyOAuthConfigured();
 
   // Hydrate onboarding subjects & saved settings on mount
   useEffect(() => {
@@ -126,17 +154,97 @@ export default function FocusSanctuary({
       if (saved) {
         const parsed = JSON.parse(saved);
         if (Array.isArray(parsed) && parsed.length > 0) {
-          const merged = Array.from(new Set([...parsed, 'Deep Work']));
-          setSubjects(merged);
+          setSubjects(Array.from(new Set([...parsed, 'Deep Work'])));
         }
       }
     } catch {}
   }, [hydrateSettings]);
 
-  // Sync draft when opening board editor
   useEffect(() => {
     setTopicDraft(topic);
   }, [topic]);
+
+  // Load Spotify profile, playlists, & currently playing if connected
+  const loadSpotifyState = useCallback(async () => {
+    const token = await getValidSpotifyToken();
+    if (!token) {
+      setSpotifyUser(null);
+      return;
+    }
+    try {
+      const [me, playlists, playback] = await Promise.all([
+        fetchSpotifyMe(token),
+        fetchSpotifyPlaylists(token),
+        fetchSpotifyPlayback(token),
+      ]);
+      setSpotifyUser(me);
+      setSpotifyPlaylists(playlists);
+      setNowPlaying(playback);
+    } catch {
+      setSpotifyUser(null);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadSpotifyState();
+  }, [loadSpotifyState]);
+
+  // Lazily mount Spotify Web Playback SDK when user is connected with Premium
+  useEffect(() => {
+    if (!spotifyUser || spotifyUser.product !== 'premium' || sdkPlayerRef.current) return;
+
+    const initPlayer = () => {
+      const SpotifySDK = (window as any).Spotify;
+      if (!SpotifySDK?.Player) return;
+
+      const player = new SpotifySDK.Player({
+        name: 'Work Flow AI — Focus Studio',
+        getOAuthToken: async (cb: (t: string) => void) => {
+          const fresh = await getValidSpotifyToken();
+          if (fresh) cb(fresh);
+        },
+        volume: 0.6,
+      });
+
+      player.addListener('ready', ({ device_id }: { device_id: string }) => {
+        setSpotifyDeviceId(device_id);
+      });
+
+      player.addListener('player_state_changed', (state: any) => {
+        if (!state?.track_window?.current_track) return;
+        const tr = state.track_window.current_track;
+        setNowPlaying({
+          is_playing: !state.paused,
+          track_name: tr.name,
+          artist_name: (tr.artists || []).map((a: any) => a.name).join(', '),
+          album_art: tr.album?.images?.[0]?.url,
+        });
+      });
+
+      player.connect();
+      sdkPlayerRef.current = player;
+    };
+
+    if ((window as any).Spotify?.Player) {
+      initPlayer();
+    } else {
+      (window as any).onSpotifyWebPlaybackSDKReady = initPlayer;
+      if (!document.getElementById('spotify-web-playback-sdk')) {
+        const script = document.createElement('script');
+        script.id = 'spotify-web-playback-sdk';
+        script.src = 'https://sdk.scdn.co/spotify-player.js';
+        script.async = true;
+        document.body.appendChild(script);
+      }
+    }
+
+    return () => {
+      if (sdkPlayerRef.current) {
+        sdkPlayerRef.current.disconnect?.();
+        sdkPlayerRef.current = null;
+      }
+    };
+  }, [spotifyUser]);
 
   // Live peer focus count via Supabase Presence
   useEffect(() => {
@@ -161,7 +269,7 @@ export default function FocusSanctuary({
     };
   }, [user]);
 
-  // Request / Exit native Fullscreen cleanly when Zen Lock toggles in fullscreen mode
+  // Native Fullscreen management
   useEffect(() => {
     if (!isFullscreenMode) return;
     if (zenMode) {
@@ -171,7 +279,7 @@ export default function FocusSanctuary({
     }
   }, [zenMode, isFullscreenMode]);
 
-  // Tab switch & fullscreen escape anti-cheat when Zen Lock is active
+  // Tab switch & fullscreen escape anti-cheat
   useEffect(() => {
     const onVisibility = () => {
       if (document.hidden && zenMode && isActive) {
@@ -192,7 +300,7 @@ export default function FocusSanctuary({
     };
   }, [zenMode, isActive, isFullscreenMode, addPenalty, showNotification]);
 
-  // Auto-fade secondary HUD after 4.5s of inactivity during active fullscreen focus
+  // Idle HUD auto-fade in fullscreen mode
   const wakeHud = useCallback(() => {
     setIsIdle(false);
     if (idleTimerRef.current) clearTimeout(idleTimerRef.current);
@@ -208,7 +316,6 @@ export default function FocusSanctuary({
     };
   }, [wakeHud]);
 
-  // Format HH : MM : SS
   const formatTime = (seconds: number) => {
     const h = Math.floor(seconds / 3600);
     const m = Math.floor((seconds % 3600) / 60);
@@ -222,8 +329,6 @@ export default function FocusSanctuary({
 
   const { h, m, s } = formatTime(timeLeft);
 
-  // Tree Growth Progress (0 -> 100%)
-  // In stopwatch mode, tree blooms continuously across a 60-minute deep-work arc.
   const progress =
     mode === 'stopwatch'
       ? Math.min(100, (elapsedSeconds / 3600) * 100)
@@ -258,6 +363,76 @@ export default function FocusSanctuary({
     setSpotifyInput('');
   };
 
+  const handleConnectSpotify = async () => {
+    if (!oauthConfigured) {
+      setShowOAuthSetupTip((prev) => !prev);
+      return;
+    }
+    try {
+      await startSpotifyLogin();
+    } catch (err: any) {
+      showNotification('Spotify Auth', err?.message || 'Could not start Spotify sign-in.', 'error');
+    }
+  };
+
+  const handlePlayPlaylist = async (pl: SpotifyPlaylistItem) => {
+    const token = await getValidSpotifyToken();
+    if (!token) return;
+    const ok = await spotifyPlayContext(token, pl.uri, spotifyDeviceId);
+    if (!ok) {
+      // Fallback: load embed cleanly if Free tier or no open Spotify Connect device
+      setSpotifyUrl(`https://open.spotify.com/embed/playlist/${pl.id}`);
+      setShowEmbedFallback(true);
+      showNotification(
+        'Loaded Playlist',
+        spotifyUser?.product !== 'premium'
+          ? 'Spotify Free plays via embedded player or your open Spotify app.'
+          : 'Open Spotify on any device or click Play below.',
+        'warning'
+      );
+      return;
+    }
+    setTimeout(async () => {
+      const state = await fetchSpotifyPlayback(token);
+      if (state) setNowPlaying(state);
+    }, 600);
+  };
+
+  const handleToggleSpotifyPlay = async () => {
+    const token = await getValidSpotifyToken();
+    if (!token) return;
+    const nextPlay = !nowPlaying?.is_playing;
+    const ok = await spotifySetPlayState(token, nextPlay, spotifyDeviceId);
+    if (ok && nowPlaying) {
+      setNowPlaying({ ...nowPlaying, is_playing: nextPlay });
+    } else if (!ok) {
+      showNotification('No Active Spotify Device', 'Open Spotify once on your browser/phone or use a playlist below.', 'warning');
+    }
+  };
+
+  const handleSkipSpotify = async (dir: 'next' | 'previous') => {
+    const token = await getValidSpotifyToken();
+    if (!token) return;
+    const ok = await spotifySkipTrack(token, dir, spotifyDeviceId);
+    if (ok) {
+      setTimeout(async () => {
+        const state = await fetchSpotifyPlayback(token);
+        if (state) setNowPlaying(state);
+      }, 450);
+    }
+  };
+
+  const handleDisconnectSpotify = () => {
+    sdkPlayerRef.current?.disconnect?.();
+    sdkPlayerRef.current = null;
+    disconnectSpotify();
+    setSpotifyUser(null);
+    setSpotifyPlaylists([]);
+    setNowPlaying(null);
+    setSpotifyDeviceId(null);
+    setShowEmbedFallback(false);
+  };
+
   const handleExitFullscreen = () => {
     if (zenMode && isActive) {
       setShowExitConfirm(true);
@@ -284,10 +459,8 @@ export default function FocusSanctuary({
         color: theme.textPrimary,
       }}
     >
-      {/* Living Animated Particles */}
       <AtmosphereCanvas atmosphere={atmosphere} isActive={isActive} />
 
-      {/* Main Content Container */}
       <div className="relative z-10 w-full max-w-4xl mx-auto px-4 sm:px-6 pt-4 pb-6 md:py-7 flex-1 flex flex-col justify-between gap-4">
         {/* ── 1. TOP HUD BAR ── */}
         <div
@@ -295,7 +468,6 @@ export default function FocusSanctuary({
           style={{ opacity: hudOpacity }}
         >
           <div className="flex flex-wrap items-center gap-2">
-            {/* Live Peers */}
             <div
               className="px-3 py-1.5 rounded-full text-xs font-semibold flex items-center gap-2 border"
               style={{ background: theme.cardBg, borderColor: theme.cardBorder, color: theme.textPrimary }}
@@ -306,7 +478,6 @@ export default function FocusSanctuary({
               </span>
             </div>
 
-            {/* Zen Lock Shield */}
             <button
               onClick={toggleZenMode}
               className="px-3 py-1.5 rounded-full text-xs font-semibold flex items-center gap-1.5 border transition-colors"
@@ -322,7 +493,6 @@ export default function FocusSanctuary({
           </div>
 
           <div className="flex items-center gap-2">
-            {/* Focus Retention Live Badge */}
             <div
               className="hidden sm:flex px-3 py-1.5 rounded-full text-xs font-semibold items-center gap-1.5 border tabular-nums"
               style={{ background: theme.cardBg, borderColor: theme.cardBorder, color: theme.textSecondary }}
@@ -331,7 +501,6 @@ export default function FocusSanctuary({
               <span>Nova Telemetry · {retentionLive}%</span>
             </div>
 
-            {/* Fullscreen Toggle */}
             <button
               onClick={() => {
                 if (isFullscreenMode) {
@@ -406,7 +575,7 @@ export default function FocusSanctuary({
             ) : (
               <div
                 onClick={() => setEditingBoard(true)}
-                className="flex items-center justify-between gap-3 cursor-pointer group"
+                className="flex items-center justify-between gap-3 cursor-pointer"
                 role="button"
                 tabIndex={0}
                 onKeyDown={(e) => e.key === 'Enter' && setEditingBoard(true)}
@@ -439,7 +608,7 @@ export default function FocusSanctuary({
           </div>
         </div>
 
-        {/* ── 3. NOVA AI POST-SESSION DEBRIEF BANNER ── */}
+        {/* ── 3. NOVA AI POST-SESSION DEBRIEF ── */}
         <AnimatePresence>
           {lastSessionSummary && !isActive && (
             <motion.div
@@ -486,7 +655,7 @@ export default function FocusSanctuary({
           )}
         </AnimatePresence>
 
-        {/* ── 4. CENTERPIECE: GROWING TREE & POT TIMER ── */}
+        {/* ── 4. CENTERPIECE: GROWING BONSAI TREE & STONEWARE POT TIMER ── */}
         <div className="flex flex-col items-center justify-center py-1">
           {penalties > 0 && (
             <div
@@ -506,7 +675,7 @@ export default function FocusSanctuary({
             h={h}
             m={m}
             s={s}
-            atmosphere={atmosphere}
+            atmosphere={theme.id}
             isActive={isActive}
             isUrgent={isUrgent}
             mode={mode}
@@ -518,7 +687,6 @@ export default function FocusSanctuary({
           className="flex flex-col items-center gap-3.5 transition-opacity duration-500"
           style={{ opacity: hudOpacity }}
         >
-          {/* Play / Reset / Early Finish */}
           <div className="flex items-center gap-4">
             <button
               onClick={resetTimer}
@@ -558,7 +726,6 @@ export default function FocusSanctuary({
             )}
           </div>
 
-          {/* Mode + Duration Presets */}
           <div className="flex flex-wrap items-center justify-center gap-2">
             <div
               className="flex p-1 rounded-full border"
@@ -631,7 +798,7 @@ export default function FocusSanctuary({
           </div>
         </div>
 
-        {/* ── 6. ATMOSPHERE, FREQUENCY MIXER & SPOTIFY DOCK ── */}
+        {/* ── 6. ATMOSPHERE, FREQUENCIES & NATIVE SPOTIFY DOCK ── */}
         <div
           className="w-full max-w-3xl mx-auto space-y-2.5 transition-opacity duration-500"
           style={{ opacity: hudOpacity }}
@@ -640,11 +807,11 @@ export default function FocusSanctuary({
             className="rounded-2xl p-3 border flex flex-col lg:flex-row items-center justify-between gap-3"
             style={{ background: theme.cardBg, borderColor: theme.cardBorder }}
           >
-            {/* 4 Color Atmosphere Swatches */}
+            {/* 4 Minimal Atmospheres */}
             <div className="flex flex-wrap items-center justify-center gap-1.5">
               {(Object.keys(ATMOSPHERES) as AtmosphereId[]).map((id) => {
                 const a = ATMOSPHERES[id];
-                const active = atmosphere === id;
+                const active = theme.id === id;
                 return (
                   <button
                     key={id}
@@ -652,7 +819,7 @@ export default function FocusSanctuary({
                     title={a.scienceHint}
                     className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-xs font-semibold border transition-all"
                     style={{
-                      background: active ? (theme.isLightSurface ? '#18181B' : 'rgba(255,255,255,0.16)') : 'transparent',
+                      background: active ? (theme.isLightSurface ? '#18181B' : 'rgba(255,255,255,0.14)') : 'transparent',
                       borderColor: active ? a.accent : theme.cardBorder,
                       color: active ? '#FFFFFF' : theme.textSecondary,
                     }}
@@ -667,7 +834,7 @@ export default function FocusSanctuary({
               })}
             </div>
 
-            {/* Focus Frequencies + Volume + Spotify Trigger */}
+            {/* Focus Frequencies + Spotify Toggle */}
             <div className="flex flex-wrap items-center justify-center gap-1.5">
               {SOUNDSCAPES.map((snd) => {
                 const active = activeSound === snd.id;
@@ -709,18 +876,18 @@ export default function FocusSanctuary({
                 onClick={() => setSpotifyOpen(!spotifyOpen)}
                 className="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold border transition-colors"
                 style={{
-                  background: spotifyOpen ? '#1DB954' : 'transparent',
-                  borderColor: spotifyOpen ? '#1DB954' : theme.cardBorder,
-                  color: spotifyOpen ? '#000' : theme.textPrimary,
+                  background: spotifyOpen || spotifyUser ? '#1DB954' : 'transparent',
+                  borderColor: spotifyOpen || spotifyUser ? '#1DB954' : theme.cardBorder,
+                  color: spotifyOpen || spotifyUser ? '#000' : theme.textPrimary,
                 }}
               >
                 <Music size={13} />
-                <span>Spotify</span>
+                <span>{spotifyUser ? spotifyUser.display_name.split(' ')[0] : 'Spotify'}</span>
               </button>
             </div>
           </div>
 
-          {/* Collapsible Spotify Mini-Player */}
+          {/* ── SPOTIFY DRAWER (Native OAuth Player + Curated Embed Fallback) ── */}
           <AnimatePresence>
             {spotifyOpen && (
               <motion.div
@@ -730,73 +897,237 @@ export default function FocusSanctuary({
                 className="overflow-hidden"
               >
                 <div
-                  className="rounded-2xl p-3.5 border space-y-3"
+                  className="rounded-2xl p-4 border space-y-3"
                   style={{ background: theme.cardBg, borderColor: theme.cardBorder }}
                 >
+                  {/* Header: Connected Profile OR Connect Spotify Button */}
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      {CURATED_SPOTIFY.map((p) => {
-                        const active = spotifyUrl === p.url;
-                        return (
-                          <button
-                            key={p.label}
-                            onClick={() => setSpotifyUrl(p.url)}
-                            className="px-2.5 py-1 rounded-lg text-xs font-semibold border transition-colors"
-                            style={{
-                              background: active ? '#1DB954' : 'transparent',
-                              borderColor: active ? '#1DB954' : theme.cardBorder,
-                              color: active ? '#000' : theme.textSecondary,
-                            }}
-                          >
-                            {p.label}
-                          </button>
-                        );
-                      })}
-                    </div>
+                    {spotifyUser ? (
+                      <div className="flex items-center gap-2.5">
+                        <span className="w-2.5 h-2.5 rounded-full bg-[#1DB954]" />
+                        <span className="text-xs font-bold" style={{ color: theme.textPrimary }}>
+                          Connected as {spotifyUser.display_name}
+                        </span>
+                        <span
+                          className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full"
+                          style={{ background: 'rgba(29,185,84,0.16)', color: '#1DB954' }}
+                        >
+                          {spotifyUser.product}
+                        </span>
+                      </div>
+                    ) : (
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          onClick={handleConnectSpotify}
+                          className="px-3.5 py-1.5 rounded-full text-xs font-bold flex items-center gap-1.5"
+                          style={{ background: '#1DB954', color: '#000' }}
+                        >
+                          <Music size={13} />
+                          Connect Spotify Account
+                        </button>
+                        <span className="text-[11px]" style={{ color: theme.textSecondary }}>
+                          Sign in to load your own playlists &amp; controls
+                        </span>
+                      </div>
+                    )}
 
-                    <form onSubmit={handleApplySpotify} className="flex items-center gap-1.5 flex-1 sm:flex-initial">
-                      <input
-                        type="url"
-                        value={spotifyInput}
-                        onChange={(e) => setSpotifyInput(e.target.value)}
-                        placeholder="Paste Spotify playlist/track link..."
-                        className="px-3 py-1.5 rounded-lg border text-base sm:text-xs outline-none w-full sm:w-56"
-                        style={{
-                          background: theme.isLightSurface ? '#FFFFFF' : 'rgba(0,0,0,0.28)',
-                          borderColor: theme.cardBorder,
-                          color: theme.textPrimary,
-                        }}
-                      />
-                      <button
-                        type="submit"
-                        className="px-3 py-1.5 rounded-lg text-xs font-bold shrink-0"
-                        style={{ background: '#1DB954', color: '#000' }}
-                      >
-                        Load
-                      </button>
-                    </form>
+                    {spotifyUser && (
+                      <div className="flex items-center gap-2">
+                        <button
+                          onClick={() => setShowEmbedFallback(!showEmbedFallback)}
+                          className="text-[11px] font-semibold underline underline-offset-2"
+                          style={{ color: theme.textSecondary }}
+                        >
+                          {showEmbedFallback ? 'Native Controls' : 'Mini Embed'}
+                        </button>
+                        <button
+                          onClick={handleDisconnectSpotify}
+                          className="text-xs font-semibold flex items-center gap-1 px-2 py-1 rounded-lg border"
+                          style={{ borderColor: theme.cardBorder, color: theme.textSecondary }}
+                        >
+                          <LogOut size={12} /> Disconnect
+                        </button>
+                      </div>
+                    )}
                   </div>
 
-                  {spotifyErr && (
-                    <p className="text-xs font-medium text-red-400">{spotifyErr}</p>
+                  {/* Setup Tip if NEXT_PUBLIC_SPOTIFY_CLIENT_ID isn't set yet */}
+                  {showOAuthSetupTip && !oauthConfigured && (
+                    <div
+                      className="p-3 rounded-xl border text-xs space-y-1.5"
+                      style={{
+                        background: theme.isLightSurface ? 'rgba(79,70,229,0.06)' : 'rgba(255,255,255,0.06)',
+                        borderColor: theme.cardBorder,
+                        color: theme.textSecondary,
+                      }}
+                    >
+                      <div className="font-bold flex items-center gap-1.5" style={{ color: theme.textPrimary }}>
+                        <ExternalLink size={13} style={{ color: '#1DB954' }} /> Activate Spotify Sign-In (Founder 2-Min Setup)
+                      </div>
+                      <p>
+                        1. Create an app on <strong>developer.spotify.com/dashboard</strong> and add Redirect URI:{' '}
+                        <code className="font-mono">{typeof window !== 'undefined' ? `${window.location.origin}/` : ''}</code>
+                      </p>
+                      <p>
+                        2. Add <code className="font-mono">NEXT_PUBLIC_SPOTIFY_CLIENT_ID</code> in Vercel &amp; <code className="font-mono">.env.local</code>. Meanwhile, curated &amp; custom playlists below work immediately!
+                      </p>
+                    </div>
                   )}
 
-                  <iframe
-                    src={`${spotifyUrl}?utm_source=generator&theme=${theme.isLightSurface ? '1' : '0'}`}
-                    width="100%"
-                    height="152"
-                    frameBorder="0"
-                    allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"
-                    loading="lazy"
-                    className="rounded-xl"
-                    title="Spotify Study Player"
-                  />
+                  {/* NATIVE CONNECTED PLAYER */}
+                  {spotifyUser && !showEmbedFallback ? (
+                    <div className="space-y-3">
+                      {/* Now Playing Controls */}
+                      <div
+                        className="p-3 rounded-xl border flex items-center justify-between gap-3"
+                        style={{
+                          background: theme.isLightSurface ? 'rgba(0,0,0,0.04)' : 'rgba(0,0,0,0.28)',
+                          borderColor: theme.cardBorder,
+                        }}
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
+                          {nowPlaying?.album_art ? (
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img src={nowPlaying.album_art} alt="Album art" className="w-10 h-10 rounded-lg object-cover shrink-0" />
+                          ) : (
+                            <div
+                              className="w-10 h-10 rounded-lg flex items-center justify-center shrink-0"
+                              style={{ background: 'rgba(29,185,84,0.18)', color: '#1DB954' }}
+                            >
+                              <Music size={18} />
+                            </div>
+                          )}
+                          <div className="min-w-0">
+                            <div className="text-xs font-bold truncate" style={{ color: theme.textPrimary }}>
+                              {nowPlaying?.track_name || 'Pick a playlist below to play'}
+                            </div>
+                            <div className="text-[11px] truncate" style={{ color: theme.textSecondary }}>
+                              {nowPlaying?.artist_name ||
+                                (spotifyDeviceId ? 'Work Flow Web Player Ready' : 'Uses active Spotify app or Web SDK')}
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            onClick={() => handleSkipSpotify('previous')}
+                            className="p-2 rounded-full border"
+                            style={{ borderColor: theme.cardBorder, color: theme.textPrimary }}
+                            aria-label="Previous track"
+                          >
+                            <SkipBack size={14} />
+                          </button>
+                          <button
+                            onClick={handleToggleSpotifyPlay}
+                            className="w-9 h-9 rounded-full flex items-center justify-center"
+                            style={{ background: '#1DB954', color: '#000' }}
+                            aria-label={nowPlaying?.is_playing ? 'Pause Spotify' : 'Play Spotify'}
+                          >
+                            {nowPlaying?.is_playing ? <Pause size={15} fill="currentColor" /> : <Play size={15} fill="currentColor" className="ml-0.5" />}
+                          </button>
+                          <button
+                            onClick={() => handleSkipSpotify('next')}
+                            className="p-2 rounded-full border"
+                            style={{ borderColor: theme.cardBorder, color: theme.textPrimary }}
+                            aria-label="Next track"
+                          >
+                            <SkipForward size={14} />
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* User Playlists Strip */}
+                      {spotifyPlaylists.length > 0 && (
+                        <div className="space-y-1.5">
+                          <div className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: theme.textSecondary }}>
+                            Your Spotify Playlists
+                          </div>
+                          <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1">
+                            {spotifyPlaylists.map((pl) => (
+                              <button
+                                key={pl.id}
+                                onClick={() => handlePlayPlaylist(pl)}
+                                className="flex items-center gap-2 px-2.5 py-1.5 rounded-xl border shrink-0 transition-colors"
+                                style={{ borderColor: theme.cardBorder, background: 'transparent', color: theme.textPrimary }}
+                              >
+                                {pl.image_url && (
+                                  // eslint-disable-next-line @next/next/no-img-element
+                                  <img src={pl.image_url} alt={pl.name} className="w-6 h-6 rounded object-cover" />
+                                )}
+                                <span className="text-xs font-semibold max-w-[130px] truncate">{pl.name}</span>
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  ) : (
+                    /* EMBED FALLBACK + CURATED STUDY PLAYLISTS */
+                    <div className="space-y-2.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {CURATED_SPOTIFY.map((p) => {
+                            const active = spotifyUrl === p.url;
+                            return (
+                              <button
+                                key={p.label}
+                                onClick={() => setSpotifyUrl(p.url)}
+                                className="px-2.5 py-1 rounded-lg text-xs font-semibold border transition-colors"
+                                style={{
+                                  background: active ? '#1DB954' : 'transparent',
+                                  borderColor: active ? '#1DB954' : theme.cardBorder,
+                                  color: active ? '#000' : theme.textSecondary,
+                                }}
+                              >
+                                {p.label}
+                              </button>
+                            );
+                          })}
+                        </div>
+
+                        <form onSubmit={handleApplySpotify} className="flex items-center gap-1.5 flex-1 sm:flex-initial">
+                          <input
+                            type="url"
+                            value={spotifyInput}
+                            onChange={(e) => setSpotifyInput(e.target.value)}
+                            placeholder="Paste Spotify playlist/track link..."
+                            className="px-3 py-1.5 rounded-lg border text-base sm:text-xs outline-none w-full sm:w-56"
+                            style={{
+                              background: theme.isLightSurface ? '#FFFFFF' : 'rgba(0,0,0,0.28)',
+                              borderColor: theme.cardBorder,
+                              color: theme.textPrimary,
+                            }}
+                          />
+                          <button
+                            type="submit"
+                            className="px-3 py-1.5 rounded-lg text-xs font-bold shrink-0"
+                            style={{ background: '#1DB954', color: '#000' }}
+                          >
+                            Load
+                          </button>
+                        </form>
+                      </div>
+
+                      {spotifyErr && <p className="text-xs font-medium text-red-400">{spotifyErr}</p>}
+
+                      <iframe
+                        src={`${spotifyUrl}?utm_source=generator&theme=${theme.isLightSurface ? '1' : '0'}`}
+                        width="100%"
+                        height="152"
+                        frameBorder="0"
+                        allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"
+                        loading="lazy"
+                        className="rounded-xl"
+                        title="Spotify Study Player"
+                      />
+                    </div>
+                  )}
                 </div>
               </motion.div>
             )}
           </AnimatePresence>
 
-          {/* Subtle Science Caption + Focus Garden Count */}
+          {/* Science Hint + Focus Garden Counter */}
           <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-[11px]" style={{ color: theme.textSecondary }}>
             <span>{theme.scienceHint}</span>
             <span className="flex items-center gap-1 font-semibold">
@@ -807,7 +1138,7 @@ export default function FocusSanctuary({
         </div>
       </div>
 
-      {/* ── ZEN LOCK EXIT CONFIRMATION MODAL (replaces native alert) ── */}
+      {/* ── ZEN LOCK EXIT MODAL ── */}
       <AnimatePresence>
         {showExitConfirm && (
           <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
@@ -832,7 +1163,7 @@ export default function FocusSanctuary({
                 Leave Zen Lock Session?
               </div>
               <p className="text-xs sm:text-sm leading-relaxed" style={{ color: 'var(--text-2)' }}>
-                Your timer is still running with Zen Lock ON. Leaving now records a distraction penalty (-5 XP), or you can stay and finish blooming your tree.
+                Your timer is running with Zen Lock ON. Leaving now records a distraction penalty (-5 XP), or stay to finish blooming your tree.
               </p>
               <div className="flex gap-2.5 pt-1">
                 <button

@@ -23,6 +23,7 @@ import { supabase } from '@/lib/supabase';
 import { useTimerStore } from '@/store/useTimerStore';
 import { useNotifications } from '@/hooks/useNotifications';
 import { soundscapeEngine, SoundscapeId } from '@/lib/soundscape';
+import { hasPendingSpotifyCallback, exchangeSpotifyCode } from '@/lib/spotify';
 
 export default function Home() {
   const [currentPage, setCurrentPage] = useState<PageId>('dashboard');
@@ -80,13 +81,29 @@ export default function Home() {
   }, [isActive, mode, timeLeft, tick]);
 
   useEffect(() => {
-    if (typeof window !== 'undefined') {
-      const params = new URLSearchParams(window.location.search);
-      const duel = params.get('duel');
-      if (duel) {
-        setUrlDuelCode(duel);
-        setCurrentPage('duel');
-      }
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    const duel = params.get('duel');
+    if (duel) {
+      setUrlDuelCode(duel);
+      setCurrentPage('duel');
+    }
+
+    const code = params.get('code');
+    const state = params.get('state');
+    if (hasPendingSpotifyCallback(code, state) && code) {
+      exchangeSpotifyCode(code)
+        .then(() => {
+          useTimerStore.getState().setSpotifyOpen(true);
+          useTimerStore.getState().showNotification('Spotify Connected', 'Your playlists are ready inside Focus Studio.', 'success');
+          setCurrentPage('timer');
+        })
+        .catch((err) => {
+          useTimerStore.getState().showNotification('Spotify Auth Failed', err?.message || 'Could not finish Spotify login.', 'error');
+        })
+        .finally(() => {
+          window.history.replaceState({}, document.title, window.location.pathname);
+        });
     }
   }, []);
 

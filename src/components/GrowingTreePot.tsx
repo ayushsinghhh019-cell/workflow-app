@@ -15,72 +15,88 @@ export interface AtmosphereTheme {
   cardBg: string;
   cardBorder: string;
   accent: string;
-  potFill: string;
+  potBodyTop: string;
+  potBodyBottom: string;
   potRim: string;
+  potBezel: string;
   potShadow: string;
   timerColor: string;
+  trunkColor: string;
+  trunkHighlight: string;
   leafColors: [string, string, string];
   blossomColor: string;
   swatchColor: string;
-  particleType: 'rain' | 'embers' | 'fireflies' | 'motes';
+  particleType: 'rain' | 'warm_motes' | 'fireflies' | 'daylight_motes';
 }
 
 export const ATMOSPHERES: Record<AtmosphereId, AtmosphereTheme> = {
   emerald: {
     id: 'emerald',
     label: 'Rain Emerald',
-    scienceHint: 'Attention Restoration · Lowers eye fatigue & cortisol',
-    bgGradient: 'linear-gradient(165deg, #061D18 0%, #0E382F 55%, #12483C 100%)',
+    scienceHint: 'Attention Restoration · Reduces visual fatigue & cortisol',
+    bgGradient: 'linear-gradient(165deg, #061A16 0%, #0B2E26 55%, #103D32 100%)',
     isLightSurface: false,
     textPrimary: '#ECFDF5',
     textSecondary: 'rgba(209, 250, 229, 0.72)',
-    cardBg: 'rgba(6, 29, 24, 0.62)',
-    cardBorder: 'rgba(52, 211, 153, 0.24)',
+    cardBg: 'rgba(7, 28, 23, 0.65)',
+    cardBorder: 'rgba(52, 211, 153, 0.20)',
     accent: '#34D399',
-    potFill: '#8F482D',
-    potRim: '#A85839',
-    potShadow: 'rgba(0, 0, 0, 0.45)',
-    timerColor: '#FFFBEB',
-    leafColors: ['#10B981', '#34D399', '#6EE7B7'],
+    potBodyTop: '#9A5135',
+    potBodyBottom: '#6D341E',
+    potRim: '#AE5F40',
+    potBezel: 'rgba(14, 18, 17, 0.58)',
+    potShadow: 'rgba(0, 0, 0, 0.42)',
+    timerColor: '#FAF9F6',
+    trunkColor: '#6E4531',
+    trunkHighlight: '#8D5B42',
+    leafColors: ['#059669', '#10B981', '#6EE7B7'],
     blossomColor: '#FDE68A',
     swatchColor: '#10B981',
     particleType: 'rain',
   },
-  crimson: {
-    id: 'crimson',
-    label: 'Crimson Hearth',
-    scienceHint: 'Warm Low-Blue Spectrum · Cozy night focus & calm',
-    bgGradient: 'linear-gradient(165deg, #24070E 0%, #4A101C 55%, #5F1725 100%)',
+  amber: {
+    id: 'amber',
+    label: 'Warm Lamp',
+    scienceHint: 'Melatonin-Safe Warmth · Minimal late-night focus glow',
+    bgGradient: 'linear-gradient(165deg, #13110F 0%, #1E1A15 55%, #29231B 100%)',
     isLightSurface: false,
-    textPrimary: '#FFF1F2',
-    textSecondary: 'rgba(254, 205, 211, 0.75)',
-    cardBg: 'rgba(38, 8, 15, 0.62)',
-    cardBorder: 'rgba(251, 113, 133, 0.28)',
-    accent: '#FB7185',
-    potFill: '#5B1A26',
-    potRim: '#752332',
+    textPrimary: '#FAF5EE',
+    textSecondary: 'rgba(237, 224, 204, 0.70)',
+    cardBg: 'rgba(24, 21, 17, 0.72)',
+    cardBorder: 'rgba(245, 158, 11, 0.22)',
+    accent: '#F59E0B',
+    potBodyTop: '#3C352C',
+    potBodyBottom: '#25201A',
+    potRim: '#4C4338',
+    potBezel: 'rgba(15, 13, 10, 0.72)',
     potShadow: 'rgba(0, 0, 0, 0.48)',
     timerColor: '#FEF3C7',
-    leafColors: ['#E11D48', '#FB7185', '#FDA4AF'],
-    blossomColor: '#FEF08A',
-    swatchColor: '#E11D48',
-    particleType: 'embers',
+    trunkColor: '#724934',
+    trunkHighlight: '#966348',
+    leafColors: ['#D97706', '#F59E0B', '#FCD34D'],
+    blossomColor: '#FFFBEB',
+    swatchColor: '#D97706',
+    particleType: 'warm_motes',
   },
   cobalt: {
     id: 'cobalt',
     label: 'Midnight Cobalt',
-    scienceHint: 'Analytical Flow · Stimulates prefrontal alertness',
-    bgGradient: 'linear-gradient(165deg, #071026 0%, #10234D 55%, #163069 100%)',
+    scienceHint: 'Analytical Flow · Boosts prefrontal alertness & clarity',
+    bgGradient: 'linear-gradient(165deg, #070E1F 0%, #0E1D40 55%, #132856 100%)',
     isLightSurface: false,
     textPrimary: '#EFF6FF',
-    textSecondary: 'rgba(191, 219, 254, 0.75)',
-    cardBg: 'rgba(9, 20, 46, 0.62)',
-    cardBorder: 'rgba(56, 189, 248, 0.26)',
+    textSecondary: 'rgba(191, 219, 254, 0.74)',
+    cardBg: 'rgba(9, 18, 40, 0.66)',
+    cardBorder: 'rgba(56, 189, 248, 0.22)',
     accent: '#38BDF8',
-    potFill: '#1A3263',
-    potRim: '#244382',
+    potBodyTop: '#243C6E',
+    potBodyBottom: '#16264A',
+    potRim: '#2E4C8A',
+    potBezel: 'rgba(8, 13, 28, 0.65)',
     potShadow: 'rgba(0, 0, 0, 0.48)',
     timerColor: '#F0F9FF',
+    trunkColor: '#5B4036',
+    trunkHighlight: '#7E5A4C',
     leafColors: ['#0284C7', '#38BDF8', '#7DD3FC'],
     blossomColor: '#E0F2FE',
     swatchColor: '#2563EB',
@@ -89,26 +105,30 @@ export const ATMOSPHERES: Record<AtmosphereId, AtmosphereTheme> = {
   daylight: {
     id: 'daylight',
     label: 'Daylight Paper',
-    scienceHint: 'Warm Ivory Paper · Zero LCD glare for daytime study',
-    bgGradient: 'linear-gradient(165deg, #F7F4EC 0%, #EFEAE0 55%, #E8E1D3 100%)',
+    scienceHint: 'Warm Ivory Paper · Crisp reading with zero screen glare',
+    bgGradient: 'linear-gradient(165deg, #F7F4EC 0%, #EFEAE0 55%, #E7E0D1 100%)',
     isLightSurface: true,
     textPrimary: '#18181B',
     textSecondary: 'rgba(24, 24, 27, 0.64)',
-    cardBg: 'rgba(255, 255, 255, 0.85)',
+    cardBg: 'rgba(255, 255, 255, 0.88)',
     cardBorder: 'rgba(24, 24, 27, 0.10)',
     accent: '#4F46E5',
-    potFill: '#242048',
-    potRim: '#322C63',
-    potShadow: 'rgba(24, 24, 27, 0.18)',
+    potBodyTop: '#29264D',
+    potBodyBottom: '#191733',
+    potRim: '#373366',
+    potBezel: 'rgba(12, 11, 26, 0.55)',
+    potShadow: 'rgba(24, 24, 27, 0.16)',
     timerColor: '#FFFFFF',
-    leafColors: ['#059669', '#10B981', '#34D399'],
+    trunkColor: '#6D4430',
+    trunkHighlight: '#8F5B42',
+    leafColors: ['#047857', '#10B981', '#34D399'],
     blossomColor: '#F59E0B',
     swatchColor: '#F5F2EB',
-    particleType: 'motes',
+    particleType: 'daylight_motes',
   },
 };
 
-// ── Ambient Background Canvas ─────────────────────────────────────────────────
+// ── Multi-Depth Ambient Canvas (Rain + Floor Ripples / Radial Bokeh / Contours) ─
 export function AtmosphereCanvas({
   atmosphere,
   isActive,
@@ -125,16 +145,15 @@ export function AtmosphereCanvas({
     if (!ctx) return;
 
     const mode = ATMOSPHERES[atmosphere].particleType;
-    const count = mode === 'rain' ? 56 : 36;
-    const particles = Array.from({ length: count }, () => ({
+    const drops = Array.from({ length: mode === 'rain' ? 64 : 30 }, () => ({
       x: Math.random(),
       y: Math.random(),
-      speed: 0.5 + Math.random() * 0.9,
-      size: 1.2 + Math.random() * 2.2,
-      alpha: 0.18 + Math.random() * 0.42,
+      depth: 0.45 + Math.random() * 0.75, // parallax depth
+      alpha: 0.12 + Math.random() * 0.34,
       phase: Math.random() * Math.PI * 2,
     }));
 
+    const ripples: { x: number; y: number; r: number; alpha: number }[] = [];
     let rafId = 0;
 
     const resize = () => {
@@ -157,51 +176,113 @@ export function AtmosphereCanvas({
 
       const speedMul = isActive ? 1.0 : 0.45;
 
-      for (const p of particles) {
+      // Subtle minimal horizon wave lines at bottom
+      ctx.save();
+      ctx.lineWidth = 1;
+      for (let line = 0; line < 2; line++) {
+        ctx.strokeStyle =
+          mode === 'rain'
+            ? `rgba(52, 211, 153, ${0.08 - line * 0.03})`
+            : mode === 'warm_motes'
+            ? `rgba(245, 158, 11, ${0.08 - line * 0.03})`
+            : mode === 'fireflies'
+            ? `rgba(56, 189, 248, ${0.09 - line * 0.03})`
+            : `rgba(79, 70, 229, ${0.06 - line * 0.02})`;
+
+        ctx.beginPath();
+        const baseY = h * (0.86 + line * 0.04);
+        for (let x = 0; x <= w; x += 24) {
+          const y =
+            baseY +
+            Math.sin(x * 0.005 + time * 0.0005 * (line + 1)) * 12 +
+            Math.cos(x * 0.003 - time * 0.0003) * 6;
+          if (x === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      for (const p of drops) {
         if (mode === 'rain') {
-          p.y += 0.011 * p.speed * speedMul;
-          p.x -= 0.0018 * p.speed * speedMul;
-          if (p.y > 1.05) {
+          p.y += 0.011 * p.depth * speedMul;
+          p.x -= 0.0014 * p.depth * speedMul;
+          if (p.y > 0.96) {
+            if (Math.random() < 0.35 && ripples.length < 18) {
+              ripples.push({ x: p.x * w, y: h * (0.88 + Math.random() * 0.08), r: 1, alpha: 0.25 });
+            }
             p.y = -0.05;
             p.x = Math.random() * 1.1;
           }
-          ctx.strokeStyle = `rgba(167, 243, 208, ${p.alpha})`;
-          ctx.lineWidth = 1.15;
+          ctx.strokeStyle = `rgba(167, 243, 208, ${p.alpha * p.depth})`;
+          ctx.lineWidth = 0.8 + p.depth * 0.55;
           ctx.beginPath();
           ctx.moveTo(p.x * w, p.y * h);
-          ctx.lineTo(p.x * w - 4, p.y * h + 18);
+          ctx.lineTo(p.x * w - 2.5 * p.depth, p.y * h + 16 * p.depth);
           ctx.stroke();
-        } else if (mode === 'embers') {
-          p.y -= 0.0022 * p.speed * speedMul;
-          p.x += Math.sin(time * 0.001 + p.phase) * 0.0005;
-          if (p.y < -0.05) {
-            p.y = 1.05;
-            p.x = Math.random();
-          }
-          ctx.fillStyle = `rgba(253, 186, 116, ${p.alpha + 0.15})`;
-          ctx.beginPath();
-          ctx.arc(p.x * w, p.y * h, p.size * 1.25, 0, Math.PI * 2);
-          ctx.fill();
-        } else if (mode === 'fireflies') {
-          p.y += Math.sin(time * 0.0009 + p.phase) * 0.00045 * speedMul;
-          p.x += Math.cos(time * 0.0007 + p.phase) * 0.00045 * speedMul;
-          const pulse = 0.55 + 0.45 * Math.sin(time * 0.002 + p.phase);
-          ctx.fillStyle = `rgba(125, 211, 252, ${(p.alpha + 0.1) * pulse})`;
-          ctx.beginPath();
-          ctx.arc(((p.x % 1) + 1) % 1 * w, ((p.y % 1) + 1) % 1 * h, p.size * 1.35, 0, Math.PI * 2);
-          ctx.fill();
-        } else {
-          // Daylight sunlit dust motes
-          p.y -= 0.0007 * p.speed * speedMul;
+        } else if (mode === 'warm_motes') {
+          p.y -= 0.0014 * p.depth * speedMul;
           p.x += Math.sin(time * 0.0006 + p.phase) * 0.0003;
           if (p.y < -0.05) {
             p.y = 1.05;
             p.x = Math.random();
           }
-          ctx.fillStyle = `rgba(79, 70, 229, ${p.alpha * 0.35})`;
+          const px = ((p.x % 1) + 1) % 1 * w;
+          const py = p.y * h;
+          const rad = (5 + p.depth * 7);
+          const grad = ctx.createRadialGradient(px, py, 0, px, py, rad);
+          grad.addColorStop(0, `rgba(253, 224, 71, ${p.alpha * 0.95})`);
+          grad.addColorStop(1, 'rgba(245, 158, 11, 0)');
+          ctx.fillStyle = grad;
           ctx.beginPath();
-          ctx.arc(p.x * w, p.y * h, p.size * 1.1, 0, Math.PI * 2);
+          ctx.arc(px, py, rad, 0, Math.PI * 2);
           ctx.fill();
+        } else if (mode === 'fireflies') {
+          p.y += Math.sin(time * 0.0007 + p.phase) * 0.00035 * speedMul;
+          p.x += Math.cos(time * 0.0006 + p.phase) * 0.00035 * speedMul;
+          const px = ((p.x % 1) + 1) % 1 * w;
+          const py = ((p.y % 1) + 1) % 1 * h;
+          const glow = 0.5 + 0.5 * Math.sin(time * 0.002 + p.phase);
+          const rad = 6 + p.depth * 8;
+          const grad = ctx.createRadialGradient(px, py, 0, px, py, rad);
+          grad.addColorStop(0, `rgba(125, 211, 252, ${(p.alpha + 0.1) * glow})`);
+          grad.addColorStop(1, 'rgba(56, 189, 248, 0)');
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          ctx.arc(px, py, rad, 0, Math.PI * 2);
+          ctx.fill();
+        } else {
+          // Daylight sunlit motes
+          p.y -= 0.0006 * p.depth * speedMul;
+          p.x += Math.sin(time * 0.0005 + p.phase) * 0.0002;
+          if (p.y < -0.05) {
+            p.y = 1.05;
+            p.x = Math.random();
+          }
+          const px = ((p.x % 1) + 1) % 1 * w;
+          const py = p.y * h;
+          ctx.fillStyle = `rgba(79, 70, 229, ${p.alpha * 0.25})`;
+          ctx.beginPath();
+          ctx.arc(px, py, 1.5 * p.depth, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      // Draw expanding subtle rain floor ripples
+      if (mode === 'rain') {
+        for (let i = ripples.length - 1; i >= 0; i--) {
+          const rp = ripples[i];
+          rp.r += 0.45;
+          rp.alpha -= 0.009;
+          if (rp.alpha <= 0) {
+            ripples.splice(i, 1);
+            continue;
+          }
+          ctx.strokeStyle = `rgba(110, 231, 183, ${rp.alpha})`;
+          ctx.lineWidth = 0.9;
+          ctx.beginPath();
+          ctx.ellipse(rp.x, rp.y, rp.r * 1.8, rp.r * 0.45, 0, 0, Math.PI * 2);
+          ctx.stroke();
         }
       }
 
@@ -229,7 +310,42 @@ export function getGrowthStage(progress: number): string {
   return 'Seed';
 }
 
-// ── Living Tree Inside Ceramic Timer Pot ─────────────────────────────────────
+// ── Organic Botanical Foliage Pad SVG Path ───────────────────────────────────
+function LeafCloud({
+  cx,
+  cy,
+  scale = 1,
+  colors,
+}: {
+  cx: number;
+  cy: number;
+  scale?: number;
+  colors: [string, string, string];
+}) {
+  return (
+    <g transform={`translate(${cx}, ${cy}) scale(${scale})`}>
+      {/* Base shadow foliage silhouette */}
+      <path
+        d="M-34,6 C-38,-8 -24,-20 -10,-16 C-2,-28 18,-26 24,-12 C38,-10 40,8 26,14 C14,19 -20,18 -34,6 Z"
+        fill={colors[0]}
+      />
+      {/* Mid highlight canopy */}
+      <path
+        d="M-24,2 C-26,-8 -14,-16 -4,-13 C3,-21 17,-18 20,-8 C28,-6 29,6 18,10 C8,13 -15,12 -24,2 Z"
+        fill={colors[1]}
+        opacity="0.92"
+      />
+      {/* Upper sunlit crest */}
+      <path
+        d="M-12,-4 C-12,-11 -2,-15 6,-11 C13,-14 20,-7 16,0 C9,4 -6,4 -12,-4 Z"
+        fill={colors[2]}
+        opacity="0.72"
+      />
+    </g>
+  );
+}
+
+// ── Refined Living Tree Inside Ceramic Stoneware Timer Pot ───────────────────
 export function GrowingTreePot({
   progress,
   h,
@@ -252,44 +368,50 @@ export function GrowingTreePot({
   const theme = ATMOSPHERES[atmosphere];
   const pct = Math.max(0, Math.min(100, progress));
 
-  // Smooth continuous interpolation curves for tree growth
-  const treeScale = 0.28 + (pct / 100) * 0.72;
-  const branchSpread = Math.max(0.15, Math.min(1, pct / 45));
-  const leftCanopyScale = Math.max(0, Math.min(1, (pct - 16) / 34));
-  const rightCanopyScale = Math.max(0, Math.min(1, (pct - 26) / 34));
-  const topCanopyScale = Math.max(0, Math.min(1, (pct - 38) / 38));
-  const blossomOpacity = Math.max(0, Math.min(1, (pct - 75) / 22));
+  const treeScale = 0.26 + (pct / 100) * 0.74;
+  const branchSpread = Math.max(0.18, Math.min(1, pct / 42));
+  const leftScale = Math.max(0, Math.min(1, (pct - 14) / 34));
+  const rightScale = Math.max(0, Math.min(1, (pct - 24) / 34));
+  const topScale = Math.max(0, Math.min(1, (pct - 36) / 40));
+  const blossomOpacity = Math.max(0, Math.min(1, (pct - 74) / 22));
 
-  const ringRadius = 112;
+  const ringRadius = 116;
   const circumference = 2 * Math.PI * ringRadius;
 
   return (
-    <div className="relative flex flex-col items-center justify-center w-full max-w-[340px] sm:max-w-[390px] mx-auto select-none">
-      {/* Subtle Aura Ring Behind Tree (clean SVG progress halo) */}
+    <div className="relative flex flex-col items-center justify-center w-full max-w-[345px] sm:max-w-[400px] mx-auto select-none">
       <svg
-        viewBox="0 0 280 260"
-        className="w-full h-auto overflow-visible drop-shadow-sm"
+        viewBox="0 0 280 264"
+        className="w-full h-auto overflow-visible"
         aria-label={`Focus tree progress ${Math.round(pct)} percent`}
       >
         <defs>
-          <linearGradient id="potGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+          <linearGradient id="potStoneGrad" x1="0%" y1="0%" x2="100%" y2="100%">
             <stop offset="0%" stopColor={theme.potRim} />
-            <stop offset="100%" stopColor={theme.potFill} />
+            <stop offset="55%" stopColor={theme.potBodyTop} />
+            <stop offset="100%" stopColor={theme.potBodyBottom} />
           </linearGradient>
+          <radialGradient id="canopyGlow" cx="50%" cy="45%" r="50%">
+            <stop offset="0%" stopColor={theme.accent} stopOpacity="0.16" />
+            <stop offset="100%" stopColor={theme.accent} stopOpacity="0" />
+          </radialGradient>
         </defs>
 
-        {/* Ground Shadow */}
-        <ellipse cx="140" cy="246" rx="76" ry="8" fill={theme.potShadow} />
+        {/* Subtle ambient canopy halo */}
+        <circle cx="140" cy="96" r="105" fill="url(#canopyGlow)" />
 
-        {/* Subtle Progress Track Arc behind tree */}
+        {/* Ground Shadow */}
+        <ellipse cx="140" cy="249" rx="74" ry="7.5" fill={theme.potShadow} />
+
+        {/* Precision Chronometer Dotted Track + Progress Arc */}
         <circle
           cx="140"
           cy="118"
           r={ringRadius}
           fill="none"
-          stroke={theme.isLightSurface ? 'rgba(24,24,27,0.06)' : 'rgba(255,255,255,0.07)'}
-          strokeWidth="2.5"
-          strokeDasharray="4 6"
+          stroke={theme.isLightSurface ? 'rgba(24,24,27,0.08)' : 'rgba(255,255,255,0.08)'}
+          strokeWidth="2"
+          strokeDasharray="2 7"
         />
         <motion.circle
           cx="140"
@@ -297,161 +419,206 @@ export function GrowingTreePot({
           r={ringRadius}
           fill="none"
           stroke={isUrgent ? '#EF4444' : theme.accent}
-          strokeWidth="3"
+          strokeWidth="2.75"
           strokeLinecap="round"
           strokeDasharray={circumference}
           animate={{ strokeDashoffset: circumference - (circumference * pct) / 100 }}
           transition={{ duration: 0.6, ease: 'easeOut' }}
           transform="rotate(-90 140 118)"
-          opacity={0.75}
+          opacity={0.85}
         />
 
-        {/* ── LIVING GROWING TREE ── */}
+        {/* ── BOTANICAL BONSAI TREE ── */}
         <motion.g
-          style={{ transformOrigin: '140px 170px' }}
+          style={{ transformOrigin: '140px 172px' }}
           animate={{
             scale: treeScale,
-            rotate: isActive ? [-1.1, 1.1, -1.1] : 0,
+            rotate: isActive ? [-0.9, 0.9, -0.9] : 0,
           }}
           transition={{
-            scale: { duration: 0.6, ease: 'easeOut' },
-            rotate: isActive ? { duration: 5.5, repeat: Infinity, ease: 'easeInOut' } : { duration: 0.4 },
+            scale: { duration: 0.65, ease: 'easeOut' },
+            rotate: isActive ? { duration: 6, repeat: Infinity, ease: 'easeInOut' } : { duration: 0.4 },
           }}
         >
-          {/* Seed / Soil Mound */}
-          <ellipse cx="140" cy="171" rx="34" ry="5" fill="#4A2F24" />
+          {/* Mossy Soil Mound */}
+          <ellipse cx="140" cy="172" rx="36" ry="5.5" fill="#3B241A" />
+          <ellipse cx="140" cy="171" rx="24" ry="3" fill={theme.leafColors[0]} opacity="0.45" />
 
-          {/* Main Trunk */}
+          {/* Tapered Bonsai Trunk with Root Flare */}
           <path
-            d="M140,170 C138,148 134,132 140,108 C144,94 139,80 140,68"
+            d="M132,172 C134,158 134,144 131,130 C128,116 138,104 140,92 C142,80 137,70 140,60 C143,72 146,84 145,98 C144,112 138,124 142,138 C145,152 146,162 149,172 Z"
+            fill={theme.trunkColor}
+          />
+          {/* Subtle Bark Rim Highlight */}
+          <path
+            d="M135,168 C136,152 135,138 133,126 C132,114 140,104 141,92"
             fill="none"
-            stroke="#7C4D34"
-            strokeWidth="9.5"
+            stroke={theme.trunkHighlight}
+            strokeWidth="2"
             strokeLinecap="round"
+            opacity="0.7"
           />
 
-          {/* Side Branches */}
-          <g style={{ transformOrigin: '140px 136px', transform: `scale(${branchSpread})` }}>
+          {/* Secondary Branches */}
+          <g style={{ transformOrigin: '138px 134px', transform: `scale(${branchSpread})` }}>
             <path
-              d="M138,134 Q112,118 96,100"
+              d="M136,132 Q112,118 92,102"
               fill="none"
-              stroke="#7C4D34"
-              strokeWidth="5"
+              stroke={theme.trunkColor}
+              strokeWidth="5.5"
               strokeLinecap="round"
             />
             <path
-              d="M140,122 Q168,106 184,88"
+              d="M112,117 Q106,105 99,98"
               fill="none"
-              stroke="#7C4D34"
-              strokeWidth="5"
+              stroke={theme.trunkColor}
+              strokeWidth="2.8"
               strokeLinecap="round"
             />
             <path
-              d="M139,102 Q122,86 116,74"
+              d="M141,118 Q166,104 186,88"
               fill="none"
-              stroke="#7C4D34"
+              stroke={theme.trunkColor}
+              strokeWidth="5.2"
+              strokeLinecap="round"
+            />
+            <path
+              d="M164,104 Q172,94 176,84"
+              fill="none"
+              stroke={theme.trunkColor}
+              strokeWidth="2.6"
+              strokeLinecap="round"
+            />
+            <path
+              d="M139,96 Q124,80 116,70"
+              fill="none"
+              stroke={theme.trunkColor}
               strokeWidth="3.5"
               strokeLinecap="round"
             />
           </g>
 
-          {/* Sprout Leaves (visible immediately 0-30% so pot never feels empty) */}
+          {/* Tender Sprout Pair (0-25% visible immediately) */}
           <g>
-            <path d="M140,162 Q128,150 120,156 Q128,166 140,162 Z" fill={theme.leafColors[1]} />
-            <path d="M140,160 Q152,148 160,154 Q152,164 140,160 Z" fill={theme.leafColors[0]} />
+            <path d="M139,162 Q125,149 118,155 Q126,166 139,162 Z" fill={theme.leafColors[1]} />
+            <path d="M141,160 Q154,147 161,153 Q153,164 141,160 Z" fill={theme.leafColors[0]} />
           </g>
 
-          {/* Left Canopy Cluster */}
-          <g style={{ transformOrigin: '96px 98px', transform: `scale(${leftCanopyScale})` }}>
-            <circle cx="94" cy="96" r="23" fill={theme.leafColors[0]} opacity="0.95" />
-            <circle cx="79" cy="103" r="15" fill={theme.leafColors[1]} opacity="0.92" />
-            <circle cx="104" cy="87" r="14" fill={theme.leafColors[2]} opacity="0.88" />
+          {/* Left Botanical Foliage Cloud */}
+          <motion.g
+            style={{ transformOrigin: '92px 98px' }}
+            animate={{
+              scale: leftScale,
+              rotate: isActive ? [-1.5, 1.5, -1.5] : 0,
+            }}
+            transition={{
+              scale: { duration: 0.45 },
+              rotate: isActive ? { duration: 4.5, repeat: Infinity, ease: 'easeInOut' } : {},
+            }}
+          >
+            <LeafCloud cx={90} cy={98} scale={0.92} colors={theme.leafColors} />
+          </motion.g>
+
+          {/* Right Botanical Foliage Cloud */}
+          <motion.g
+            style={{ transformOrigin: '186px 86px' }}
+            animate={{
+              scale: rightScale,
+              rotate: isActive ? [1.5, -1.5, 1.5] : 0,
+            }}
+            transition={{
+              scale: { duration: 0.45 },
+              rotate: isActive ? { duration: 5, repeat: Infinity, ease: 'easeInOut' } : {},
+            }}
+          >
+            <LeafCloud cx={186} cy={86} scale={0.96} colors={theme.leafColors} />
+          </motion.g>
+
+          {/* Crown Botanical Foliage Cloud */}
+          <g style={{ transformOrigin: '140px 60px', transform: `scale(${topScale})` }}>
+            <LeafCloud cx={140} cy={58} scale={1.18} colors={theme.leafColors} />
           </g>
 
-          {/* Right Canopy Cluster */}
-          <g style={{ transformOrigin: '184px 86px', transform: `scale(${rightCanopyScale})` }}>
-            <circle cx="184" cy="86" r="24" fill={theme.leafColors[0]} opacity="0.95" />
-            <circle cx="198" cy="95" r="15" fill={theme.leafColors[1]} opacity="0.92" />
-            <circle cx="174" cy="76" r="14" fill={theme.leafColors[2]} opacity="0.88" />
-          </g>
-
-          {/* Crown Canopy Cluster */}
-          <g style={{ transformOrigin: '140px 66px', transform: `scale(${topCanopyScale})` }}>
-            <circle cx="140" cy="64" r="32" fill={theme.leafColors[0]} opacity="0.98" />
-            <circle cx="118" cy="73" r="21" fill={theme.leafColors[1]} opacity="0.93" />
-            <circle cx="162" cy="71" r="21" fill={theme.leafColors[1]} opacity="0.93" />
-            <circle cx="140" cy="48" r="20" fill={theme.leafColors[2]} opacity="0.9" />
-          </g>
-
-          {/* Full-Bloom Blossoms / Fruits (75% -> 100%) */}
+          {/* Blossoms & Floating Petals (75% -> 100%) */}
           <g opacity={blossomOpacity}>
-            <circle cx="115" cy="62" r="4" fill={theme.blossomColor} />
-            <circle cx="164" cy="58" r="4" fill={theme.blossomColor} />
-            <circle cx="140" cy="40" r="4.5" fill={theme.blossomColor} />
-            <circle cx="92" cy="89" r="3.6" fill={theme.blossomColor} />
-            <circle cx="187" cy="79" r="3.8" fill={theme.blossomColor} />
-            <circle cx="132" cy="72" r="3.5" fill={theme.blossomColor} />
-            <circle cx="152" cy="78" r="3.2" fill={theme.blossomColor} />
+            <circle cx="116" cy="54" r="3.4" fill={theme.blossomColor} />
+            <circle cx="164" cy="52" r="3.6" fill={theme.blossomColor} />
+            <circle cx="140" cy="36" r="4" fill={theme.blossomColor} />
+            <circle cx="88" cy="91" r="3.2" fill={theme.blossomColor} />
+            <circle cx="188" cy="79" r="3.4" fill={theme.blossomColor} />
+            <circle cx="132" cy="68" r="3" fill={theme.blossomColor} />
+            <circle cx="152" cy="70" r="2.8" fill={theme.blossomColor} />
           </g>
         </motion.g>
 
-        {/* ── CERAMIC TIMER POT ── */}
+        {/* ── SCULPTED MATTE CERAMIC POT WITH RECESSED BEZEL ── */}
         <g>
-          {/* Soil interior */}
-          <ellipse cx="140" cy="171" rx="68" ry="8" fill="#3B231A" />
-          {/* Pot Body */}
+          {/* Interior Soil Shadow */}
+          <ellipse cx="140" cy="172" rx="70" ry="8" fill="#2A1812" />
+          {/* Pot Silhouette (smooth rounded stoneware curve) */}
           <path
-            d="M70,170 L86,238 Q140,248 194,238 L210,170 Z"
-            fill="url(#potGrad)"
-            stroke="rgba(255,255,255,0.18)"
-            strokeWidth="1.5"
+            d="M66,171 C68,205 78,236 92,243 C112,249 168,249 188,243 C202,236 212,205 214,171 Z"
+            fill="url(#potStoneGrad)"
+            stroke="rgba(255,255,255,0.16)"
+            strokeWidth="1.2"
           />
-          {/* Pot Rim */}
+          {/* Pot Rim Lip */}
           <rect
-            x="62"
-            y="162"
-            width="156"
+            x="60"
+            y="163"
+            width="160"
             height="13"
             rx="6.5"
             fill={theme.potRim}
-            stroke="rgba(255,255,255,0.22)"
-            strokeWidth="1.2"
+            stroke="rgba(255,255,255,0.20)"
+            strokeWidth="1"
           />
-          {/* Progress Line Along Rim */}
+          {/* Recessed Glass Digital Timer Bezel on Pot */}
+          <rect
+            x="80"
+            y="186"
+            width="120"
+            height="42"
+            rx="13"
+            fill={theme.potBezel}
+            stroke="rgba(255,255,255,0.12)"
+            strokeWidth="1"
+          />
+          {/* Rim Hairline Progress Indicator */}
           <rect
             x="68"
-            y="167"
+            y="168"
             width={Math.max(0, 144 * (pct / 100))}
-            height="3"
-            rx="1.5"
+            height="2.5"
+            rx="1.25"
             fill={isUrgent ? '#EF4444' : theme.accent}
           />
         </g>
       </svg>
 
-      {/* ── CRISP HTML TIMER OVERLAY INSIDE THE POT FACE ── */}
+      {/* ── CRISP DIGITAL TIMER INSIDE RECESSED POT BEZEL ── */}
       <div
-        className="absolute bottom-[7%] sm:bottom-[8%] left-1/2 -translate-x-1/2 flex flex-col items-center justify-center pointer-events-none"
-        style={{ width: '58%' }}
+        className="absolute bottom-[10.5%] sm:bottom-[11%] left-1/2 -translate-x-1/2 flex flex-col items-center justify-center pointer-events-none"
+        style={{ width: '44%' }}
       >
         <div
-          className="flex items-baseline justify-center gap-0.5 sm:gap-1 font-extrabold timer-text leading-none tracking-tight"
+          className="flex items-baseline justify-center gap-0.5 font-extrabold timer-text leading-none tracking-tight"
           style={{
             color: isUrgent ? '#FCA5A5' : theme.timerColor,
-            fontSize: 'clamp(1.35rem, 4.5vw, 1.95rem)',
+            fontSize: 'clamp(1.1rem, 3.6vw, 1.48rem)',
           }}
         >
           <span>{h}</span>
-          <span className="opacity-50 pb-0.5">:</span>
+          <span className="opacity-45 pb-0.5">:</span>
           <span>{m}</span>
-          <span className="opacity-50 pb-0.5">:</span>
+          <span className="opacity-45 pb-0.5">:</span>
           <AnimatePresence mode="popLayout">
             <motion.span
               key={s}
-              initial={{ y: -6, opacity: 0.4 }}
+              initial={{ y: -5, opacity: 0.45 }}
               animate={{ y: 0, opacity: 1 }}
-              exit={{ y: 6, opacity: 0 }}
-              transition={{ duration: 0.16, ease: 'easeOut' }}
+              exit={{ y: 5, opacity: 0 }}
+              transition={{ duration: 0.15, ease: 'easeOut' }}
               style={{ color: isUrgent ? '#F87171' : theme.accent }}
             >
               {s}
@@ -459,7 +626,7 @@ export function GrowingTreePot({
           </AnimatePresence>
         </div>
         <span
-          className="text-[10px] font-bold uppercase tracking-[0.2em] mt-1 opacity-75"
+          className="text-[9px] font-bold uppercase tracking-[0.22em] mt-1 opacity-75"
           style={{ color: theme.timerColor }}
         >
           {mode === 'break' ? 'Break' : mode === 'stopwatch' ? 'Flow' : getGrowthStage(pct)}

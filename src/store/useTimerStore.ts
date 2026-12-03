@@ -5,7 +5,7 @@ import { sendNotification } from '@/lib/notifications';
 import { soundscapeEngine } from '@/lib/soundscape';
 
 export type TimerMode = 'focus' | 'break' | 'stopwatch';
-export type AtmosphereId = 'emerald' | 'crimson' | 'cobalt' | 'daylight';
+export type AtmosphereId = 'emerald' | 'amber' | 'cobalt' | 'daylight';
 
 export interface SessionDebrief {
   subject: string;
@@ -135,9 +135,10 @@ export const useTimerStore = create<TimerState>((set, get) => ({
   focusGarden: [],
 
   hydrateSettings: () => {
-    const savedAtmos = readLocal('workflow_atmosphere', 'emerald') as AtmosphereId;
-    const validAtmos: AtmosphereId = ['emerald', 'crimson', 'cobalt', 'daylight'].includes(savedAtmos)
-      ? savedAtmos
+    const rawAtmos = readLocal('workflow_atmosphere', 'emerald');
+    const mapped = rawAtmos === 'crimson' ? 'amber' : rawAtmos;
+    const validAtmos: AtmosphereId = ['emerald', 'amber', 'cobalt', 'daylight'].includes(mapped)
+      ? (mapped as AtmosphereId)
       : 'emerald';
     const savedTopic = readLocal('workflow_topic', '');
     const savedVol = Number(readLocal('workflow_volume', '0.45'));
