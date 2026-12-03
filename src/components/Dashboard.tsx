@@ -1,20 +1,28 @@
 'use client';
 
-import { motion, useMotionValue, useSpring, useTransform } from 'framer-motion';
+import { motion } from 'framer-motion';
 import {
-  Play, Swords, CalendarCheck, BookMarked,
-  Flame, Clock, TrendingUp, Zap, ArrowRight, Sparkles,
+  Play,
+  ArrowRight,
+  Calendar,
+  BookMarked,
+  CalendarCheck,
+  Flame,
+  Clock,
+  CheckCircle2,
+  Swords,
 } from 'lucide-react';
 import { PageId } from '@/components/Sidebar';
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { supabase } from '@/lib/supabase';
-import { useTimerStore } from '@/store/useTimerStore';
+import { useTimerStore, getLocalDateStr } from '@/store/useTimerStore';
 import { useStreakStore } from '@/store/useStreakStore';
+import { useMistakeStore } from '@/store/useMistakeStore';
+import { useAttendanceStore } from '@/store/useAttendanceStore';
 
-// ── Helpers ────────────────────────────────────────────────────────
 const greeting = () => {
   const h = new Date().getHours();
-  if (h < 5)  return 'Still at it';
+  if (h < 5) return 'Still at it';
   if (h < 12) return 'Good morning';
   if (h < 17) return 'Good afternoon';
   if (h < 21) return 'Good evening';
@@ -24,406 +32,376 @@ const greeting = () => {
 const fmtDate = () =>
   new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' });
 
-const xpToTime = (xp: number) => {
-  const h = Math.floor(xp / 60);
-  const m = xp % 60;
+const fmtMinutes = (mins: number) => {
+  if (mins <= 0) return '0m';
+  const h = Math.floor(mins / 60);
+  const m = mins % 60;
   return h > 0 ? `${h}h ${m}m` : `${m}m`;
 };
 
-// ── 3D Tilt Card ───────────────────────────────────────────────────
-function TiltCard({
-  children,
-  className = '',
-  style = {},
-  onClick,
-}: {
-  children: React.ReactNode;
-  className?: string;
-  style?: React.CSSProperties;
-  onClick?: () => void;
-}) {
-  const ref = useRef<HTMLDivElement>(null);
-  const x = useMotionValue(0);
-  const y = useMotionValue(0);
-  const rotateX = useSpring(useTransform(y, [-0.5, 0.5], [4, -4]), { stiffness: 300, damping: 30 });
-  const rotateY = useSpring(useTransform(x, [-0.5, 0.5], [-4, 4]), { stiffness: 300, damping: 30 });
-  const scale   = useSpring(1, { stiffness: 300, damping: 30 });
-
-  const handleMouseMove = useCallback((e: React.MouseEvent<HTMLDivElement>) => {
-    if (!ref.current) return;
-    if (typeof window !== 'undefined' && window.matchMedia('(hover: none)').matches) return;
-    const rect = ref.current.getBoundingClientRect();
-    x.set((e.clientX - rect.left) / rect.width - 0.5);
-    y.set((e.clientY - rect.top)  / rect.height - 0.5);
-  }, [x, y]);
-
-  const handleMouseEnter = useCallback(() => {
-    if (typeof window !== 'undefined' && window.matchMedia('(hover: none)').matches) return;
-    scale.set(1.025);
-  }, [scale]);
-  const handleMouseLeave = useCallback(() => { x.set(0); y.set(0); scale.set(1); }, [x, y, scale]);
-
-  return (
-    <motion.div
-      ref={ref}
-      onMouseMove={handleMouseMove}
-      onMouseEnter={handleMouseEnter}
-      onMouseLeave={handleMouseLeave}
-      onClick={onClick}
-      style={{
-        rotateX,
-        rotateY,
-        scale,
-        transformStyle: 'preserve-3d',
-        transformOrigin: 'center center',
-        ...style,
-      }}
-      className={className}
-    >
-      {children}
-    </motion.div>
-  );
-}
-
-// ── Animation variants ─────────────────────────────────────────────
 const container = {
   hidden: { opacity: 0 },
-  show:   { opacity: 1, transition: { staggerChildren: 0.07, delayChildren: 0.05 } },
+  show: { opacity: 1, transition: { staggerChildren: 0.06 } },
 };
+
 const item = {
-  hidden: { opacity: 0, y: 18, filter: 'blur(4px)' },
-  show:   { opacity: 1, y: 0,  filter: 'blur(0px)', transition: { duration: 0.4, ease: [0.22, 1, 0.36, 1] } },
+  hidden: { opacity: 0, y: 12 },
+  show: { opacity: 1, y: 0, transition: { duration: 0.32, ease: [0.22, 1, 0.36, 1] } },
 };
-
-// ── Quick Actions ──────────────────────────────────────────────────
-const ACTIONS: { label: string; sub: string; icon: React.ElementType; page: PageId; color: string }[] = [
-  { label: 'Focus Timer',  sub: 'Deep work session',  icon: Play,         page: 'timer',        color: '#6366f1' },
-  { label: 'Focus Duel',   sub: 'Challenge a friend', icon: Swords,       page: 'duel',         color: '#e11d48' },
-  { label: 'Bunk Meter',   sub: 'Track attendance',   icon: CalendarCheck,page: 'attendance',   color: '#059669' },
-  { label: 'Error Matrix', sub: 'Review mistakes',    icon: BookMarked,   page: 'mistake_book', color: '#0284c7' },
-];
-
-// ── Stat accent map ────────────────────────────────────────────────
-const STAT_ACCENTS = ['#6366f1', '#f59e0b', '#8b5cf6', '#0ea5e9'];
 
 export default function Dashboard({ setCurrentPage }: { setCurrentPage: (p: PageId) => void }) {
-  const [userName,       setUserName]       = useState('');
-  const [recentSessions, setRecentSessions] = useState<any[]>([]);
-  const [loading,        setLoading]        = useState(true);
+  const [userName, setUserName] = useState('');
+  const [todayTasks, setTodayTasks] = useState<{ id: string; title: string; completed: boolean }[]>([]);
 
-  const { xp, level, currentStreak: backendStreak } = useTimerStore();
-  const { currentStreak: localStreak }             = useStreakStore();
+  const {
+    user,
+    sessions,
+    sessionsLoaded,
+    fetchSessions,
+    selectedSubject,
+    topic,
+    focusGarden,
+    launchFocusTask,
+    currentStreak: backendStreak,
+  } = useTimerStore();
+  const { currentStreak: localStreak } = useStreakStore();
+  const { mistakes, fetchMistakes } = useMistakeStore();
+  const { subjects, fetchSubjects } = useAttendanceStore();
+
   const currentStreak = Math.max(backendStreak || 0, localStreak || 0);
+  const todayStr = getLocalDateStr();
 
-  const dailyGoalMins = Number(
-    typeof window !== 'undefined' ? localStorage.getItem('workflow_daily_target') ?? '4' : '4'
-  ) * 60;
-
-  const goalPct       = Math.min(100, Math.round((xp / dailyGoalMins) * 100));
-  const xpToNextLevel = 100 - (xp % 100);
+  const dailyGoalHours =
+    typeof window !== 'undefined'
+      ? Number(localStorage.getItem('workflow_daily_target') || '3') || 3
+      : 3;
+  const dailyGoalMins = dailyGoalHours * 60;
 
   useEffect(() => {
     (async () => {
       try {
-        const { data: { session } } = await supabase.auth.getSession();
-        if (!session?.user) { setLoading(false); return; }
-
+        const uid = user?.id;
         const savedName = typeof window !== 'undefined' ? localStorage.getItem('workflow_name') : null;
         if (savedName) {
           setUserName(savedName.trim().split(' ')[0]);
-        } else {
+        } else if (user) {
           const { data: prof } = await supabase
-            .from('user_profiles').select('full_name').eq('id', session.user.id).maybeSingle();
-          const raw = prof?.full_name || session.user.user_metadata?.full_name || session.user.email?.split('@')[0] || '';
+            .from('user_profiles')
+            .select('full_name')
+            .eq('id', user.id)
+            .maybeSingle();
+          const raw =
+            prof?.full_name || user.user_metadata?.full_name || user.email?.split('@')[0] || '';
           setUserName(raw.trim().split(' ')[0]);
         }
 
-        const { data: sessions } = await supabase
-          .from('study_sessions')
-          .select('subject, duration_minutes, session_type, created_at')
-          .eq('user_id', session.user.id)
-          .order('created_at', { ascending: false })
-          .limit(5);
+        if (uid) {
+          if (!sessionsLoaded) fetchSessions();
+          if (mistakes.length === 0) fetchMistakes(uid);
+          if (subjects.length === 0) fetchSubjects(uid);
 
-        setRecentSessions(
-          (sessions ?? []).map((s: any) => ({
-            subject:  s.subject,
-            duration: `${s.duration_minutes}m`,
-            time:     new Date(s.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-            type:     s.session_type,
-          }))
-        );
-      } catch { /* non-blocking */ }
-      finally  { setLoading(false); }
+          // Load today's planned tasks cleanly
+          const scopedRaw =
+            localStorage.getItem(`workflow_planner_tasks_${uid}`) ??
+            localStorage.getItem('workflow_planner_tasks');
+          if (scopedRaw) {
+            const parsed = JSON.parse(scopedRaw);
+            if (Array.isArray(parsed)) {
+              setTodayTasks(
+                parsed
+                  .filter((t: any) => t.due_date === todayStr)
+                  .map((t: any) => ({ id: t.id, title: t.title, completed: Boolean(t.completed) }))
+              );
+            }
+          }
+        }
+      } catch {
+        // non-blocking
+      }
     })();
-  }, []);
+  }, [user, todayStr, sessionsLoaded, fetchSessions, mistakes.length, fetchMistakes, subjects.length, fetchSubjects]);
 
-  const stats = [
-    { label: "Today's Focus", value: xp > 0 ? xpToTime(xp)              : '—',      sub: xp > 0 ? `${goalPct}% of daily goal` : 'No session yet',       icon: Clock      },
-    { label: 'Day Streak',    value: currentStreak > 0 ? `${currentStreak}` : '—',  sub: currentStreak > 0 ? 'days in a row 🔥' : 'Start one today',    icon: Flame      },
-    { label: 'Total XP',      value: xp > 0 ? xp.toLocaleString()        : '—',      sub: `Lv ${level} · ${xpToNextLevel} XP to next`,                   icon: Zap        },
-    { label: 'Sessions',      value: recentSessions.length > 0 ? `${recentSessions.length}` : '—', sub: 'Total recorded', icon: TrendingUp },
-  ];
+  const { todayMinutes, todaySessionCount, recentList } = useMemo(() => {
+    let mins = 0;
+    let count = 0;
+    for (const s of sessions) {
+      if (getLocalDateStr(new Date(s.created_at)) === todayStr) {
+        mins += s.duration_minutes || 0;
+        count += 1;
+      }
+    }
+    return {
+      todayMinutes: mins,
+      todaySessionCount: count,
+      recentList: sessions.slice(0, 4),
+    };
+  }, [sessions, todayStr]);
+
+  const goalPct = Math.min(100, Math.round((todayMinutes / dailyGoalMins) * 100));
+  const nextTask = todayTasks.find((t) => !t.completed) || null;
+  const dueMistakesCount = mistakes.filter((m) => new Date(m.next_review_at) <= new Date()).length;
+  const lowAttendanceSubjects = subjects.filter(
+    (s) => s.classes_conducted > 0 && (s.classes_attended / s.classes_conducted) * 100 < s.target_percentage
+  ).length;
+
+  const handlePrimaryStart = () => {
+    if (nextTask) {
+      launchFocusTask({ title: nextTask.title, subject: selectedSubject, minutes: 25 });
+    }
+    setCurrentPage('timer');
+  };
 
   return (
-    <motion.div
-      variants={container}
-      initial="hidden"
-      animate="show"
-      className="p-5 md:p-8 max-w-5xl mx-auto w-full space-y-5"
-    >
-      {/* ── HEADER ── */}
-      <motion.div variants={item} className="flex items-start justify-between gap-4 pt-1 pr-11 md:pr-0">
+    <motion.div variants={container} initial="hidden" animate="show" className="page-shell space-y-6">
+      {/* ── SIMPLE WELCOME ── */}
+      <motion.header variants={item} className="flex flex-wrap items-end justify-between gap-4 pr-11 md:pr-0">
         <div>
-          <div className="flex items-center gap-2 mb-1">
-            <span
-              className="text-xs font-semibold uppercase tracking-widest px-2.5 py-1 rounded-full"
-              style={{ background: 'var(--accent-subtle)', color: 'var(--accent)' }}
-            >
-              <Sparkles size={10} className="inline mr-1" />
-              Work Flow AI
-            </span>
-          </div>
-          <h1 className="text-2xl md:text-[2rem] font-bold" style={{ color: 'var(--text-1)' }}>
-            {greeting()}{userName ? `, ${userName}` : ''} 👋
+          <p className="section-eyebrow">Work Flow AI</p>
+          <h1 className="page-title mt-1">
+            {greeting()}
+            {userName ? `, ${userName}` : ''}
           </h1>
-          <p className="text-sm mt-1 font-medium" style={{ color: 'var(--text-3)' }}>{fmtDate()}</p>
+          <p className="page-subtitle">{fmtDate()}</p>
         </div>
-        <motion.button
-          whileHover={{ scale: 1.03 }}
-          whileTap={{ scale: 0.97 }}
-          onClick={() => setCurrentPage('timer')}
-          className="btn-primary hidden md:inline-flex shrink-0"
-        >
-          <Play size={15} fill="currentColor" />
-          Start Session
-        </motion.button>
-      </motion.div>
 
-      {/* ── STAT CARDS with 3D Tilt ── */}
-      <motion.div variants={item} className="grid grid-cols-2 md:grid-cols-4 gap-3">
-        {stats.map((stat, i) => (
-          <TiltCard key={stat.label} className="card p-4 flex flex-col gap-3 cursor-default">
-            <div className="flex items-center justify-between">
-              <span className="text-[11px] font-semibold uppercase tracking-widest" style={{ color: 'var(--text-3)' }}>
-                {stat.label}
-              </span>
-              <div
-                className="w-7 h-7 rounded-lg flex items-center justify-center"
-                style={{ background: `${STAT_ACCENTS[i]}18` }}
-              >
-                <stat.icon size={14} style={{ color: STAT_ACCENTS[i] }} strokeWidth={2.5} />
-              </div>
+        <div className="flex items-center gap-2.5">
+          {currentStreak > 0 && (
+            <div
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold border"
+              style={{
+                background: 'var(--surface-2)',
+                borderColor: 'var(--border-default)',
+                color: 'var(--text-1)',
+              }}
+            >
+              <Flame size={14} style={{ color: 'var(--color-warning)' }} />
+              {currentStreak}-day streak
             </div>
-            <div>
-              <p
-                className="text-2xl md:text-[1.75rem] font-bold tracking-tight"
-                style={{ color: 'var(--text-1)', fontVariantNumeric: 'tabular-nums' }}
-              >
-                {stat.value}
-              </p>
-              <p className="text-xs mt-0.5 font-medium" style={{ color: 'var(--text-3)' }}>
-                {stat.sub}
-              </p>
-            </div>
-          </TiltCard>
-        ))}
-      </motion.div>
+          )}
+          <div
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold border"
+            style={{
+              background: 'var(--surface-2)',
+              borderColor: 'var(--border-default)',
+              color: 'var(--text-2)',
+            }}
+          >
+            <Clock size={13} style={{ color: 'var(--accent)' }} />
+            {focusGarden.length} session{focusGarden.length === 1 ? '' : 's'} grown
+          </div>
+        </div>
+      </motion.header>
 
-      {/* ── DAILY GOAL PROGRESS ── */}
-      {xp > 0 && (
-        <motion.div variants={item} className="card p-5">
-          <div className="flex items-center justify-between mb-3">
-            <div>
-              <span className="text-sm font-semibold" style={{ color: 'var(--text-1)' }}>Daily Goal</span>
-              <span className="text-xs ml-2 font-medium" style={{ color: 'var(--text-3)' }}>
-                {xpToTime(xp)} of {xpToTime(dailyGoalMins)}
-              </span>
-            </div>
+      {/* ── ONE CLEAR PRIMARY ACTION + TODAY'S PROGRESS ── */}
+      <motion.section
+        variants={item}
+        className="card p-6 sm:p-8 border"
+        style={{
+          background: 'var(--surface-2)',
+          borderColor: 'var(--border-default)',
+          boxShadow: 'var(--shadow-md)',
+        }}
+      >
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
+          <div className="space-y-2 max-w-xl">
             <span
-              className="text-sm font-bold tabular-nums px-2.5 py-0.5 rounded-full"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold uppercase tracking-wider"
               style={{ background: 'var(--accent-subtle)', color: 'var(--accent)' }}
             >
+              Today’s Next Step
+            </span>
+            <h2 className="text-xl sm:text-2xl font-bold tracking-tight" style={{ color: 'var(--text-1)' }}>
+              {nextTask
+                ? `Focus on: ${nextTask.title}`
+                : topic.trim()
+                ? `Resume ${selectedSubject}: ${topic}`
+                : `Start a 25-minute ${selectedSubject} block`}
+            </h2>
+            <p className="text-sm" style={{ color: 'var(--text-2)' }}>
+              {todaySessionCount > 0
+                ? `You’ve completed ${todaySessionCount} focus block${todaySessionCount > 1 ? 's' : ''} (${fmtMinutes(todayMinutes)}) today.`
+                : 'One calm, distraction-free block is enough to build momentum for today.'}
+            </p>
+          </div>
+
+          <div className="flex flex-col sm:flex-row md:flex-col items-stretch sm:items-center md:items-end gap-2.5 shrink-0">
+            <button onClick={handlePrimaryStart} className="btn-primary h-12 px-6 text-sm">
+              <Play size={16} fill="currentColor" />
+              {nextTask ? 'Focus on This Task' : 'Begin Focus Session'}
+            </button>
+            <button
+              onClick={() => setCurrentPage('planner')}
+              className="text-xs font-semibold px-3 py-1.5 rounded-lg transition-colors"
+              style={{ color: 'var(--text-2)' }}
+            >
+              {todayTasks.length > 0 ? 'Switch task in Planner →' : 'Plan today’s tasks →'}
+            </button>
+          </div>
+        </div>
+
+        {/* Today's Progress Bar */}
+        <div className="mt-6 pt-5 border-t" style={{ borderColor: 'var(--border-subtle)' }}>
+          <div className="flex items-center justify-between text-xs font-semibold mb-2">
+            <span style={{ color: 'var(--text-2)' }}>
+              Today’s Progress ·{' '}
+              <strong style={{ color: 'var(--text-1)' }}>{fmtMinutes(todayMinutes)}</strong> of{' '}
+              {fmtMinutes(dailyGoalMins)} goal
+            </span>
+            <span className="tabular-nums font-bold" style={{ color: 'var(--accent)' }}>
               {goalPct}%
             </span>
           </div>
-          <div className="h-2 rounded-full overflow-hidden" style={{ background: 'var(--surface-4)' }}>
+          <div className="h-2 rounded-full overflow-hidden" style={{ background: 'var(--surface-3)' }}>
             <motion.div
               className="h-full rounded-full"
-              style={{ background: 'var(--accent-grad)' }}
+              style={{ background: 'var(--accent)' }}
               initial={{ width: 0 }}
               animate={{ width: `${goalPct}%` }}
-              transition={{ duration: 1, ease: [0.22, 1, 0.36, 1], delay: 0.2 }}
+              transition={{ duration: 0.7, ease: [0.22, 1, 0.36, 1] }}
             />
           </div>
-        </motion.div>
-      )}
-
-      {/* ── QUICK ACTIONS ── */}
-      <motion.div variants={item}>
-        <p className="text-[11px] font-semibold uppercase tracking-widest mb-3" style={{ color: 'var(--text-3)' }}>
-          Quick Launch
-        </p>
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-          {ACTIONS.map((a) => (
-            <TiltCard
-              key={a.page}
-              onClick={() => setCurrentPage(a.page)}
-              className="card p-4 flex flex-col gap-3 text-left cursor-pointer group"
-              style={{ cursor: 'pointer' }}
-            >
-              <div
-                className="w-9 h-9 rounded-xl flex items-center justify-center transition-transform group-hover:scale-110"
-                style={{ background: `${a.color}14`, transition: 'transform 0.2s ease' }}
-              >
-                <a.icon size={18} style={{ color: a.color }} strokeWidth={2} />
-              </div>
-              <div className="flex-1">
-                <p className="text-sm font-semibold" style={{ color: 'var(--text-1)' }}>{a.label}</p>
-                <p className="text-xs mt-0.5" style={{ color: 'var(--text-3)' }}>{a.sub}</p>
-              </div>
-              <ArrowRight
-                size={13}
-                className="opacity-0 group-hover:opacity-100 self-end"
-                style={{ color: a.color, transition: 'opacity 0.2s ease, transform 0.2s ease', transform: 'translateX(0)' }}
-              />
-            </TiltCard>
-          ))}
         </div>
-      </motion.div>
+      </motion.section>
 
-      {/* ── BOTTOM ROW ── */}
-      <motion.div variants={item} className="grid grid-cols-1 md:grid-cols-2 gap-4">
+      {/* ── CONTINUE YOUR JOURNEY ── */}
+      <motion.section variants={item} className="space-y-3">
+        <div className="flex items-center justify-between">
+          <h2 className="text-sm font-bold tracking-tight" style={{ color: 'var(--text-1)' }}>
+            Continue Your Journey
+          </h2>
+          <button
+            onClick={() => setCurrentPage('duel')}
+            className="text-xs font-semibold inline-flex items-center gap-1"
+            style={{ color: 'var(--accent)' }}
+          >
+            <Swords size={13} /> Challenge a Friend
+          </button>
+        </div>
 
-        {/* Recent Sessions */}
-        <div className="card p-5">
-          <div className="flex items-center justify-between mb-4">
-            <h3 className="text-sm font-semibold" style={{ color: 'var(--text-1)' }}>Recent Sessions</h3>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+          {/* Planner Card */}
+          <button
+            onClick={() => setCurrentPage('planner')}
+            className="card-hover p-5 text-left flex flex-col justify-between gap-4"
+          >
+            <div className="flex items-center justify-between">
+              <div
+                className="w-9 h-9 rounded-xl flex items-center justify-center"
+                style={{ background: 'var(--accent-subtle)', color: 'var(--accent)' }}
+              >
+                <Calendar size={18} />
+              </div>
+              <ArrowRight size={15} style={{ color: 'var(--text-3)' }} />
+            </div>
+            <div>
+              <div className="text-sm font-bold" style={{ color: 'var(--text-1)' }}>
+                Daily Planner
+              </div>
+              <p className="text-xs mt-1" style={{ color: 'var(--text-2)' }}>
+                {todayTasks.length === 0
+                  ? 'Set your tasks and launch them into the timer'
+                  : `${todayTasks.filter((t) => !t.completed).length} remaining of ${todayTasks.length} today`}
+              </p>
+            </div>
+          </button>
+
+          {/* Mistake Vault Card */}
+          <button
+            onClick={() => setCurrentPage('mistake_book')}
+            className="card-hover p-5 text-left flex flex-col justify-between gap-4"
+          >
+            <div className="flex items-center justify-between">
+              <div
+                className="w-9 h-9 rounded-xl flex items-center justify-center"
+                style={{ background: 'rgba(217,119,6,0.10)', color: 'var(--color-warning)' }}
+              >
+                <BookMarked size={18} />
+              </div>
+              <ArrowRight size={15} style={{ color: 'var(--text-3)' }} />
+            </div>
+            <div>
+              <div className="text-sm font-bold" style={{ color: 'var(--text-1)' }}>
+                Mistake Vault
+              </div>
+              <p className="text-xs mt-1" style={{ color: 'var(--text-2)' }}>
+                {dueMistakesCount > 0
+                  ? `${dueMistakesCount} mistake${dueMistakesCount > 1 ? 's' : ''} due for revision`
+                  : `${mistakes.length} logged · revision queue clear`}
+              </p>
+            </div>
+          </button>
+
+          {/* Attendance Card */}
+          <button
+            onClick={() => setCurrentPage('attendance')}
+            className="card-hover p-5 text-left flex flex-col justify-between gap-4"
+          >
+            <div className="flex items-center justify-between">
+              <div
+                className="w-9 h-9 rounded-xl flex items-center justify-center"
+                style={{ background: 'rgba(5,150,105,0.10)', color: 'var(--color-success)' }}
+              >
+                <CalendarCheck size={18} />
+              </div>
+              <ArrowRight size={15} style={{ color: 'var(--text-3)' }} />
+            </div>
+            <div>
+              <div className="text-sm font-bold" style={{ color: 'var(--text-1)' }}>
+                Attendance Intelligence
+              </div>
+              <p className="text-xs mt-1" style={{ color: 'var(--text-2)' }}>
+                {lowAttendanceSubjects > 0
+                  ? `${lowAttendanceSubjects} subject${lowAttendanceSubjects > 1 ? 's' : ''} below target`
+                  : subjects.length > 0
+                  ? `${subjects.length} subjects tracked · simulate what-if`
+                  : 'Track classes & simulate what-if margins'}
+              </p>
+            </div>
+          </button>
+        </div>
+      </motion.section>
+
+      {/* ── RECENT STUDY LOG (CALM & COMPACT) ── */}
+      {recentList.length > 0 && (
+        <motion.section variants={item} className="card p-5">
+          <div className="flex items-center justify-between mb-3.5">
+            <h3 className="text-sm font-bold" style={{ color: 'var(--text-1)' }}>
+              Recent Focus Blocks
+            </h3>
             <button
               onClick={() => setCurrentPage('insights')}
-              className="flex items-center gap-1 text-xs font-semibold"
+              className="text-xs font-semibold inline-flex items-center gap-1"
               style={{ color: 'var(--accent)' }}
             >
-              View all <ArrowRight size={12} />
+              View Analytics <ArrowRight size={12} />
             </button>
           </div>
-
-          {loading ? (
-            <div className="space-y-2.5">
-              {[1,2,3].map(i => (
-                <div key={i} className="h-12 rounded-2xl skeleton" />
-              ))}
-            </div>
-          ) : recentSessions.length > 0 ? (
-            <div className="space-y-2">
-              {recentSessions.map((s, i) => (
-                <motion.div
-                  key={i}
-                  initial={{ opacity: 0, x: -8 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  transition={{ delay: i * 0.05, duration: 0.3, ease: [0.22,1,0.36,1] }}
-                  className="flex items-center justify-between py-2.5 px-3 rounded-2xl"
-                  style={{ background: 'var(--surface-3)' }}
-                >
-                  <div className="flex items-center gap-3">
-                    <div className="w-1 h-7 rounded-full" style={{ background: STAT_ACCENTS[i % STAT_ACCENTS.length] }} />
-                    <div>
-                      <p className="text-sm font-semibold" style={{ color: 'var(--text-1)' }}>{s.subject}</p>
-                      <p className="text-xs" style={{ color: 'var(--text-3)' }}>{s.type} · {s.time}</p>
+          <div className="divide-y" style={{ borderColor: 'var(--border-subtle)' }}>
+            {recentList.map((s) => (
+              <div key={s.id} className="py-2.5 flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <CheckCircle2 size={15} style={{ color: 'var(--color-success)' }} className="shrink-0" />
+                  <div className="min-w-0">
+                    <div className="text-sm font-semibold truncate" style={{ color: 'var(--text-1)' }}>
+                      {s.subject}
+                      {s.session_type && s.session_type.includes('·')
+                        ? ` — ${s.session_type.split('·').slice(1).join('·').trim()}`
+                        : ''}
+                    </div>
+                    <div className="text-xs" style={{ color: 'var(--text-3)' }}>
+                      {new Date(s.created_at).toLocaleDateString([], { month: 'short', day: 'numeric' })} ·{' '}
+                      {new Date(s.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                     </div>
                   </div>
-                  <span className="text-sm font-bold tabular-nums" style={{ color: 'var(--accent)' }}>
-                    {s.duration}
-                  </span>
-                </motion.div>
-              ))}
-            </div>
-          ) : (
-            <div className="flex flex-col items-center justify-center py-8 gap-3">
-              <div className="w-12 h-12 rounded-2xl flex items-center justify-center" style={{ background: 'var(--surface-4)' }}>
-                <Clock size={20} style={{ color: 'var(--text-3)' }} />
+                </div>
+                <span className="text-xs font-bold tabular-nums px-2.5 py-1 rounded-full shrink-0" style={{ background: 'var(--surface-3)', color: 'var(--accent)' }}>
+                  {s.duration_minutes}m
+                </span>
               </div>
-              <div className="text-center">
-                <p className="text-sm font-semibold" style={{ color: 'var(--text-2)' }}>No sessions yet</p>
-                <p className="text-xs mt-1" style={{ color: 'var(--text-3)' }}>Your study history will appear here</p>
-              </div>
-              <motion.button
-                whileHover={{ scale: 1.03 }} whileTap={{ scale: 0.97 }}
-                onClick={() => setCurrentPage('timer')}
-                className="btn-primary"
-                style={{ height: 36, fontSize: 13, padding: '0 16px' }}
-              >
-                Start First Session
-              </motion.button>
-            </div>
-          )}
-        </div>
-
-        {/* Today's Breakdown */}
-        <div className="card p-5">
-          <div className="flex items-center justify-between mb-4">
-            <h3 className="text-sm font-semibold" style={{ color: 'var(--text-1)' }}>Today's Breakdown</h3>
+            ))}
           </div>
-
-          {recentSessions.length > 0 ? (() => {
-            const subMap: Record<string, number> = {};
-            recentSessions.forEach(s => {
-              const mins = parseInt(s.duration) || 0;
-              subMap[s.subject] = (subMap[s.subject] || 0) + mins;
-            });
-            const total = Object.values(subMap).reduce((a,b) => a+b, 0);
-
-            return (
-              <div className="space-y-3.5">
-                {Object.entries(subMap).map(([sub, mins], i) => {
-                  const pct = Math.round((mins / total) * 100);
-                  const color = STAT_ACCENTS[i % STAT_ACCENTS.length];
-                  return (
-                    <div key={sub}>
-                      <div className="flex justify-between mb-1.5">
-                        <span className="text-xs font-semibold" style={{ color: 'var(--text-2)' }}>{sub}</span>
-                        <span className="text-xs font-bold tabular-nums" style={{ color: 'var(--text-1)' }}>{mins}m</span>
-                      </div>
-                      <div className="h-1.5 rounded-full overflow-hidden" style={{ background: 'var(--surface-4)' }}>
-                        <motion.div
-                          className="h-full rounded-full"
-                          style={{ background: color }}
-                          initial={{ width: 0 }}
-                          animate={{ width: `${pct}%` }}
-                          transition={{ duration: 0.7, delay: i * 0.08, ease: [0.22,1,0.36,1] }}
-                        />
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            );
-          })() : (
-            <div className="flex flex-col items-center justify-center py-8 gap-3">
-              <div className="w-12 h-12 rounded-2xl flex items-center justify-center" style={{ background: 'var(--surface-4)' }}>
-                <TrendingUp size={20} style={{ color: 'var(--text-3)' }} />
-              </div>
-              <div className="text-center">
-                <p className="text-sm font-semibold" style={{ color: 'var(--text-2)' }}>Nothing tracked yet</p>
-                <p className="text-xs mt-1" style={{ color: 'var(--text-3)' }}>Study across subjects to see your breakdown</p>
-              </div>
-            </div>
-          )}
-        </div>
-      </motion.div>
-
-      {/* ── MOBILE CTA ── */}
-      <motion.div variants={item} className="md:hidden pb-2">
-        <motion.button
-          whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.97 }}
-          onClick={() => setCurrentPage('timer')}
-          className="btn-primary w-full"
-          style={{ height: 52, fontSize: 16 }}
-        >
-          <Play size={18} fill="currentColor" />
-          Start Focus Session
-        </motion.button>
-      </motion.div>
+        </motion.section>
+      )}
     </motion.div>
   );
 }

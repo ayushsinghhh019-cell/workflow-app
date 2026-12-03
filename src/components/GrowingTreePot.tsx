@@ -106,24 +106,24 @@ export const ATMOSPHERES: Record<AtmosphereId, AtmosphereTheme> = {
     id: 'daylight',
     label: 'Daylight Paper',
     scienceHint: 'Warm Ivory Paper · Crisp reading with zero screen glare',
-    bgGradient: 'linear-gradient(165deg, #F7F4EC 0%, #EFEAE0 55%, #E7E0D1 100%)',
+    bgGradient: 'linear-gradient(165deg, #FAF8F3 0%, #F3EFE5 55%, #EBE5D6 100%)',
     isLightSurface: true,
-    textPrimary: '#18181B',
-    textSecondary: 'rgba(24, 24, 27, 0.64)',
-    cardBg: 'rgba(255, 255, 255, 0.88)',
-    cardBorder: 'rgba(24, 24, 27, 0.10)',
-    accent: '#4F46E5',
-    potBodyTop: '#29264D',
-    potBodyBottom: '#191733',
-    potRim: '#373366',
-    potBezel: 'rgba(12, 11, 26, 0.55)',
-    potShadow: 'rgba(24, 24, 27, 0.16)',
-    timerColor: '#FFFFFF',
+    textPrimary: '#161523',
+    textSecondary: 'rgba(22, 21, 35, 0.64)',
+    cardBg: 'rgba(255, 255, 255, 0.90)',
+    cardBorder: 'rgba(28, 25, 23, 0.10)',
+    accent: '#312E81',
+    potBodyTop: '#2D2A5E',
+    potBodyBottom: '#1C1A3D',
+    potRim: '#3B3778',
+    potBezel: 'rgba(18, 17, 41, 0.72)',
+    potShadow: 'rgba(22, 21, 35, 0.14)',
+    timerColor: '#FAF8F3',
     trunkColor: '#6D4430',
     trunkHighlight: '#8F5B42',
     leafColors: ['#047857', '#10B981', '#34D399'],
     blossomColor: '#F59E0B',
-    swatchColor: '#F5F2EB',
+    swatchColor: '#FAF8F3',
     particleType: 'daylight_motes',
   },
 };
@@ -310,6 +310,23 @@ export function getGrowthStage(progress: number): string {
   return 'Seed';
 }
 
+export function getSanctuaryMaturity(totalSessions: number): {
+  tier: number;
+  label: string;
+  subtitle: string;
+} {
+  if (totalSessions >= 20) {
+    return { tier: 3, label: 'Flourishing Grove', subtitle: `${totalSessions} sessions nurtured` };
+  }
+  if (totalSessions >= 8) {
+    return { tier: 2, label: 'Seasoned Bonsai', subtitle: `${totalSessions} of 20 sessions to full bloom` };
+  }
+  if (totalSessions >= 3) {
+    return { tier: 1, label: 'Mossy Sapling', subtitle: `${totalSessions} of 8 sessions to next stage` };
+  }
+  return { tier: 0, label: 'Young Seed', subtitle: `${totalSessions} of 3 sessions to Mossy Sapling` };
+}
+
 // ── Organic Botanical Foliage Pad SVG Path ───────────────────────────────────
 function LeafCloud({
   cx,
@@ -355,6 +372,7 @@ export function GrowingTreePot({
   isActive,
   isUrgent,
   mode,
+  totalSessions = 0,
 }: {
   progress: number;
   h: string;
@@ -364,22 +382,27 @@ export function GrowingTreePot({
   isActive: boolean;
   isUrgent: boolean;
   mode: 'focus' | 'break' | 'stopwatch';
+  totalSessions?: number;
 }) {
   const theme = ATMOSPHERES[atmosphere];
   const pct = Math.max(0, Math.min(100, progress));
+  const { tier: maturityTier } = getSanctuaryMaturity(totalSessions);
 
-  const treeScale = 0.26 + (pct / 100) * 0.74;
-  const branchSpread = Math.max(0.18, Math.min(1, pct / 42));
-  const leftScale = Math.max(0, Math.min(1, (pct - 14) / 34));
-  const rightScale = Math.max(0, Math.min(1, (pct - 24) / 34));
-  const topScale = Math.max(0, Math.min(1, (pct - 36) / 40));
-  const blossomOpacity = Math.max(0, Math.min(1, (pct - 74) / 22));
+  // Subtle multi-session progression raises resting botanical lushness smoothly
+  const baseScale = 0.28 + Math.min(0.14, maturityTier * 0.045);
+  const treeScale = baseScale + (pct / 100) * (1 - baseScale);
+  const branchSpread = Math.max(0.22 + maturityTier * 0.08, Math.min(1, pct / 42));
+  const leftScale = Math.max(maturityTier >= 2 ? 0.22 : 0, Math.min(1, (pct - 12) / 34));
+  const rightScale = Math.max(maturityTier >= 2 ? 0.22 : 0, Math.min(1, (pct - 22) / 34));
+  const topScale = Math.max(maturityTier >= 1 ? 0.16 : 0, Math.min(1, (pct - 34) / 40));
+  const blossomOpacity = Math.max(maturityTier >= 3 ? 0.45 : 0, Math.min(1, (pct - 72) / 22));
 
-  const ringRadius = 116;
+  const ringRadius = 114;
   const circumference = 2 * Math.PI * ringRadius;
+  const organicSpring = { type: 'spring' as const, stiffness: 42, damping: 16, mass: 0.9 };
 
   return (
-    <div className="relative flex flex-col items-center justify-center w-full max-w-[345px] sm:max-w-[400px] mx-auto select-none">
+    <div className="relative flex flex-col items-center justify-center w-full max-w-[340px] sm:max-w-[390px] mx-auto select-none">
       <svg
         viewBox="0 0 280 264"
         className="w-full h-auto overflow-visible"
@@ -392,26 +415,25 @@ export function GrowingTreePot({
             <stop offset="100%" stopColor={theme.potBodyBottom} />
           </linearGradient>
           <radialGradient id="canopyGlow" cx="50%" cy="45%" r="50%">
-            <stop offset="0%" stopColor={theme.accent} stopOpacity="0.16" />
+            <stop offset="0%" stopColor={theme.accent} stopOpacity="0.14" />
             <stop offset="100%" stopColor={theme.accent} stopOpacity="0" />
           </radialGradient>
         </defs>
 
         {/* Subtle ambient canopy halo */}
-        <circle cx="140" cy="96" r="105" fill="url(#canopyGlow)" />
+        <circle cx="140" cy="96" r="102" fill="url(#canopyGlow)" />
 
         {/* Ground Shadow */}
         <ellipse cx="140" cy="249" rx="74" ry="7.5" fill={theme.potShadow} />
 
-        {/* Precision Chronometer Dotted Track + Progress Arc */}
+        {/* Minimal Hairline Chronometer Track + Progress Arc (calm, zero dot noise) */}
         <circle
           cx="140"
           cy="118"
           r={ringRadius}
           fill="none"
-          stroke={theme.isLightSurface ? 'rgba(24,24,27,0.08)' : 'rgba(255,255,255,0.08)'}
-          strokeWidth="2"
-          strokeDasharray="2 7"
+          stroke={theme.isLightSurface ? 'rgba(22,21,35,0.08)' : 'rgba(255,255,255,0.07)'}
+          strokeWidth="1.25"
         />
         <motion.circle
           cx="140"
@@ -419,13 +441,13 @@ export function GrowingTreePot({
           r={ringRadius}
           fill="none"
           stroke={isUrgent ? '#EF4444' : theme.accent}
-          strokeWidth="2.75"
+          strokeWidth="2.5"
           strokeLinecap="round"
           strokeDasharray={circumference}
           animate={{ strokeDashoffset: circumference - (circumference * pct) / 100 }}
-          transition={{ duration: 0.6, ease: 'easeOut' }}
+          transition={{ duration: 0.75, ease: [0.22, 1, 0.36, 1] }}
           transform="rotate(-90 140 118)"
-          opacity={0.85}
+          opacity={0.82}
         />
 
         {/* ── BOTANICAL BONSAI TREE ── */}
@@ -433,23 +455,37 @@ export function GrowingTreePot({
           style={{ transformOrigin: '140px 172px' }}
           animate={{
             scale: treeScale,
-            rotate: isActive ? [-0.9, 0.9, -0.9] : 0,
+            rotate: isActive ? [-0.7, 0.7, -0.7] : 0,
           }}
           transition={{
-            scale: { duration: 0.65, ease: 'easeOut' },
-            rotate: isActive ? { duration: 6, repeat: Infinity, ease: 'easeInOut' } : { duration: 0.4 },
+            scale: organicSpring,
+            rotate: isActive
+              ? { duration: 7.5, repeat: Infinity, ease: 'easeInOut' }
+              : { duration: 0.6, ease: 'easeOut' },
           }}
         >
-          {/* Mossy Soil Mound */}
+          {/* Mossy Soil Mound (expands calmly at Sapling+ stage) */}
           <ellipse cx="140" cy="172" rx="36" ry="5.5" fill="#3B241A" />
-          <ellipse cx="140" cy="171" rx="24" ry="3" fill={theme.leafColors[0]} opacity="0.45" />
+          <ellipse
+            cx="140"
+            cy="171"
+            rx={maturityTier >= 1 ? 30 : 24}
+            ry={maturityTier >= 1 ? 3.8 : 3}
+            fill={theme.leafColors[0]}
+            opacity={maturityTier >= 1 ? 0.62 : 0.45}
+          />
+          {maturityTier >= 1 && (
+            <g opacity="0.82">
+              <path d="M112,171 Q106,162 115,165 Q116,170 112,171 Z" fill={theme.leafColors[1]} />
+              <path d="M168,171 Q174,162 165,165 Q164,170 168,171 Z" fill={theme.leafColors[1]} />
+            </g>
+          )}
 
           {/* Tapered Bonsai Trunk with Root Flare */}
           <path
             d="M132,172 C134,158 134,144 131,130 C128,116 138,104 140,92 C142,80 137,70 140,60 C143,72 146,84 145,98 C144,112 138,124 142,138 C145,152 146,162 149,172 Z"
             fill={theme.trunkColor}
           />
-          {/* Subtle Bark Rim Highlight */}
           <path
             d="M135,168 C136,152 135,138 133,126 C132,114 140,104 141,92"
             fill="none"
@@ -459,46 +495,20 @@ export function GrowingTreePot({
             opacity="0.7"
           />
 
-          {/* Secondary Branches */}
-          <g style={{ transformOrigin: '138px 134px', transform: `scale(${branchSpread})` }}>
-            <path
-              d="M136,132 Q112,118 92,102"
-              fill="none"
-              stroke={theme.trunkColor}
-              strokeWidth="5.5"
-              strokeLinecap="round"
-            />
-            <path
-              d="M112,117 Q106,105 99,98"
-              fill="none"
-              stroke={theme.trunkColor}
-              strokeWidth="2.8"
-              strokeLinecap="round"
-            />
-            <path
-              d="M141,118 Q166,104 186,88"
-              fill="none"
-              stroke={theme.trunkColor}
-              strokeWidth="5.2"
-              strokeLinecap="round"
-            />
-            <path
-              d="M164,104 Q172,94 176,84"
-              fill="none"
-              stroke={theme.trunkColor}
-              strokeWidth="2.6"
-              strokeLinecap="round"
-            />
-            <path
-              d="M139,96 Q124,80 116,70"
-              fill="none"
-              stroke={theme.trunkColor}
-              strokeWidth="3.5"
-              strokeLinecap="round"
-            />
-          </g>
+          {/* Smooth Spring Secondary Branches */}
+          <motion.g
+            style={{ transformOrigin: '138px 134px' }}
+            animate={{ scale: branchSpread }}
+            transition={organicSpring}
+          >
+            <path d="M136,132 Q112,118 92,102" fill="none" stroke={theme.trunkColor} strokeWidth="5.5" strokeLinecap="round" />
+            <path d="M112,117 Q106,105 99,98" fill="none" stroke={theme.trunkColor} strokeWidth="2.8" strokeLinecap="round" />
+            <path d="M141,118 Q166,104 186,88" fill="none" stroke={theme.trunkColor} strokeWidth="5.2" strokeLinecap="round" />
+            <path d="M164,104 Q172,94 176,84" fill="none" stroke={theme.trunkColor} strokeWidth="2.6" strokeLinecap="round" />
+            <path d="M139,96 Q124,80 116,70" fill="none" stroke={theme.trunkColor} strokeWidth="3.5" strokeLinecap="round" />
+          </motion.g>
 
-          {/* Tender Sprout Pair (0-25% visible immediately) */}
+          {/* Tender Sprout Pair */}
           <g>
             <path d="M139,162 Q125,149 118,155 Q126,166 139,162 Z" fill={theme.leafColors[1]} />
             <path d="M141,160 Q154,147 161,153 Q153,164 141,160 Z" fill={theme.leafColors[0]} />
@@ -509,11 +519,11 @@ export function GrowingTreePot({
             style={{ transformOrigin: '92px 98px' }}
             animate={{
               scale: leftScale,
-              rotate: isActive ? [-1.5, 1.5, -1.5] : 0,
+              rotate: isActive ? [-1.1, 1.1, -1.1] : 0,
             }}
             transition={{
-              scale: { duration: 0.45 },
-              rotate: isActive ? { duration: 4.5, repeat: Infinity, ease: 'easeInOut' } : {},
+              scale: organicSpring,
+              rotate: isActive ? { duration: 5.5, repeat: Infinity, ease: 'easeInOut' } : { duration: 0.5 },
             }}
           >
             <LeafCloud cx={90} cy={98} scale={0.92} colors={theme.leafColors} />
@@ -524,31 +534,34 @@ export function GrowingTreePot({
             style={{ transformOrigin: '186px 86px' }}
             animate={{
               scale: rightScale,
-              rotate: isActive ? [1.5, -1.5, 1.5] : 0,
+              rotate: isActive ? [1.1, -1.1, 1.1] : 0,
             }}
             transition={{
-              scale: { duration: 0.45 },
-              rotate: isActive ? { duration: 5, repeat: Infinity, ease: 'easeInOut' } : {},
+              scale: organicSpring,
+              rotate: isActive ? { duration: 6, repeat: Infinity, ease: 'easeInOut' } : { duration: 0.5 },
             }}
           >
             <LeafCloud cx={186} cy={86} scale={0.96} colors={theme.leafColors} />
           </motion.g>
 
-          {/* Crown Botanical Foliage Cloud */}
-          <g style={{ transformOrigin: '140px 60px', transform: `scale(${topScale})` }}>
+          {/* Smooth Spring Crown Botanical Foliage Cloud */}
+          <motion.g
+            style={{ transformOrigin: '140px 60px' }}
+            animate={{ scale: topScale }}
+            transition={organicSpring}
+          >
             <LeafCloud cx={140} cy={58} scale={1.18} colors={theme.leafColors} />
-          </g>
+          </motion.g>
 
-          {/* Blossoms & Floating Petals (75% -> 100%) */}
-          <g opacity={blossomOpacity}>
-            <circle cx="116" cy="54" r="3.4" fill={theme.blossomColor} />
-            <circle cx="164" cy="52" r="3.6" fill={theme.blossomColor} />
-            <circle cx="140" cy="36" r="4" fill={theme.blossomColor} />
-            <circle cx="88" cy="91" r="3.2" fill={theme.blossomColor} />
-            <circle cx="188" cy="79" r="3.4" fill={theme.blossomColor} />
-            <circle cx="132" cy="68" r="3" fill={theme.blossomColor} />
-            <circle cx="152" cy="70" r="2.8" fill={theme.blossomColor} />
-          </g>
+          {/* Subtle Blossoms (unlocked by full bloom or 20+ sessions) */}
+          <motion.g animate={{ opacity: blossomOpacity }} transition={{ duration: 0.8, ease: 'easeOut' }}>
+            <circle cx="116" cy="54" r="3.2" fill={theme.blossomColor} />
+            <circle cx="164" cy="52" r="3.4" fill={theme.blossomColor} />
+            <circle cx="140" cy="36" r="3.8" fill={theme.blossomColor} />
+            <circle cx="88" cy="91" r="3.0" fill={theme.blossomColor} />
+            <circle cx="188" cy="79" r="3.2" fill={theme.blossomColor} />
+            <circle cx="132" cy="68" r="2.8" fill={theme.blossomColor} />
+          </motion.g>
         </motion.g>
 
         {/* ── SCULPTED MATTE CERAMIC POT WITH RECESSED BEZEL ── */}

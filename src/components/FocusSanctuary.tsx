@@ -30,8 +30,7 @@ import {
 } from 'lucide-react';
 import type { PageId } from '@/components/Sidebar';
 import { useTimerStore, AtmosphereId } from '@/store/useTimerStore';
-import { ATMOSPHERES, AtmosphereCanvas, GrowingTreePot } from '@/components/GrowingTreePot';
-import { supabase } from '@/lib/supabase';
+import { ATMOSPHERES, AtmosphereCanvas, GrowingTreePot, getSanctuaryMaturity } from '@/components/GrowingTreePot';
 import {
   isSpotifyOAuthConfigured,
   startSpotifyLogin,
@@ -128,7 +127,6 @@ export default function FocusSanctuary({
   const [topicDraft, setTopicDraft] = useState('');
   const [spotifyInput, setSpotifyInput] = useState('');
   const [spotifyErr, setSpotifyErr] = useState<string | null>(null);
-  const [activePeers, setActivePeers] = useState(1);
   const [isIdle, setIsIdle] = useState(false);
   const [showExitConfirm, setShowExitConfirm] = useState(false);
 
@@ -244,29 +242,6 @@ export default function FocusSanctuary({
     };
   }, [spotifyUser]);
 
-  // Live peer focus count via Supabase Presence
-  useEffect(() => {
-    if (!user) return;
-    const room = supabase.channel('global_study_room', {
-      config: { presence: { key: user.id } },
-    });
-
-    room
-      .on('presence', { event: 'sync' }, () => {
-        const count = Object.keys(room.presenceState()).length;
-        setActivePeers(Math.max(1, count));
-      })
-      .subscribe(async (status) => {
-        if (status === 'SUBSCRIBED') {
-          await room.track({ online_at: new Date().toISOString() });
-        }
-      });
-
-    return () => {
-      supabase.removeChannel(room);
-    };
-  }, [user]);
-
   // Native Fullscreen management
   useEffect(() => {
     if (!isFullscreenMode) return;
@@ -335,7 +310,6 @@ export default function FocusSanctuary({
       : 0;
 
   const isUrgent = mode === 'focus' && timeLeft <= 300 && isActive;
-  const retentionLive = Math.max(25, Math.min(100, 100 - penalties * 15));
 
   const adjustTime = (deltaMins: number) => {
     if (isActive || mode === 'stopwatch') return;
@@ -457,60 +431,38 @@ export default function FocusSanctuary({
       <AtmosphereCanvas atmosphere={atmosphere} isActive={isActive} />
 
       <div className="relative z-10 w-full max-w-4xl mx-auto px-4 sm:px-6 pt-4 pb-6 md:py-7 flex-1 flex flex-col justify-between gap-4">
-        {/* ── 1. TOP HUD BAR ── */}
+        {/* ── 1. CALM MINIMAL HUD BAR ── */}
         <div
           className="flex flex-wrap items-center justify-between gap-2 transition-opacity duration-500 pr-11 md:pr-0"
           style={{ opacity: hudOpacity }}
         >
-          <div className="flex flex-wrap items-center gap-2">
-            <div
-              className="px-3 py-1.5 rounded-full text-xs font-semibold flex items-center gap-2 border"
-              style={{ background: theme.cardBg, borderColor: theme.cardBorder, color: theme.textPrimary }}
-            >
-              <span className="w-2 h-2 rounded-full animate-pulse" style={{ background: theme.accent }} />
-              <span>
-                {activePeers} {activePeers === 1 ? 'scholar' : 'scholars'} focusing
-              </span>
-            </div>
+          <button
+            onClick={toggleZenMode}
+            className="px-3 py-1.5 rounded-full text-xs font-semibold flex items-center gap-1.5 border transition-colors"
+            style={{
+              background: zenMode ? 'rgba(239, 68, 68, 0.14)' : theme.cardBg,
+              borderColor: zenMode ? 'rgba(239, 68, 68, 0.4)' : theme.cardBorder,
+              color: zenMode ? '#FCA5A5' : theme.textSecondary,
+            }}
+          >
+            {zenMode ? <ShieldCheck size={14} /> : <ShieldAlert size={14} />}
+            <span>Zen Lock {zenMode ? 'ON' : 'OFF'}</span>
+          </button>
 
-            <button
-              onClick={toggleZenMode}
-              className="px-3 py-1.5 rounded-full text-xs font-semibold flex items-center gap-1.5 border transition-colors"
-              style={{
-                background: zenMode ? 'rgba(239, 68, 68, 0.16)' : theme.cardBg,
-                borderColor: zenMode ? 'rgba(239, 68, 68, 0.45)' : theme.cardBorder,
-                color: zenMode ? '#FCA5A5' : theme.textSecondary,
-              }}
-            >
-              {zenMode ? <ShieldCheck size={14} /> : <ShieldAlert size={14} />}
-              <span>Zen Lock {zenMode ? 'ON' : 'OFF'}</span>
-            </button>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <div
-              className="hidden sm:flex px-3 py-1.5 rounded-full text-xs font-semibold items-center gap-1.5 border tabular-nums"
-              style={{ background: theme.cardBg, borderColor: theme.cardBorder, color: theme.textSecondary }}
-            >
-              <Sparkles size={13} style={{ color: theme.accent }} />
-              <span>Nova Telemetry · {retentionLive}%</span>
-            </div>
-
-            <button
-              onClick={() => {
-                if (isFullscreenMode) {
-                  handleExitFullscreen();
-                } else {
-                  setCurrentPage('focus');
-                }
-              }}
-              className="px-3 py-1.5 rounded-full text-xs font-semibold flex items-center gap-1.5 border transition-colors"
-              style={{ background: theme.cardBg, borderColor: theme.cardBorder, color: theme.textPrimary }}
-            >
-              {isFullscreenMode ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
-              <span>{isFullscreenMode ? 'Exit Zen' : 'Fullscreen'}</span>
-            </button>
-          </div>
+          <button
+            onClick={() => {
+              if (isFullscreenMode) {
+                handleExitFullscreen();
+              } else {
+                setCurrentPage('focus');
+              }
+            }}
+            className="px-3 py-1.5 rounded-full text-xs font-semibold flex items-center gap-1.5 border transition-colors"
+            style={{ background: theme.cardBg, borderColor: theme.cardBorder, color: theme.textPrimary }}
+          >
+            {isFullscreenMode ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
+            <span>{isFullscreenMode ? 'Exit Zen' : 'Fullscreen'}</span>
+          </button>
         </div>
 
         {/* ── 2. COZY STUDY TOPIC BOARD ── */}
@@ -616,11 +568,11 @@ export default function FocusSanctuary({
               <div className="space-y-0.5">
                 <div className="text-xs font-bold flex items-center gap-1.5" style={{ color: theme.accent }}>
                   <Sparkles size={14} />
-                  Nova AI Debrief · +{lastSessionSummary.xpEarned} XP · {lastSessionSummary.retentionScore}% Focus Retention
+                  Session Complete · {lastSessionSummary.minutes}m Focused
                 </div>
                 <p className="text-xs" style={{ color: theme.textSecondary }}>
-                  Logged {lastSessionSummary.minutes}m on {lastSessionSummary.subject}
-                  {lastSessionSummary.topic ? ` (${lastSessionSummary.topic})` : ''}. Your tree bloomed cleanly!
+                  Logged {lastSessionSummary.subject}
+                  {lastSessionSummary.topic ? ` (${lastSessionSummary.topic})` : ''}. Your bonsai grew steadily.
                 </p>
               </div>
               <div className="flex items-center gap-2 shrink-0">
@@ -661,7 +613,7 @@ export default function FocusSanctuary({
                 color: '#FCA5A5',
               }}
             >
-              <ShieldAlert size={13} /> {penalties} Distraction{penalties > 1 ? 's' : ''} (-{penalties * 5} XP)
+              <ShieldAlert size={13} /> {penalties} tab switch{penalties > 1 ? 'es' : ''} noted
             </div>
           )}
 
@@ -674,6 +626,7 @@ export default function FocusSanctuary({
             isActive={isActive}
             isUrgent={isUrgent}
             mode={mode}
+            totalSessions={focusGarden.length}
           />
         </div>
 
@@ -1117,12 +1070,12 @@ export default function FocusSanctuary({
             )}
           </AnimatePresence>
 
-          {/* Science Hint + Focus Garden Counter */}
+          {/* Science Hint + Calm Botanical Garden Maturity */}
           <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-[11px]" style={{ color: theme.textSecondary }}>
             <span>{theme.scienceHint}</span>
-            <span className="flex items-center gap-1 font-semibold">
+            <span className="flex items-center gap-1.5 font-semibold">
               <Trees size={12} style={{ color: theme.accent }} />
-              {focusGarden.length} tree{focusGarden.length === 1 ? '' : 's'} grown in your garden
+              {getSanctuaryMaturity(focusGarden.length).label} · {getSanctuaryMaturity(focusGarden.length).subtitle}
             </span>
           </div>
         </div>

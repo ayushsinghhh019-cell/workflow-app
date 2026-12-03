@@ -3,9 +3,20 @@ import { supabase } from '@/lib/supabase';
 import { useStreakStore } from '@/store/useStreakStore';
 import { sendNotification } from '@/lib/notifications';
 import { soundscapeEngine } from '@/lib/soundscape';
+import type { MistakeLog } from '@/store/useMistakeStore';
 
 export type TimerMode = 'focus' | 'break' | 'stopwatch';
 export type AtmosphereId = 'emerald' | 'amber' | 'cobalt' | 'daylight';
+
+export interface StudySessionRecord {
+  id: string;
+  user_id: string;
+  subject: string;
+  topic?: string;
+  duration_minutes: number;
+  session_type: string;
+  created_at: string;
+}
 
 export interface SessionDebrief {
   subject: string;
@@ -28,13 +39,29 @@ export interface GrownTreeEntry {
   completedAt: string;
 }
 
-const GARDEN_KEY = 'workflow_focus_garden_v1';
-const DEFAULT_SPOTIFY = 'https://open.spotify.com/embed/playlist/0vvXsWCC9xrXsKd4FyS8kM'; // Lofi Girl Beats
+const DEFAULT_SPOTIFY = 'https://open.spotify.com/embed/playlist/0vvXsWCC9xrXsKd4FyS8kM';
 
-function readLocal(key: string, fallback: string): string {
+export function getLocalDateStr(date: Date = new Date()): string {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+function userKey(prefix: string, userId?: string | null): string {
+  return userId ? `${prefix}_${userId}` : prefix;
+}
+
+function readLocal(key: string, fallback: string, legacyKey?: string): string {
   if (typeof window === 'undefined') return fallback;
   try {
-    return localStorage.getItem(key) ?? fallback;
+    const val = localStorage.getItem(key);
+    if (val !== null) return val;
+    if (legacyKey) {
+      const legacy = localStorage.getItem(legacyKey);
+      if (legacy !== null) return legacy;
+    }
+    return fallback;
   } catch {
     return fallback;
   }
@@ -47,15 +74,51 @@ function writeLocal(key: string, value: string): void {
   } catch {}
 }
 
-function loadGarden(): GrownTreeEntry[] {
+function loadGarden(userId?: string | null): GrownTreeEntry[] {
   if (typeof window === 'undefined') return [];
   try {
-    const raw = localStorage.getItem(GARDEN_KEY);
+    const raw =
+      localStorage.getItem(userKey('workflow_focus_garden_v1', userId)) ??
+      localStorage.getItem('workflow_focus_garden_v1');
     const parsed = raw ? JSON.parse(raw) : [];
     return Array.isArray(parsed) ? parsed : [];
   } catch {
     return [];
   }
+}
+
+function loadLocalSessions(userId?: string | null): StudySessionRecord[] {
+  if (typeof window === 'undefined' || !userId) return [];
+  try {
+    const raw = localStorage.getItem(userKey('workflow_sessions_v1', userId));
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function mergeSessions(remote: StudySessionRecord[], local: StudySessionRecord[]): StudySessionRecord[] {
+  const byId = new Map<string, StudySessionRecord>();
+  const signatureSet = new Set<string>();
+
+  for (const r of remote) {
+    byId.set(r.id, r);
+    const minuteBucket = Math.floor(new Date(r.created_at).getTime() / 60000);
+    signatureSet.add(`${r.subject}:${r.duration_minutes}:${minuteBucket}`);
+  }
+
+  for (const l of local) {
+    if (byId.has(l.id)) continue;
+    const minuteBucket = Math.floor(new Date(l.created_at).getTime() / 60000);
+    const sig = `${l.subject}:${l.duration_minutes}:${minuteBucket}`;
+    if (l.id.startsWith('local_') && signatureSet.has(sig)) continue;
+    byId.set(l.id, l);
+  }
+
+  return Array.from(byId.values())
+    .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
+    .slice(0, 150);
 }
 
 interface TimerState {
@@ -81,6 +144,9 @@ interface TimerState {
   notification: { message: string; subtext?: string; type: 'success' | 'warning' | 'error'; id: number } | null;
   lastSessionSummary: SessionDebrief | null;
   focusGarden: GrownTreeEntry[];
+  sessions: StudySessionRecord[];
+  sessionsLoaded: boolean;
+  tutorMistakeDraft: MistakeLog | null;
 
   // Actions
   setUser: (user: any) => void;
@@ -106,6 +172,16 @@ interface TimerState {
   finishTimer: (customMinutes?: number) => Promise<void>;
   finishEarly: () => Promise<void>;
   fetchProfile: () => Promise<void>;
+  fetchSessions: () => Promise<void>;
+  recordCompletedSession: (opts: {
+    subject: string;
+    topic?: string;
+    minutes: number;
+    sessionType?: string;
+    plantTree?: boolean;
+  }) => Promise<void>;
+  launchFocusTask: (opts: { title: string; subject?: string; minutes?: number }) => void;
+  openTutorWithMistake: (mistake: MistakeLog | null) => void;
   updateXP: (gainedXP: number) => Promise<boolean>;
   updateStreak: () => Promise<void>;
 }
@@ -133,31 +209,84 @@ export const useTimerStore = create<TimerState>((set, get) => ({
   notification: null,
   lastSessionSummary: null,
   focusGarden: [],
+  sessions: [],
+  sessionsLoaded: false,
+  tutorMistakeDraft: null,
 
   hydrateSettings: () => {
-    const rawAtmos = readLocal('workflow_atmosphere', 'emerald');
+    const uid = get().user?.id;
+    const rawAtmos = readLocal(userKey('workflow_atmosphere', uid), 'emerald', 'workflow_atmosphere');
     const mapped = rawAtmos === 'crimson' ? 'amber' : rawAtmos;
     const validAtmos: AtmosphereId = ['emerald', 'amber', 'cobalt', 'daylight'].includes(mapped)
       ? (mapped as AtmosphereId)
       : 'emerald';
-    const savedTopic = readLocal('workflow_topic', '');
-    const savedVol = Number(readLocal('workflow_volume', '0.45'));
-    const savedSpotify = readLocal('workflow_spotify_url', DEFAULT_SPOTIFY);
+    const savedTopic = readLocal(userKey('workflow_topic', uid), '', 'workflow_topic');
+    const savedVol = Number(readLocal(userKey('workflow_volume', uid), '0.45', 'workflow_volume'));
+    const savedSpotify = readLocal(userKey('workflow_spotify_url', uid), DEFAULT_SPOTIFY, 'workflow_spotify_url');
+    const localSessions = loadLocalSessions(uid);
+    const localStatsRaw = uid ? readLocal(userKey('workflow_stats_v1', uid), '') : '';
+    let fallbackXp = get().xp;
+    let fallbackLevel = get().level;
+    let fallbackStreak = get().currentStreak;
+    let fallbackLongest = get().longestStreak;
+    if (localStatsRaw) {
+      try {
+        const parsed = JSON.parse(localStatsRaw);
+        fallbackXp = Math.max(fallbackXp, Number(parsed.xp) || 0);
+        fallbackLevel = Math.max(fallbackLevel, Number(parsed.level) || 1);
+        fallbackStreak = Math.max(fallbackStreak, Number(parsed.currentStreak) || 0);
+        fallbackLongest = Math.max(fallbackLongest, Number(parsed.longestStreak) || 0);
+      } catch {}
+    }
+
     set({
       atmosphere: validAtmos,
       topic: savedTopic,
       volume: Number.isFinite(savedVol) ? Math.max(0, Math.min(1, savedVol)) : 0.45,
       spotifyUrl: savedSpotify || DEFAULT_SPOTIFY,
-      focusGarden: loadGarden(),
+      focusGarden: loadGarden(uid),
+      sessions: localSessions.length > 0 ? localSessions : get().sessions,
+      xp: fallbackXp,
+      level: fallbackLevel,
+      currentStreak: fallbackStreak,
+      longestStreak: fallbackLongest,
     });
   },
 
   setUser: (user: any) => {
-    set({ user });
-    if (user) {
-      get().fetchProfile();
-      get().hydrateSettings();
+    const prevId = get().user?.id;
+    if (!user) {
+      set({
+        user: null,
+        xp: 0,
+        level: 1,
+        currentStreak: 0,
+        longestStreak: 0,
+        focusGarden: [],
+        sessions: [],
+        sessionsLoaded: false,
+        tutorMistakeDraft: null,
+      });
+      return;
     }
+
+    if (prevId !== user.id) {
+      set({
+        user,
+        xp: 0,
+        level: 1,
+        currentStreak: 0,
+        longestStreak: 0,
+        sessions: [],
+        sessionsLoaded: false,
+      });
+    } else {
+      set({ user });
+    }
+
+    get().hydrateSettings();
+    get().fetchProfile();
+    get().fetchSessions();
   },
 
   showNotification: (message, subtext, type = 'success') => {
@@ -207,12 +336,12 @@ export const useTimerStore = create<TimerState>((set, get) => ({
   setSubject: (subject: string) => set({ selectedSubject: subject }),
 
   setTopic: (topic: string) => {
-    writeLocal('workflow_topic', topic);
+    writeLocal(userKey('workflow_topic', get().user?.id), topic);
     set({ topic });
   },
 
   setAtmosphere: (atmosphere: AtmosphereId) => {
-    writeLocal('workflow_atmosphere', atmosphere);
+    writeLocal(userKey('workflow_atmosphere', get().user?.id), atmosphere);
     set({ atmosphere });
   },
 
@@ -220,7 +349,7 @@ export const useTimerStore = create<TimerState>((set, get) => ({
 
   setVolume: (volume: number) => {
     const clamped = Math.max(0, Math.min(1, volume));
-    writeLocal('workflow_volume', String(clamped));
+    writeLocal(userKey('workflow_volume', get().user?.id), String(clamped));
     soundscapeEngine.setVolume(clamped);
     set({ volume: clamped });
   },
@@ -228,11 +357,32 @@ export const useTimerStore = create<TimerState>((set, get) => ({
   setSpotifyOpen: (open: boolean) => set({ spotifyOpen: open }),
 
   setSpotifyUrl: (url: string) => {
-    writeLocal('workflow_spotify_url', url);
+    writeLocal(userKey('workflow_spotify_url', get().user?.id), url);
     set({ spotifyUrl: url });
   },
 
   clearLastSessionSummary: () => set({ lastSessionSummary: null }),
+
+  launchFocusTask: ({ title, subject, minutes }) => {
+    const cleanTitle = title.trim();
+    const uid = get().user?.id;
+    writeLocal(userKey('workflow_topic', uid), cleanTitle);
+    const durMins = minutes && minutes > 0 ? minutes : 25;
+    set((state) => ({
+      mode: 'focus',
+      isActive: false,
+      selectedSubject: subject || state.selectedSubject,
+      topic: cleanTitle,
+      initialTime: durMins * 60,
+      timeLeft: durMins * 60,
+      elapsedSeconds: 0,
+      penalties: 0,
+    }));
+  },
+
+  openTutorWithMistake: (mistake) => {
+    set({ tutorMistakeDraft: mistake });
+  },
 
   tick: () => {
     const state = get();
@@ -267,6 +417,73 @@ export const useTimerStore = create<TimerState>((set, get) => ({
       return;
     }
     await get().finishTimer(minsStudied);
+  },
+
+  recordCompletedSession: async ({ subject, topic = '', minutes, sessionType = 'Focus', plantTree = true }) => {
+    const state = get();
+    const uid = state.user?.id || 'guest-local';
+    const cleanDuration = Math.max(1, Math.round(minutes));
+    const cleanTopic = topic.trim();
+    const tag = cleanTopic ? `${sessionType} · ${cleanTopic.slice(0, 60)}` : sessionType;
+    const nowIso = new Date().toISOString();
+
+    const localRecord: StudySessionRecord = {
+      id: `local_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+      user_id: uid,
+      subject,
+      topic: cleanTopic,
+      duration_minutes: cleanDuration,
+      session_type: tag,
+      created_at: nowIso,
+    };
+
+    const updatedSessions = [localRecord, ...state.sessions].slice(0, 150);
+    writeLocal(userKey('workflow_sessions_v1', uid), JSON.stringify(updatedSessions));
+
+    if (plantTree) {
+      const retentionScore = Math.max(25, Math.min(100, 100 - state.penalties * 15));
+      const newTree: GrownTreeEntry = {
+        id: `tree_${Date.now()}`,
+        subject,
+        topic: cleanTopic || 'Focused Study',
+        minutes: cleanDuration,
+        atmosphere: state.atmosphere,
+        retentionScore,
+        completedAt: nowIso,
+      };
+      const updatedGarden = [newTree, ...state.focusGarden].slice(0, 80);
+      writeLocal(userKey('workflow_focus_garden_v1', uid), JSON.stringify(updatedGarden));
+      set({ focusGarden: updatedGarden, sessions: updatedSessions });
+    } else {
+      set({ sessions: updatedSessions });
+    }
+
+    if (state.user && !uid.startsWith('guest-')) {
+      try {
+        const { data } = await supabase
+          .from('study_sessions')
+          .insert([
+            {
+              user_id: uid,
+              subject,
+              duration_minutes: cleanDuration,
+              session_type: tag,
+            },
+          ])
+          .select()
+          .single();
+
+        if (data) {
+          const merged = get().sessions.map((s) =>
+            s.id === localRecord.id ? { ...data, topic: cleanTopic } : s
+          );
+          writeLocal(userKey('workflow_sessions_v1', uid), JSON.stringify(merged));
+          set({ sessions: merged });
+        }
+      } catch (err) {
+        console.warn('Background Supabase session sync note:', err);
+      }
+    }
   },
 
   finishTimer: async (customMinutes?: number) => {
@@ -312,21 +529,16 @@ export const useTimerStore = create<TimerState>((set, get) => ({
       timestamp: new Date().toISOString(),
     };
 
-    // Plant completed tree in Focus Garden
-    const newTree: GrownTreeEntry = {
-      id: `tree_${Date.now()}`,
+    await get().recordCompletedSession({
       subject: state.selectedSubject,
-      topic: state.topic.trim() || 'Focused Study',
+      topic: state.topic,
       minutes: durationMinutes,
-      atmosphere: state.atmosphere,
-      retentionScore,
-      completedAt: new Date().toISOString(),
-    };
-    const updatedGarden = [newTree, ...state.focusGarden].slice(0, 50);
-    writeLocal(GARDEN_KEY, JSON.stringify(updatedGarden));
+      sessionType: 'Focus',
+      plantTree: true,
+    });
+
     set({
       lastSessionSummary: debrief,
-      focusGarden: updatedGarden,
       elapsedSeconds: 0,
       timeLeft: state.mode === 'stopwatch' ? 0 : state.initialTime,
       penalties: 0,
@@ -338,18 +550,18 @@ export const useTimerStore = create<TimerState>((set, get) => ({
 
     if (earnedXP > 0) {
       get().updateXP(earnedXP);
-      get().showNotification('Tree Grown & Session Complete!', `+${earnedXP} XP · ${retentionScore}% Focus Retention`, 'success');
+      get().showNotification('Session Logged & Plant Nurtured', `${durationMinutes}m recorded · ${retentionScore}% calm focus`, 'success');
       sendNotification({
-        title: 'Focus Session Complete!',
-        body: `+${earnedXP} XP earned (${state.selectedSubject}${state.topic ? ` · ${state.topic}` : ''})`,
+        title: 'Focus Session Complete',
+        body: `${durationMinutes}m logged (${state.selectedSubject}${state.topic ? ` · ${state.topic}` : ''})`,
         tag: 'wf_timer_done',
         renotify: true,
       });
     } else {
-      get().showNotification('Session Saved', 'No XP earned due to Zen Lock distractions.', 'warning');
+      get().showNotification('Session Saved', `${durationMinutes}m logged cleanly.`, 'warning');
       sendNotification({
         title: 'Session Saved',
-        body: 'No XP earned due to Zen Lock distractions.',
+        body: `${durationMinutes}m logged cleanly.`,
         tag: 'wf_timer_done',
       });
     }
@@ -361,38 +573,51 @@ export const useTimerStore = create<TimerState>((set, get) => ({
       setTimeout(() => {
         get().showNotification(
           `${m.icon} ${m.label} Unlocked!`,
-          `${m.days}-day streak milestone — +${m.xpReward} XP Bonus!`,
+          `${m.days}-day streak milestone`,
           'success'
         );
       }, 1500);
     } else if (streakResult.streakBroken) {
       setTimeout(() => {
-        get().showNotification('Streak Reset', 'You missed a day. Build it back today!', 'warning');
+        get().showNotification('Streak Reset', 'Build your rhythm back today.', 'warning');
       }, 1200);
     }
+  },
 
-    // Background sync to Supabase
-    if (state.user && !state.user.id.startsWith('guest-')) {
+  fetchSessions: async () => {
+    const user = get().user;
+    if (!user) return;
+    const local = loadLocalSessions(user.id);
+    if (local.length > 0) {
+      set({ sessions: local });
+    }
+
+    if (!user.id.startsWith('guest-')) {
       try {
-        const cleanTopic = state.topic.trim();
-        const sessionTag = cleanTopic ? `Focus · ${cleanTopic.slice(0, 60)}` : 'Focus';
-        await supabase.from('study_sessions').insert([
-          {
-            user_id: state.user.id,
-            subject: state.selectedSubject,
-            duration_minutes: durationMinutes,
-            session_type: sessionTag,
-          },
-        ]);
+        const { data, error } = await supabase
+          .from('study_sessions')
+          .select('id, user_id, subject, duration_minutes, session_type, created_at')
+          .eq('user_id', user.id)
+          .order('created_at', { ascending: false })
+          .limit(100);
+
+        if (!error && Array.isArray(data)) {
+          const merged = mergeSessions(data as StudySessionRecord[], local);
+          writeLocal(userKey('workflow_sessions_v1', user.id), JSON.stringify(merged));
+          set({ sessions: merged, sessionsLoaded: true });
+          return;
+        }
       } catch (err) {
-        console.warn('Background Supabase session sync note:', err);
+        console.warn('Sessions fetch note:', err);
       }
     }
+
+    set({ sessionsLoaded: true });
   },
 
   fetchProfile: async () => {
     const user = get().user;
-    if (!user) return;
+    if (!user || user.id.startsWith('guest-')) return;
     try {
       const { data, error } = await supabase
         .from('user_profiles')
@@ -403,17 +628,28 @@ export const useTimerStore = create<TimerState>((set, get) => ({
       if (data && !error) {
         let streak = data.current_streak || 0;
         if (data.last_study_date) {
-          const lastStudy = new Date(data.last_study_date);
-          const today = new Date();
-          const diffDays = Math.floor((today.getTime() - lastStudy.getTime()) / (1000 * 60 * 60 * 24));
-          if (diffDays > 1) streak = 0;
+          const todayStr = getLocalDateStr();
+          const yesterday = new Date();
+          yesterday.setDate(yesterday.getDate() - 1);
+          const yesterdayStr = getLocalDateStr(yesterday);
+          const lastStr = String(data.last_study_date).slice(0, 10);
+          if (lastStr !== todayStr && lastStr !== yesterdayStr) {
+            streak = 0;
+          }
         }
+        const nextXp = Math.max(get().xp, data.xp || 0);
+        const nextLevel = Math.max(get().level, data.level || 1);
+        const nextLongest = Math.max(get().longestStreak, data.longest_streak || 0);
         set({
-          xp: data.xp || 0,
-          level: data.level || 1,
+          xp: nextXp,
+          level: nextLevel,
           currentStreak: streak,
-          longestStreak: data.longest_streak || 0,
+          longestStreak: nextLongest,
         });
+        writeLocal(
+          userKey('workflow_stats_v1', user.id),
+          JSON.stringify({ xp: nextXp, level: nextLevel, currentStreak: streak, longestStreak: nextLongest })
+        );
       }
     } catch (err) {
       console.error('Failed to fetch profile:', err);
@@ -421,25 +657,41 @@ export const useTimerStore = create<TimerState>((set, get) => ({
   },
 
   updateXP: async (gainedXP: number) => {
-    const { user, xp, level } = get();
+    const { user, xp, level, currentStreak, longestStreak } = get();
     if (!user) return false;
     const newXP = xp + gainedXP;
     const newLevel = Math.floor(newXP / 100) + 1;
     const leveledUp = newLevel > level;
     set({ xp: newXP, level: newLevel });
+    writeLocal(
+      userKey('workflow_stats_v1', user.id),
+      JSON.stringify({ xp: newXP, level: newLevel, currentStreak, longestStreak })
+    );
 
-    try {
-      await supabase.from('user_profiles').update({ xp: newXP, level: newLevel }).eq('id', user.id);
-    } catch (err) {
-      console.error('Failed to update XP:', err);
+    if (!user.id.startsWith('guest-')) {
+      try {
+        await supabase.from('user_profiles').update({ xp: newXP, level: newLevel }).eq('id', user.id);
+      } catch (err) {
+        console.error('Failed to update XP:', err);
+      }
     }
     return leveledUp;
   },
 
   updateStreak: async () => {
-    const { user, longestStreak } = get();
+    const { user, longestStreak, xp, level } = get();
     if (!user) return;
-    const today = new Date().toISOString().split('T')[0];
+    const today = getLocalDateStr();
+    const yesterday = new Date();
+    yesterday.setDate(yesterday.getDate() - 1);
+    const yesterdayStr = getLocalDateStr(yesterday);
+
+    if (user.id.startsWith('guest-')) {
+      const nextStreak = Math.max(1, get().currentStreak);
+      const nextLongest = Math.max(nextStreak, longestStreak);
+      set({ currentStreak: nextStreak, longestStreak: nextLongest });
+      return;
+    }
 
     try {
       const { data } = await supabase
@@ -450,17 +702,19 @@ export const useTimerStore = create<TimerState>((set, get) => ({
 
       let newStreak = 1;
       if (data?.last_study_date) {
-        if (data.last_study_date === today) return;
-        const yesterday = new Date();
-        yesterday.setDate(yesterday.getDate() - 1);
-        const yesterdayStr = yesterday.toISOString().split('T')[0];
-        if (data.last_study_date === yesterdayStr) {
+        const lastStr = String(data.last_study_date).slice(0, 10);
+        if (lastStr === today) return;
+        if (lastStr === yesterdayStr) {
           newStreak = (data.current_streak || 0) + 1;
         }
       }
 
       const newLongest = Math.max(newStreak, longestStreak);
       set({ currentStreak: newStreak, longestStreak: newLongest });
+      writeLocal(
+        userKey('workflow_stats_v1', user.id),
+        JSON.stringify({ xp, level, currentStreak: newStreak, longestStreak: newLongest })
+      );
 
       await supabase
         .from('user_profiles')

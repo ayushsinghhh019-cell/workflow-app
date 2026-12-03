@@ -32,6 +32,11 @@ export default function AttendanceTracker() {
   const [calcAttended, setCalcAttended] = useState<number | ''>('');
   const [calcTarget, setCalcTarget] = useState<number>(75);
 
+  // What-If Simulator State
+  const [simSubjectId, setSimSubjectId] = useState<string>('custom');
+  const [simAttend, setSimAttend] = useState<number>(5);
+  const [simMiss, setSimMiss] = useState<number>(2);
+
   useEffect(() => {
     if (user) {
       fetchSubjects(user.id);
@@ -83,27 +88,35 @@ export default function AttendanceTracker() {
 
   const displaySubjects = subjects.filter((s) => s.subject_name !== 'School Attendance (CBSE)');
 
+  const selectedSimSubject = displaySubjects.find((s) => s.id === simSubjectId);
+  const simBaseAttended = selectedSimSubject
+    ? selectedSimSubject.classes_attended
+    : typeof calcAttended === 'number'
+    ? calcAttended
+    : 30;
+  const simBaseTotal = selectedSimSubject
+    ? selectedSimSubject.classes_conducted
+    : typeof calcTotal === 'number' && calcTotal > 0
+    ? calcTotal
+    : 40;
+  const simTargetPct = selectedSimSubject ? selectedSimSubject.target_percentage : calcTarget;
+  const simProjAttended = simBaseAttended + simAttend;
+  const simProjTotal = simBaseTotal + simAttend + simMiss;
+  const simProjPct = simProjTotal > 0 ? Math.round((simProjAttended / simProjTotal) * 1000) / 10 : 0;
+  const simProjStatus = getBunkLogic(simProjAttended, simProjTotal, simTargetPct);
+
   return (
-    <div className="p-4 sm:p-6 md:p-8 max-w-5xl mx-auto w-full space-y-6">
+    <div className="page-shell space-y-6">
       {/* Header */}
-      <div className="flex items-start justify-between gap-4 pr-11 md:pr-0">
-        <div className="flex items-center gap-3.5">
-          <div
-            className="w-11 h-11 rounded-2xl flex items-center justify-center text-white shrink-0 shadow-sm"
-            style={{ background: 'linear-gradient(135deg, #059669 0%, #0d9488 100%)' }}
-          >
-            <CalendarCheck size={22} />
-          </div>
-          <div>
-            <h1 className="text-2xl sm:text-3xl font-bold" style={{ color: 'var(--text-1)' }}>
-              The Bunk Meter
-            </h1>
-            <p className="text-xs sm:text-sm mt-0.5" style={{ color: 'var(--text-3)' }}>
-              Calculate safe leaves &amp; track subject attendance cleanly.
-            </p>
-          </div>
+      <header className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pr-11 md:pr-0">
+        <div>
+          <p className="section-eyebrow">Attendance Intelligence</p>
+          <h1 className="page-title mt-1">Attendance &amp; Margin Planner</h1>
+          <p className="page-subtitle">
+            Monitor subject thresholds, simulate upcoming skips, and stay safely above target.
+          </p>
         </div>
-      </div>
+      </header>
 
       {/* SECTION 1: INSTANT CALCULATOR */}
       <section className="card p-5 sm:p-6">
@@ -198,6 +211,84 @@ export default function AttendanceTracker() {
                 Enter total days and days present to calculate your bunk budget.
               </div>
             )}
+          </div>
+        </div>
+      </section>
+
+      {/* SECTION 1.25: INTERACTIVE WHAT-IF SIMULATOR */}
+      <section className="card p-5 sm:p-6 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h2 className="text-base sm:text-lg font-bold flex items-center gap-2" style={{ color: 'var(--text-1)' }}>
+              <Target size={18} style={{ color: 'var(--accent)' }} /> What-If Simulator
+            </h2>
+            <p className="text-xs sm:text-sm" style={{ color: 'var(--text-2)' }}>
+              Test future leaves or recovery streaks before skipping a class.
+            </p>
+          </div>
+
+          <select
+            value={simSubjectId}
+            onChange={(e) => setSimSubjectId(e.target.value)}
+            className="input-premium w-full sm:w-64 text-base sm:text-xs font-semibold"
+            style={{ height: 40 }}
+          >
+            <option value="custom">
+              Using Quick Calculator ({simBaseAttended}/{simBaseTotal})
+            </option>
+            {displaySubjects.map((sub) => (
+              <option key={sub.id} value={sub.id}>
+                {sub.subject_name} ({sub.classes_attended}/{sub.classes_conducted})
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-center">
+          <div className="p-4 rounded-2xl border space-y-2" style={{ background: 'var(--surface-3)', borderColor: 'var(--border-subtle)' }}>
+            <div className="flex justify-between text-xs font-semibold">
+              <span style={{ color: 'var(--text-2)' }}>Attend upcoming</span>
+              <span className="tabular-nums font-bold" style={{ color: 'var(--color-success)' }}>+{simAttend} classes</span>
+            </div>
+            <input
+              type="range"
+              min={0}
+              max={30}
+              value={simAttend}
+              onChange={(e) => setSimAttend(Number(e.target.value))}
+              className="w-full cursor-pointer"
+              style={{ accentColor: 'var(--color-success)' }}
+            />
+          </div>
+
+          <div className="p-4 rounded-2xl border space-y-2" style={{ background: 'var(--surface-3)', borderColor: 'var(--border-subtle)' }}>
+            <div className="flex justify-between text-xs font-semibold">
+              <span style={{ color: 'var(--text-2)' }}>Miss / leave</span>
+              <span className="tabular-nums font-bold" style={{ color: 'var(--color-danger)' }}>+{simMiss} classes</span>
+            </div>
+            <input
+              type="range"
+              min={0}
+              max={20}
+              value={simMiss}
+              onChange={(e) => setSimMiss(Number(e.target.value))}
+              className="w-full cursor-pointer"
+              style={{ accentColor: 'var(--color-danger)' }}
+            />
+          </div>
+
+          <div className="p-4 rounded-2xl border flex items-center justify-between gap-3" style={{ background: simProjStatus.bg, borderColor: 'var(--border-default)' }}>
+            <div>
+              <div className="text-[11px] font-bold uppercase tracking-wider" style={{ color: 'var(--text-2)' }}>
+                Projected Attendance
+              </div>
+              <div className="text-xs font-semibold mt-0.5" style={{ color: simProjStatus.color }}>
+                {simProjStatus.text}
+              </div>
+            </div>
+            <div className="text-2xl font-extrabold tabular-nums shrink-0" style={{ color: simProjStatus.color }}>
+              {simProjPct}%
+            </div>
           </div>
         </div>
       </section>

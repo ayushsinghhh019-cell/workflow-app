@@ -132,10 +132,12 @@ export const useAttendanceStore = create<AttendanceState>((set, get) => ({
           .single();
 
         if (data) {
-          // Replace optimistic ID with server ID
-          set((state) => ({
-            subjects: state.subjects.map(s => s.id === newSubject.id ? data : s)
-          }));
+          // Replace optimistic ID with server ID and persist so future edits sync cleanly
+          const synced = get().subjects.map(s => s.id === newSubject.id ? data : s);
+          set({ subjects: synced });
+          try {
+            localStorage.setItem(`workflow_attendance_${userId}`, JSON.stringify(synced));
+          } catch (e) {}
         }
       } catch (err) {
         console.warn('Remote attendance sync note:', err);

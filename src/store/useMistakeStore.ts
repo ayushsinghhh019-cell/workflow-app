@@ -177,9 +177,11 @@ export const useMistakeStore = create<MistakeState>((set, get) => ({
           .single();
 
         if (data) {
-          set((state) => ({
-            mistakes: state.mistakes.map(m => m.id === newMistake.id ? data : m)
-          }));
+          const synced = get().mistakes.map(m => m.id === newMistake.id ? data : m);
+          set({ mistakes: synced });
+          try {
+            localStorage.setItem(`workflow_mistakes_${userId}`, JSON.stringify(synced));
+          } catch (e) {}
         }
       } catch (err) {
         console.warn('Remote mistake sync note:', err);

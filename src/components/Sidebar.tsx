@@ -23,7 +23,7 @@ const NAV_ITEMS: { id: PageId; icon: React.ElementType; label: string }[] = [
   { id: 'timer',        icon: Timer,           label: 'Focus Studio'},
   { id: 'duel',         icon: Swords,          label: 'Focus Duel'  },
   { id: 'planner',      icon: Calendar,        label: 'Planner'     },
-  { id: 'mistake_book', icon: BookMarked,      label: 'Error Matrix'},
+  { id: 'mistake_book', icon: BookMarked,      label: 'Mistake Vault'},
   { id: 'leaderboard',  icon: Trophy,          label: 'Leaderboard' },
   { id: 'attendance',   icon: CalendarCheck,   label: 'Attendance'  },
   { id: 'insights',     icon: BarChart3,       label: 'Insights'    },

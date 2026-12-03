@@ -28,7 +28,7 @@ export async function POST(req: Request) {
   const RETRY_DELAYS = [1500, 3000, 5000]; // ms between retries
 
   try {
-    const { messages, mode } = await req.json();
+    const { messages, mode, mistakeContext } = await req.json();
 
     const apiKey = process.env.GEMINI_API_KEY;
     if (!apiKey) {
@@ -45,6 +45,17 @@ export async function POST(req: Request) {
     let systemInstruction = '';
     if (mode === 'counselor') {
       systemInstruction = 'You are a highly empathetic, supportive, and non-judgmental student counselor. Your job is to listen to the student, validate their feelings regarding stress, anxiety, or burnout, and provide gentle, actionable advice. Keep responses concise, warm, and conversational. Keep responses under 150 words.';
+    } else if (mistakeContext) {
+      systemInstruction = `You are a patient, crystal-clear academic tutor explaining a mistake from the student's Mistake Vault.
+Mistake Details:
+- Subject: ${mistakeContext.subject || 'General'}
+- Chapter: ${mistakeContext.chapter || 'General'}
+- Root Error Type: ${mistakeContext.error_reason || 'conceptual'}
+- Question: ${mistakeContext.question_text || ''}
+- Recorded Correct Solution: ${mistakeContext.correct_answer || 'Not recorded'}
+- Previous Golden Rule: ${mistakeContext.ai_takeaway || 'None'}
+
+Break down: (1) Why this ${mistakeContext.error_reason || 'conceptual'} slip happens, (2) clear step-by-step reasoning to solve it cleanly, and (3) one quick memory anchor to avoid repeating it. Keep under 220 words.`;
     } else {
       systemInstruction = 'You are a brilliant, encouraging academic tutor. Explain complex concepts simply and clearly. Use analogies when helpful. Ask guiding questions to check understanding instead of just giving the answer immediately. Keep responses concise and engaging. Keep responses under 200 words.';
     }

@@ -279,7 +279,7 @@ export default function Home() {
       case 'duel':
         return <FocusDuel initialRoomCode={urlDuelCode} />;
       case 'planner':
-        return <AiPlanner />;
+        return <AiPlanner setCurrentPage={setCurrentPage} />;
       case 'insights':
         return <AiInsights />;
       case 'tutor':
@@ -291,7 +291,7 @@ export default function Home() {
       case 'attendance':
         return <AttendanceTracker />;
       case 'mistake_book':
-        return <MistakeNotebook />;
+        return <MistakeNotebook setCurrentPage={setCurrentPage} />;
       case 'profile':
         return <Profile />;
       default:

@@ -1,9 +1,10 @@
 'use client';
 
-import { useState, useEffect } from 'react';
-import { motion } from 'framer-motion';
-import { useMistakeStore, ERROR_REASON_MAP, generateAiGoldenRule } from '@/store/useMistakeStore';
+import { useState, useEffect, useMemo } from 'react';
+import { motion, AnimatePresence } from 'framer-motion';
+import { useMistakeStore, ERROR_REASON_MAP, generateAiGoldenRule, type MistakeLog } from '@/store/useMistakeStore';
 import { useTimerStore } from '@/store/useTimerStore';
+import type { PageId } from '@/components/Sidebar';
 import {
   BookMarked,
   Plus,
@@ -16,6 +17,9 @@ import {
   Lightbulb,
   X,
   Camera,
+  MessageSquare,
+  CalendarClock,
+  Eye,
 } from 'lucide-react';
 import MistakeScannerModal from './MistakeScannerModal';
 
@@ -27,11 +31,19 @@ const RADAR_BAR_COLORS: Record<string, string> = {
   formula: '#059669',
 };
 
-export default function MistakeNotebook() {
-  const { user, showNotification, updateXP } = useTimerStore();
+const INTERVAL_DAYS = [1, 3, 7, 14, 30];
+
+export default function MistakeNotebook({
+  setCurrentPage,
+}: {
+  setCurrentPage?: (page: PageId) => void;
+}) {
+  const { user, showNotification, updateXP, openTutorWithMistake } = useTimerStore();
   const { mistakes, fetchMistakes, addMistake, updateReviewStage, deleteMistake } = useMistakeStore();
 
-  const [activeTab, setActiveTab] = useState<'log' | 'revision' | 'radar' | 'all'>('revision');
+  const [activeTab, setActiveTab] = useState<'my_mistakes' | 'revision' | 'insights'>('my_mistakes');
+  const [composerOpen, setComposerOpen] = useState(false);
+  const [revealedCards, setRevealedCards] = useState<Record<string, boolean>>({});
 
   // Form State
   const [subject, setSubject] = useState('Physics');
@@ -56,7 +68,7 @@ export default function MistakeNotebook() {
 
   const handleGenerateAi = () => {
     if (!questionText.trim()) {
-      showNotification('Missing Question', 'Type or paste your question first to generate an AI rule.', 'warning');
+      showNotification('Missing Question', 'Type or paste your question first to generate a rule.', 'warning');
       return;
     }
     setIsGeneratingAi(true);
@@ -64,8 +76,7 @@ export default function MistakeNotebook() {
       const generatedRule = generateAiGoldenRule(subject, chapter || 'General', questionText, errorReason);
       setAiTakeaway(generatedRule);
       setIsGeneratingAi(false);
-      showNotification('AI Golden Rule Generated', 'Actionable takeaway attached to this log.', 'success');
-    }, 500);
+    }, 350);
   };
 
   const handleApplyScannedData = (data: any) => {
@@ -76,18 +87,17 @@ export default function MistakeNotebook() {
     if (data.error_reason) setErrorReason(data.error_reason);
     if (data.ai_takeaway) setAiTakeaway(data.ai_takeaway);
     if (data.solution_notes) setSolutionNotes(data.solution_notes);
-    setActiveTab('log');
-    showNotification('OCR Data Applied', 'Review the pre-filled fields and click Save.', 'success');
+    setActiveTab('my_mistakes');
+    setComposerOpen(true);
+    showNotification('OCR Applied', 'Review the extracted mistake and save it to your Vault.', 'success');
   };
 
   const handleFormSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!user || !questionText.trim()) return;
 
-    let finalTakeaway = aiTakeaway;
-    if (!finalTakeaway) {
-      finalTakeaway = generateAiGoldenRule(subject, chapter || 'General', questionText, errorReason);
-    }
+    const finalTakeaway =
+      aiTakeaway.trim() || generateAiGoldenRule(subject, chapter || 'General', questionText, errorReason);
 
     await addMistake(user.id, {
       subject,
@@ -104,26 +114,39 @@ export default function MistakeNotebook() {
     setChapter('');
     setSolutionNotes('');
     setAiTakeaway('');
+    setComposerOpen(false);
 
     await updateXP(15);
-    showNotification('Saved to Error Matrix', '+15 XP earned for analyzing your mistake.', 'success');
-    setActiveTab('revision');
+    showNotification('Saved to Mistake Vault', 'First spaced-repetition review scheduled for tomorrow.', 'success');
   };
 
-  const today = new Date();
-  const revisionQueue = mistakes.filter((m) => new Date(m.next_review_at) <= today);
+  const now = new Date();
+  const revisionQueue = useMemo(
+    () => mistakes.filter((m) => new Date(m.next_review_at) <= now),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [mistakes]
+  );
 
-  const handleReviewAction = async (id: string, gotItRight: boolean) => {
-    await updateReviewStage(id, gotItRight);
+  const handleReviewAction = async (m: MistakeLog, gotItRight: boolean) => {
+    await updateReviewStage(m.id, gotItRight);
     if (gotItRight) {
+      const nextStage = Math.min(m.review_stage + 1, INTERVAL_DAYS.length - 1);
+      const nextDays = INTERVAL_DAYS[nextStage];
       await updateXP(20);
-      showNotification('Mastered', '+20 XP! Review interval increased.', 'success');
+      showNotification('Review Mastered', `Rescheduled automatically in ${nextDays} day${nextDays > 1 ? 's' : ''}.`, 'success');
     } else {
-      showNotification('Needs Practice', 'Scheduled for review again tomorrow.', 'warning');
+      showNotification('Queued for Tomorrow', 'Reset to Stage 1 for a fresh look tomorrow.', 'warning');
     }
   };
 
+  const handleAskTutor = (m: MistakeLog) => {
+    openTutorWithMistake(m);
+    setCurrentPage?.('tutor');
+  };
+
   const totalMistakes = mistakes.length;
+  const masteredCount = mistakes.filter((m) => m.review_stage >= 3).length;
+
   const reasonCounts: Record<string, number> = {
     conceptual: 0,
     calculation: 0,
@@ -131,468 +154,244 @@ export default function MistakeNotebook() {
     misread: 0,
     formula: 0,
   };
+  const subjectCounts: Record<string, number> = {};
+
   mistakes.forEach((m) => {
-    if (reasonCounts[m.error_reason] !== undefined) {
-      reasonCounts[m.error_reason]++;
-    }
+    if (reasonCounts[m.error_reason] !== undefined) reasonCounts[m.error_reason]++;
+    subjectCounts[m.subject] = (subjectCounts[m.subject] || 0) + 1;
   });
+
+  const topWeakSubject = Object.entries(subjectCounts).sort((a, b) => b[1] - a[1])[0]?.[0] || '—';
 
   const filteredMistakes = mistakes.filter((m) => {
-    const matchesSearch =
-      m.question_text.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      m.chapter.toLowerCase().includes(searchQuery.toLowerCase());
     const matchesSubject = filterSubject === 'All' || m.subject === filterSubject;
-    return matchesSearch && matchesSubject;
+    const q = searchQuery.trim().toLowerCase();
+    const matchesSearch =
+      !q ||
+      m.question_text.toLowerCase().includes(q) ||
+      m.chapter.toLowerCase().includes(q) ||
+      m.subject.toLowerCase().includes(q);
+    return matchesSubject && matchesSearch;
   });
 
+  const upcomingSchedule = [...mistakes]
+    .filter((m) => new Date(m.next_review_at) > now)
+    .sort((a, b) => new Date(a.next_review_at).getTime() - new Date(b.next_review_at).getTime())
+    .slice(0, 5);
+
   return (
-    <div className="p-4 sm:p-6 md:p-8 max-w-5xl mx-auto w-full space-y-6">
+    <div className="page-shell space-y-6">
       {/* Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pr-11 md:pr-0">
-        <div className="flex items-center gap-3.5">
-          <div
-            className="w-11 h-11 rounded-2xl flex items-center justify-center text-white shrink-0 shadow-sm"
-            style={{ background: 'var(--accent-grad)' }}
-          >
-            <BookMarked size={22} />
-          </div>
-          <div>
-            <h1 className="text-2xl sm:text-3xl font-bold" style={{ color: 'var(--text-1)' }}>
-              Error Matrix
-            </h1>
-            <p className="text-xs sm:text-sm mt-0.5" style={{ color: 'var(--text-3)' }}>
-              Turn mock-test mistakes into spaced-repetition mastery.
-            </p>
-          </div>
+      <header className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pr-11 md:pr-0">
+        <div>
+          <p className="section-eyebrow">Mistake Vault</p>
+          <h1 className="page-title mt-1">Turn Errors into Mastery</h1>
+          <p className="page-subtitle">
+            Log mock-test mistakes once — automatic spaced repetition schedules every revision (`1d → 3d → 7d → 14d → 30d`).
+          </p>
         </div>
 
-        <button
-          onClick={() => setIsScannerOpen(true)}
-          className="btn-primary text-xs sm:text-sm self-start md:self-auto"
-          style={{ height: 40, padding: '0 16px' }}
-        >
-          <Camera size={16} />
-          <span>Snap &amp; Solve Photo</span>
-        </button>
-      </div>
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => setIsScannerOpen(true)}
+            className="btn-secondary h-10 px-3.5 text-xs"
+          >
+            <Camera size={14} /> Snap Photo
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setActiveTab('my_mistakes');
+              setComposerOpen((o) => !o);
+            }}
+            className="btn-primary h-10 px-4 text-xs"
+          >
+            <Plus size={14} /> {composerOpen ? 'Close Form' : 'Add Mistake'}
+          </button>
+        </div>
+      </header>
 
-      {/* Tab Selector */}
+      {/* 3 Clean Navigation Tabs */}
       <div
-        className="flex p-1.5 rounded-2xl border overflow-x-auto no-scrollbar gap-1"
+        className="flex flex-wrap gap-1.5 p-1.5 rounded-2xl border w-fit"
         style={{ background: 'var(--surface-2)', borderColor: 'var(--border-default)' }}
       >
         {[
-          { id: 'revision', label: `Revision (${revisionQueue.length})`, icon: Repeat },
-          { id: 'log', label: 'Log Mistake', icon: Plus },
-          { id: 'radar', label: 'Mistake Radar', icon: Brain },
-          { id: 'all', label: `All Logs (${mistakes.length})`, icon: BookMarked },
+          { id: 'my_mistakes', label: `My Mistakes (${totalMistakes})`, icon: BookMarked },
+          { id: 'revision', label: `Revision Queue (${revisionQueue.length})`, icon: Repeat },
+          { id: 'insights', label: 'Insights', icon: Brain },
         ].map((tab) => {
           const active = activeTab === tab.id;
           return (
             <button
               key={tab.id}
               onClick={() => setActiveTab(tab.id as any)}
-              className="flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap"
+              className="flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all"
               style={{
                 background: active ? 'var(--accent)' : 'transparent',
-                color: active ? '#fff' : 'var(--text-2)',
+                color: active ? '#ffffff' : 'var(--text-2)',
               }}
             >
               <tab.icon size={15} />
-              {tab.label}
+              <span>{tab.label}</span>
             </button>
           );
         })}
       </div>
 
-      {/* 1. REVISION QUEUE TAB */}
-      {activeTab === 'revision' && (
-        <div>
-          {revisionQueue.length === 0 ? (
-            <div className="card p-10 sm:p-12 text-center space-y-3">
-              <CheckCircle2 size={44} className="mx-auto" style={{ color: 'var(--color-success)' }} />
-              <h3 className="text-xl font-bold" style={{ color: 'var(--text-1)' }}>
-                Revision Queue Clear
-              </h3>
-              <p className="max-w-md mx-auto text-xs sm:text-sm" style={{ color: 'var(--text-3)' }}>
-                No mistake reviews due right now. Log a wrong question from your latest mock test to keep sharp.
-              </p>
-              <button
-                onClick={() => setActiveTab('log')}
-                className="btn-primary inline-flex mt-2"
-                style={{ height: 42 }}
+      {/* TAB 1: MY MISTAKES */}
+      {activeTab === 'my_mistakes' && (
+        <div className="space-y-4">
+          <AnimatePresence>
+            {composerOpen && (
+              <motion.form
+                initial={{ opacity: 0, y: -8 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -8 }}
+                onSubmit={handleFormSubmit}
+                className="card p-5 sm:p-6 space-y-4"
               >
-                <Plus size={16} /> Log a Mistake
-              </button>
-            </div>
-          ) : (
-            <div className="space-y-4">
-              <div className="flex items-center justify-between">
-                <h2 className="text-base sm:text-lg font-bold flex items-center gap-2" style={{ color: 'var(--text-1)' }}>
-                  <Repeat size={17} style={{ color: 'var(--accent)' }} />
-                  Due Today ({revisionQueue.length})
-                </h2>
-                <span className="badge" style={{ background: 'var(--accent-subtle)', color: 'var(--accent)' }}>
-                  +20 XP per review
-                </span>
-              </div>
-
-              <div className="grid grid-cols-1 gap-4">
-                {revisionQueue.map((item) => {
-                  const reasonInfo = ERROR_REASON_MAP[item.error_reason] || ERROR_REASON_MAP.conceptual;
-
-                  return (
-                    <motion.div
-                      key={item.id}
-                      initial={{ opacity: 0, y: 12 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      className="card p-5 sm:p-6 space-y-4"
-                    >
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="flex items-center gap-2.5">
-                          <span className="badge" style={{ background: 'var(--surface-4)', color: 'var(--text-1)' }}>
-                            {item.subject}
-                          </span>
-                          <span className="text-sm font-bold" style={{ color: 'var(--text-2)' }}>
-                            {item.chapter}
-                          </span>
-                        </div>
-                        <span className="badge">
-                          <span>{reasonInfo.icon}</span>
-                          <span>{reasonInfo.label}</span>
-                        </span>
-                      </div>
-
-                      {/* Question */}
-                      <div
-                        className="p-4 rounded-xl border"
-                        style={{ background: 'var(--surface-3)', borderColor: 'var(--border-subtle)' }}
-                      >
-                        <div className="text-[11px] uppercase tracking-wider font-semibold mb-1" style={{ color: 'var(--text-3)' }}>
-                          Question
-                        </div>
-                        <p className="text-sm sm:text-base font-medium leading-relaxed" style={{ color: 'var(--text-1)' }}>
-                          {item.question_text}
-                        </p>
-                      </div>
-
-                      {/* Correct Answer */}
-                      {item.correct_answer && (
-                        <div
-                          className="p-3.5 rounded-xl border"
-                          style={{ background: 'rgba(5,150,105,0.07)', borderColor: 'rgba(5,150,105,0.22)' }}
-                        >
-                          <div className="text-[11px] font-bold uppercase tracking-wider mb-1" style={{ color: 'var(--color-success)' }}>
-                            Correct Solution
-                          </div>
-                          <p className="text-xs sm:text-sm leading-relaxed" style={{ color: 'var(--text-1)' }}>
-                            {item.correct_answer}
-                          </p>
-                        </div>
-                      )}
-
-                      {/* AI Golden Rule */}
-                      {item.ai_takeaway && (
-                        <div
-                          className="p-4 rounded-xl border flex items-start gap-3"
-                          style={{ background: 'var(--accent-subtle)', borderColor: 'var(--border-default)' }}
-                        >
-                          <Lightbulb size={18} className="shrink-0 mt-0.5" style={{ color: 'var(--accent)' }} />
-                          <div>
-                            <div className="text-[11px] font-bold uppercase tracking-wider mb-0.5" style={{ color: 'var(--accent)' }}>
-                              AI Golden Rule
-                            </div>
-                            <p className="text-xs sm:text-sm leading-relaxed font-medium" style={{ color: 'var(--text-1)' }}>
-                              {item.ai_takeaway}
-                            </p>
-                          </div>
-                        </div>
-                      )}
-
-                      {/* Actions */}
-                      <div
-                        className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-3 border-t"
-                        style={{ borderColor: 'var(--border-subtle)' }}
-                      >
-                        <span className="text-xs font-medium" style={{ color: 'var(--text-3)' }}>
-                          Spaced Repetition Stage {item.review_stage + 1} of 5
-                        </span>
-                        <div className="flex gap-2.5 w-full sm:w-auto">
-                          <button
-                            onClick={() => handleReviewAction(item.id, false)}
-                            className="flex-1 sm:flex-none px-4 py-2.5 rounded-xl font-semibold text-xs sm:text-sm border flex items-center justify-center gap-1.5"
-                            style={{
-                              background: 'rgba(220,38,38,0.08)',
-                              borderColor: 'rgba(220,38,38,0.25)',
-                              color: 'var(--color-danger)',
-                            }}
-                          >
-                            <X size={15} /> Still Tricky
-                          </button>
-                          <button
-                            onClick={() => handleReviewAction(item.id, true)}
-                            className="flex-1 sm:flex-none px-5 py-2.5 rounded-xl font-bold text-xs sm:text-sm text-white flex items-center justify-center gap-1.5"
-                            style={{ background: 'var(--color-success)' }}
-                          >
-                            <CheckCircle2 size={15} /> Got It (+20 XP)
-                          </button>
-                        </div>
-                      </div>
-                    </motion.div>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* 2. LOG NEW MISTAKE TAB */}
-      {activeTab === 'log' && (
-        <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="card p-5 sm:p-7 space-y-5">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 className="text-base sm:text-lg font-bold flex items-center gap-2" style={{ color: 'var(--text-1)' }}>
-              <Plus size={18} style={{ color: 'var(--accent)' }} /> Log a Mistake
-            </h2>
-            <button
-              type="button"
-              onClick={() => setIsScannerOpen(true)}
-              className="btn-secondary text-xs"
-              style={{ height: 34, padding: '0 12px' }}
-            >
-              <Camera size={14} /> Snap Photo Instead
-            </button>
-          </div>
-
-          {/* Scanner Banner */}
-          <div
-            className="p-4 rounded-2xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-            style={{ background: 'var(--accent-subtle)', borderColor: 'var(--border-default)' }}
-          >
-            <div className="flex items-center gap-3">
-              <div
-                className="w-9 h-9 rounded-xl flex items-center justify-center text-white shrink-0"
-                style={{ background: 'var(--accent)' }}
-              >
-                <Camera size={17} />
-              </div>
-              <div>
-                <div className="text-sm font-bold" style={{ color: 'var(--text-1)' }}>
-                  Scan from photo or screenshot
+                <div className="flex items-center justify-between">
+                  <h2 className="text-base font-bold" style={{ color: 'var(--text-1)' }}>
+                    Add Mistake to Vault
+                  </h2>
+                  <button
+                    type="button"
+                    onClick={() => setComposerOpen(false)}
+                    className="p-1.5 rounded-lg"
+                    style={{ color: 'var(--text-3)' }}
+                  >
+                    <X size={16} />
+                  </button>
                 </div>
-                <p className="text-xs" style={{ color: 'var(--text-2)' }}>
-                  Gemini Vision extracts the question, solution, and AI rule automatically.
-                </p>
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={() => setIsScannerOpen(true)}
-              className="btn-primary text-xs shrink-0"
-              style={{ height: 36, padding: '0 14px' }}
-            >
-              <Sparkles size={13} /> Open Scanner
-            </button>
-          </div>
 
-          <form onSubmit={handleFormSubmit} className="space-y-5">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label className="text-[11px] uppercase tracking-wider mb-1.5 block font-semibold" style={{ color: 'var(--text-3)' }}>
-                  Subject
-                </label>
-                <select
-                  value={subject}
-                  onChange={(e) => setSubject(e.target.value)}
-                  className="input-premium text-base sm:text-sm"
-                >
-                  <option value="Physics">Physics</option>
-                  <option value="Chemistry">Chemistry</option>
-                  <option value="Mathematics">Mathematics</option>
-                  <option value="Biology">Biology</option>
-                  <option value="General Prep">General / Aptitude</option>
-                </select>
-              </div>
-              <div>
-                <label className="text-[11px] uppercase tracking-wider mb-1.5 block font-semibold" style={{ color: 'var(--text-3)' }}>
-                  Chapter / Topic
-                </label>
-                <input
-                  type="text"
-                  value={chapter}
-                  onChange={(e) => setChapter(e.target.value)}
-                  placeholder="e.g. Rotational Motion"
-                  className="input-premium text-base sm:text-sm"
-                />
-              </div>
-            </div>
-
-            <div>
-              <label className="text-[11px] uppercase tracking-wider mb-2 block font-semibold" style={{ color: 'var(--text-3)' }}>
-                Root Cause
-              </label>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-                {Object.entries(ERROR_REASON_MAP).map(([key, info]) => {
-                  const selected = errorReason === key;
-                  return (
-                    <button
-                      type="button"
-                      key={key}
-                      onClick={() => setErrorReason(key as any)}
-                      className="p-3 rounded-xl border text-left flex items-start gap-2.5 transition-colors"
-                      style={{
-                        background: selected ? 'var(--accent-subtle)' : 'var(--surface-3)',
-                        borderColor: selected ? 'var(--accent)' : 'var(--border-default)',
-                      }}
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div>
+                    <label className="text-[11px] uppercase tracking-wider font-semibold block mb-1" style={{ color: 'var(--text-3)' }}>
+                      Subject
+                    </label>
+                    <select
+                      value={subject}
+                      onChange={(e) => setSubject(e.target.value)}
+                      className="input-premium text-base sm:text-sm"
+                      style={{ height: 42 }}
                     >
-                      <span className="text-xl shrink-0">{info.icon}</span>
-                      <div>
-                        <div className="font-bold text-xs sm:text-sm" style={{ color: selected ? 'var(--accent)' : 'var(--text-1)' }}>
-                          {info.label}
-                        </div>
-                        <div className="text-[11px] mt-0.5" style={{ color: 'var(--text-3)' }}>
-                          {info.desc}
-                        </div>
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div>
-              <label className="text-[11px] uppercase tracking-wider mb-1.5 block font-semibold" style={{ color: 'var(--text-3)' }}>
-                Question / Mistake Statement *
-              </label>
-              <textarea
-                value={questionText}
-                onChange={(e) => setQuestionText(e.target.value)}
-                placeholder="Type or paste the question..."
-                rows={3}
-                required
-                className="w-full rounded-xl border p-3.5 text-base sm:text-sm outline-none custom-scrollbar"
-                style={{
-                  background: 'var(--surface-3)',
-                  borderColor: 'var(--border-default)',
-                  color: 'var(--text-1)',
-                }}
-              />
-            </div>
-
-            <div>
-              <label className="text-[11px] uppercase tracking-wider mb-1.5 block font-semibold" style={{ color: 'var(--text-3)' }}>
-                Correct Answer / Key Concept
-              </label>
-              <input
-                type="text"
-                value={correctAnswer}
-                onChange={(e) => setCorrectAnswer(e.target.value)}
-                placeholder="e.g. Torque = I * alpha"
-                className="input-premium text-base sm:text-sm"
-              />
-            </div>
-
-            <div
-              className="p-4 rounded-2xl border space-y-3"
-              style={{ background: 'var(--surface-3)', borderColor: 'var(--border-default)' }}
-            >
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2 text-xs sm:text-sm font-bold" style={{ color: 'var(--text-1)' }}>
-                  <Sparkles size={16} style={{ color: 'var(--accent)' }} />
-                  AI Golden Rule Takeaway
-                </div>
-                <button
-                  type="button"
-                  onClick={handleGenerateAi}
-                  disabled={isGeneratingAi}
-                  className="btn-secondary text-xs"
-                  style={{ height: 32, padding: '0 12px' }}
-                >
-                  {isGeneratingAi ? 'Generating...' : 'Auto-Generate Rule'}
-                </button>
-              </div>
-              <textarea
-                value={aiTakeaway}
-                onChange={(e) => setAiTakeaway(e.target.value)}
-                placeholder="Click Auto-Generate Rule or write your personal takeaway..."
-                rows={2}
-                className="w-full rounded-xl border p-3 text-base sm:text-sm outline-none custom-scrollbar"
-                style={{
-                  background: 'var(--surface-2)',
-                  borderColor: 'var(--border-default)',
-                  color: 'var(--text-1)',
-                }}
-              />
-            </div>
-
-            <button type="submit" className="btn-primary w-full" style={{ height: 48 }}>
-              <BookMarked size={17} /> Save to Error Matrix (+15 XP)
-            </button>
-          </form>
-        </motion.div>
-      )}
-
-      {/* 3. MISTAKE RADAR TAB */}
-      {activeTab === 'radar' && (
-        <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="card p-5 sm:p-6 space-y-5">
-          <div>
-            <h2 className="text-base sm:text-lg font-bold flex items-center gap-2" style={{ color: 'var(--text-1)' }}>
-              <Brain size={18} style={{ color: 'var(--accent)' }} /> Mistake Radar Analytics
-            </h2>
-            <p className="text-xs sm:text-sm mt-1" style={{ color: 'var(--text-3)' }}>
-              Breakdown of why marks are lost in tests. Fix the top category first.
-            </p>
-          </div>
-
-          {totalMistakes === 0 ? (
-            <div className="text-center py-8 text-xs sm:text-sm" style={{ color: 'var(--text-3)' }}>
-              No mistakes logged yet.
-            </div>
-          ) : (
-            <div className="space-y-4">
-              {Object.entries(ERROR_REASON_MAP).map(([key, info]) => {
-                const count = reasonCounts[key] || 0;
-                const percentage = totalMistakes > 0 ? Math.round((count / totalMistakes) * 100) : 0;
-
-                return (
-                  <div key={key} className="space-y-1.5">
-                    <div className="flex justify-between items-center text-xs sm:text-sm font-semibold">
-                      <span className="flex items-center gap-2" style={{ color: 'var(--text-1)' }}>
-                        <span>{info.icon}</span>
-                        <span>{info.label}</span>
-                      </span>
-                      <span className="tabular-nums font-bold" style={{ color: 'var(--accent)' }}>
-                        {count} ({percentage}%)
-                      </span>
-                    </div>
-                    <div className="h-2.5 w-full rounded-full overflow-hidden" style={{ background: 'var(--surface-4)' }}>
-                      <motion.div
-                        initial={{ width: 0 }}
-                        animate={{ width: `${percentage}%` }}
-                        transition={{ duration: 0.6 }}
-                        className="h-full rounded-full"
-                        style={{ background: RADAR_BAR_COLORS[key] || 'var(--accent)' }}
-                      />
-                    </div>
+                      <option value="Physics">Physics</option>
+                      <option value="Chemistry">Chemistry</option>
+                      <option value="Mathematics">Mathematics</option>
+                      <option value="Biology">Biology</option>
+                      <option value="Other">Other</option>
+                    </select>
                   </div>
-                );
-              })}
-            </div>
-          )}
-        </motion.div>
-      )}
+                  <div>
+                    <label className="text-[11px] uppercase tracking-wider font-semibold block mb-1" style={{ color: 'var(--text-3)' }}>
+                      Chapter / Topic
+                    </label>
+                    <input
+                      type="text"
+                      value={chapter}
+                      onChange={(e) => setChapter(e.target.value)}
+                      placeholder="e.g. Rotational Dynamics"
+                      className="input-premium text-base sm:text-sm"
+                      style={{ height: 42 }}
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[11px] uppercase tracking-wider font-semibold block mb-1" style={{ color: 'var(--text-3)' }}>
+                      Root Cause
+                    </label>
+                    <select
+                      value={errorReason}
+                      onChange={(e) => setErrorReason(e.target.value as any)}
+                      className="input-premium text-base sm:text-sm"
+                      style={{ height: 42 }}
+                    >
+                      {Object.entries(ERROR_REASON_MAP).map(([k, v]) => (
+                        <option key={k} value={k}>
+                          {v.icon} {v.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
 
-      {/* 4. ALL LOGS TAB */}
-      {activeTab === 'all' && (
-        <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="space-y-4">
+                <div>
+                  <label className="text-[11px] uppercase tracking-wider font-semibold block mb-1" style={{ color: 'var(--text-3)' }}>
+                    Question / Problem Statement *
+                  </label>
+                  <textarea
+                    value={questionText}
+                    onChange={(e) => setQuestionText(e.target.value)}
+                    placeholder="Type or paste the question you got wrong..."
+                    rows={3}
+                    required
+                    className="w-full rounded-xl border p-3 text-base sm:text-sm outline-none"
+                    style={{ background: 'var(--surface-3)', borderColor: 'var(--border-default)', color: 'var(--text-1)' }}
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="text-[11px] uppercase tracking-wider font-semibold block mb-1" style={{ color: 'var(--text-3)' }}>
+                      Correct Answer / Key Step
+                    </label>
+                    <input
+                      type="text"
+                      value={correctAnswer}
+                      onChange={(e) => setCorrectAnswer(e.target.value)}
+                      placeholder="e.g. a = (5/7) g sin θ"
+                      className="input-premium text-base sm:text-sm"
+                      style={{ height: 42 }}
+                    />
+                  </div>
+                  <div>
+                    <div className="flex items-center justify-between mb-1">
+                      <label className="text-[11px] uppercase tracking-wider font-semibold" style={{ color: 'var(--text-3)' }}>
+                        Golden Rule Takeaway
+                      </label>
+                      <button
+                        type="button"
+                        onClick={handleGenerateAi}
+                        disabled={isGeneratingAi}
+                        className="text-[11px] font-bold"
+                        style={{ color: 'var(--accent)' }}
+                      >
+                        {isGeneratingAi ? 'Generating...' : 'Auto-Generate'}
+                      </button>
+                    </div>
+                    <input
+                      type="text"
+                      value={aiTakeaway}
+                      onChange={(e) => setAiTakeaway(e.target.value)}
+                      placeholder="Short rule to remember next time..."
+                      className="input-premium text-base sm:text-sm"
+                      style={{ height: 42 }}
+                    />
+                  </div>
+                </div>
+
+                <div className="flex justify-end gap-2">
+                  <button type="button" onClick={() => setComposerOpen(false)} className="btn-secondary h-10 px-4 text-xs">
+                    Cancel
+                  </button>
+                  <button type="submit" className="btn-primary h-10 px-5 text-xs">
+                    <Sparkles size={14} /> Save &amp; Schedule Review
+                  </button>
+                </div>
+              </motion.form>
+            )}
+          </AnimatePresence>
+
+          {/* Search + Subject Filter */}
           <div className="flex flex-col sm:flex-row gap-3 justify-between sm:items-center">
-            <div className="relative w-full sm:w-72">
+            <div className="relative w-full sm:w-80">
               <Search className="absolute left-3.5 top-1/2 -translate-y-1/2" style={{ color: 'var(--text-3)' }} size={16} />
               <input
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search questions or chapters..."
+                placeholder="Search mistakes or chapters..."
                 className="input-premium pl-10 text-base sm:text-sm"
                 style={{ height: 42 }}
               />
@@ -613,62 +412,301 @@ export default function MistakeNotebook() {
           </div>
 
           {filteredMistakes.length === 0 ? (
-            <div className="card p-10 text-center text-xs sm:text-sm" style={{ color: 'var(--text-3)' }}>
-              No mistake logs found matching your filter.
+            <div className="card p-10 text-center space-y-2">
+              <p className="text-sm font-semibold" style={{ color: 'var(--text-2)' }}>
+                No mistakes match your filter
+              </p>
+              <p className="text-xs" style={{ color: 'var(--text-3)' }}>
+                Click “Add Mistake” or “Snap Photo” above to log one cleanly.
+              </p>
             </div>
           ) : (
             <div className="grid grid-cols-1 gap-3">
               {filteredMistakes.map((item) => {
                 const reasonInfo = ERROR_REASON_MAP[item.error_reason] || ERROR_REASON_MAP.conceptual;
-
+                const isDue = new Date(item.next_review_at) <= now;
                 return (
-                  <div key={item.id} className="card p-4 sm:p-5 space-y-2.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2">
-                        <span className="badge" style={{ background: 'var(--surface-4)', color: 'var(--text-1)' }}>
+                  <div key={item.id} className="card p-4 sm:p-5 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="badge" style={{ background: 'var(--accent-subtle)', color: 'var(--accent)' }}>
                           {item.subject}
                         </span>
-                        <span className="text-sm font-bold" style={{ color: 'var(--text-2)' }}>
+                        <span className="text-sm font-bold" style={{ color: 'var(--text-1)' }}>
                           {item.chapter}
                         </span>
+                        <span className="badge">
+                          {reasonInfo.icon} {reasonInfo.label}
+                        </span>
                       </div>
-                      <button
-                        onClick={() => {
-                          if (confirm('Delete this mistake log?')) deleteMistake(item.id);
-                        }}
-                        className="p-1.5 rounded-lg"
-                        style={{ color: 'var(--text-3)' }}
-                        aria-label="Delete log"
-                      >
-                        <Trash2 size={15} />
-                      </button>
+
+                      <div className="flex items-center gap-2">
+                        <span
+                          className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full"
+                          style={{
+                            background: isDue ? 'rgba(217,119,6,0.12)' : 'var(--surface-3)',
+                            color: isDue ? 'var(--color-warning)' : 'var(--text-2)',
+                          }}
+                        >
+                          {isDue
+                            ? 'Due for Review'
+                            : `Next: ${new Date(item.next_review_at).toLocaleDateString('en-IN', { month: 'short', day: 'numeric' })}`}
+                        </span>
+                        <button
+                          onClick={() => deleteMistake(item.id)}
+                          className="p-1.5 rounded-lg transition-colors"
+                          style={{ color: 'var(--text-3)' }}
+                          aria-label="Delete mistake"
+                        >
+                          <Trash2 size={15} />
+                        </button>
+                      </div>
                     </div>
 
-                    <p className="text-sm font-medium line-clamp-2" style={{ color: 'var(--text-1)' }}>
+                    <p className="text-sm leading-relaxed font-medium" style={{ color: 'var(--text-1)' }}>
                       {item.question_text}
                     </p>
 
-                    {item.ai_takeaway && (
+                    {item.correct_answer && (
                       <div
-                        className="text-xs p-2.5 rounded-xl border"
-                        style={{ background: 'var(--accent-subtle)', borderColor: 'var(--border-subtle)', color: 'var(--text-1)' }}
+                        className="text-xs p-3 rounded-xl border"
+                        style={{ background: 'rgba(5,150,105,0.06)', borderColor: 'rgba(5,150,105,0.18)', color: 'var(--text-1)' }}
                       >
-                        ⚡ {item.ai_takeaway}
+                        <strong style={{ color: 'var(--color-success)' }}>Solution:</strong> {item.correct_answer}
                       </div>
                     )}
 
-                    <div className="flex items-center justify-between text-xs" style={{ color: 'var(--text-3)' }}>
-                      <span className="flex items-center gap-1">
-                        <span>{reasonInfo.icon}</span> {reasonInfo.label}
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                      <span className="text-xs truncate max-w-xl" style={{ color: 'var(--text-2)' }}>
+                        {item.ai_takeaway ? `💡 ${item.ai_takeaway}` : `Stage ${item.review_stage + 1} of 5`}
                       </span>
-                      <span>Next Review: {new Date(item.next_review_at).toLocaleDateString('en-IN')}</span>
+
+                      <button
+                        type="button"
+                        onClick={() => handleAskTutor(item)}
+                        className="px-3 py-1.5 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 border transition-colors shrink-0"
+                        style={{
+                          background: 'var(--surface-3)',
+                          borderColor: 'var(--border-default)',
+                          color: 'var(--accent)',
+                        }}
+                      >
+                        <MessageSquare size={13} /> Explain with AI Tutor
+                      </button>
                     </div>
                   </div>
                 );
               })}
             </div>
           )}
-        </motion.div>
+        </div>
+      )}
+
+      {/* TAB 2: REVISION QUEUE (SPACED REPETITION) */}
+      {activeTab === 'revision' && (
+        <div>
+          {revisionQueue.length === 0 ? (
+            <div className="card p-10 text-center space-y-3">
+              <CheckCircle2 size={42} className="mx-auto" style={{ color: 'var(--color-success)' }} />
+              <h3 className="text-lg font-bold" style={{ color: 'var(--text-1)' }}>
+                Revision Queue Clear
+              </h3>
+              <p className="max-w-md mx-auto text-xs sm:text-sm" style={{ color: 'var(--text-2)' }}>
+                All due spaced-repetition cards are finished. Upcoming mistakes will resurface automatically on schedule.
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-4">
+              {revisionQueue.map((item) => {
+                const isRevealed = Boolean(revealedCards[item.id]);
+                const nextInterval = INTERVAL_DAYS[Math.min(item.review_stage + 1, INTERVAL_DAYS.length - 1)];
+
+                return (
+                  <div key={item.id} className="card p-5 sm:p-6 space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <span className="badge" style={{ background: 'var(--accent-subtle)', color: 'var(--accent)' }}>
+                          {item.subject}
+                        </span>
+                        <span className="text-sm font-bold" style={{ color: 'var(--text-1)' }}>
+                          {item.chapter}
+                        </span>
+                      </div>
+                      <span className="text-xs font-semibold" style={{ color: 'var(--text-3)' }}>
+                        Stage {item.review_stage + 1} / 5
+                      </span>
+                    </div>
+
+                    <div className="p-4 rounded-xl border" style={{ background: 'var(--surface-3)', borderColor: 'var(--border-subtle)' }}>
+                      <p className="text-sm sm:text-base font-medium leading-relaxed" style={{ color: 'var(--text-1)' }}>
+                        {item.question_text}
+                      </p>
+                    </div>
+
+                    {!isRevealed ? (
+                      <div className="flex flex-wrap items-center gap-2.5">
+                        <button
+                          type="button"
+                          onClick={() => setRevealedCards((prev) => ({ ...prev, [item.id]: true }))}
+                          className="btn-secondary h-10 px-4 text-xs"
+                        >
+                          <Eye size={14} /> Reveal Solution &amp; Golden Rule
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleAskTutor(item)}
+                          className="text-xs font-semibold px-3 py-2 inline-flex items-center gap-1.5"
+                          style={{ color: 'var(--accent)' }}
+                        >
+                          <MessageSquare size={13} /> Stuck? Ask AI Tutor
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="space-y-3">
+                        {item.correct_answer && (
+                          <div className="p-3.5 rounded-xl border" style={{ background: 'rgba(5,150,105,0.06)', borderColor: 'rgba(5,150,105,0.20)' }}>
+                            <div className="text-[11px] font-bold uppercase tracking-wider mb-1" style={{ color: 'var(--color-success)' }}>
+                              Correct Solution
+                            </div>
+                            <p className="text-xs sm:text-sm" style={{ color: 'var(--text-1)' }}>
+                              {item.correct_answer}
+                            </p>
+                          </div>
+                        )}
+                        {item.ai_takeaway && (
+                          <div className="p-3.5 rounded-xl border flex items-start gap-2.5" style={{ background: 'var(--accent-subtle)', borderColor: 'var(--border-default)' }}>
+                            <Lightbulb size={16} className="shrink-0 mt-0.5" style={{ color: 'var(--accent)' }} />
+                            <p className="text-xs sm:text-sm font-medium" style={{ color: 'var(--text-1)' }}>
+                              {item.ai_takeaway}
+                            </p>
+                          </div>
+                        )}
+
+                        <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t" style={{ borderColor: 'var(--border-subtle)' }}>
+                          <button
+                            type="button"
+                            onClick={() => handleAskTutor(item)}
+                            className="text-xs font-semibold inline-flex items-center gap-1.5"
+                            style={{ color: 'var(--accent)' }}
+                          >
+                            <MessageSquare size={13} /> Deep-Dive in AI Tutor
+                          </button>
+
+                          <div className="flex gap-2">
+                            <button
+                              type="button"
+                              onClick={() => handleReviewAction(item, false)}
+                              className="px-4 py-2 rounded-xl text-xs font-bold border"
+                              style={{ background: 'rgba(220,38,38,0.08)', borderColor: 'rgba(220,38,38,0.22)', color: 'var(--color-danger)' }}
+                            >
+                              Needs Review (1d)
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleReviewAction(item, true)}
+                              className="px-4 py-2 rounded-xl text-xs font-bold text-white"
+                              style={{ background: 'var(--color-success)' }}
+                            >
+                              Got It (+{nextInterval}d)
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* TAB 3: INSIGHTS */}
+      {activeTab === 'insights' && (
+        <div className="space-y-5">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3.5">
+            {[
+              { label: 'Total Logged', value: String(totalMistakes) },
+              { label: 'Due Today', value: String(revisionQueue.length) },
+              { label: 'Mastered (Stage 4+)', value: String(masteredCount) },
+              { label: 'Top Focus Subject', value: topWeakSubject },
+            ].map((s) => (
+              <div key={s.label} className="card p-4">
+                <div className="text-[11px] font-bold uppercase tracking-wider" style={{ color: 'var(--text-3)' }}>
+                  {s.label}
+                </div>
+                <div className="text-xl font-bold mt-1" style={{ color: 'var(--text-1)' }}>
+                  {s.value}
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+            <div className="card p-5 sm:p-6 space-y-4">
+              <h2 className="text-base font-bold" style={{ color: 'var(--text-1)' }}>
+                Error Pattern Breakdown
+              </h2>
+              <div className="space-y-3.5">
+                {Object.entries(ERROR_REASON_MAP).map(([key, info]) => {
+                  const count = reasonCounts[key] || 0;
+                  const pct = totalMistakes > 0 ? Math.round((count / totalMistakes) * 100) : 0;
+                  return (
+                    <div key={key} className="space-y-1">
+                      <div className="flex justify-between text-xs font-semibold">
+                        <span style={{ color: 'var(--text-1)' }}>
+                          {info.icon} {info.label}
+                        </span>
+                        <span className="tabular-nums" style={{ color: 'var(--accent)' }}>
+                          {count} ({pct}%)
+                        </span>
+                      </div>
+                      <div className="h-2 rounded-full overflow-hidden" style={{ background: 'var(--surface-3)' }}>
+                        <div
+                          className="h-full rounded-full transition-all duration-500"
+                          style={{ width: `${pct}%`, background: RADAR_BAR_COLORS[key] || 'var(--accent)' }}
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="card p-5 sm:p-6 space-y-4">
+              <h2 className="text-base font-bold flex items-center gap-2" style={{ color: 'var(--text-1)' }}>
+                <CalendarClock size={17} style={{ color: 'var(--accent)' }} /> Upcoming Revision Schedule
+              </h2>
+              {upcomingSchedule.length === 0 ? (
+                <p className="text-xs" style={{ color: 'var(--text-3)' }}>
+                  No future scheduled reviews yet — complete items in Revision Queue to schedule next intervals automatically.
+                </p>
+              ) : (
+                <div className="space-y-2.5">
+                  {upcomingSchedule.map((m) => (
+                    <div
+                      key={m.id}
+                      className="p-3 rounded-xl flex items-center justify-between gap-3"
+                      style={{ background: 'var(--surface-3)' }}
+                    >
+                      <div className="min-w-0">
+                        <div className="text-xs font-bold truncate" style={{ color: 'var(--text-1)' }}>
+                          {m.subject} · {m.chapter}
+                        </div>
+                        <div className="text-[11px] truncate" style={{ color: 'var(--text-2)' }}>
+                          {m.question_text}
+                        </div>
+                      </div>
+                      <span className="text-[11px] font-bold shrink-0" style={{ color: 'var(--accent)' }}>
+                        {new Date(m.next_review_at).toLocaleDateString('en-IN', { month: 'short', day: 'numeric' })}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
       )}
 
       <MistakeScannerModal

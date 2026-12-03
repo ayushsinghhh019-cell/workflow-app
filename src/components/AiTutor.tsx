@@ -1,10 +1,11 @@
 'use client';
 
-import { useState, useRef, useEffect } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import { Send, Paperclip, Sparkles, Bot, User, Heart, BookOpen } from 'lucide-react';
+import { useState, useRef, useEffect, useCallback } from 'react';
+import { motion } from 'framer-motion';
+import { Send, Sparkles, Bot, User, Heart, BookOpen, BookMarked, X } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { useTimerStore } from '@/store/useTimerStore';
+import { useMistakeStore, type MistakeLog } from '@/store/useMistakeStore';
 
 interface Message {
   id: string;
@@ -15,152 +16,265 @@ interface Message {
 type AiMode = 'academic' | 'counselor';
 
 export default function AiTutor() {
-  const user = useTimerStore((state) => state.user);
+  const { user, tutorMistakeDraft, openTutorWithMistake } = useTimerStore();
+  const { mistakes, fetchMistakes } = useMistakeStore();
+
   const [academicMessages, setAcademicMessages] = useState<Message[]>([]);
   const [counselorMessages, setCounselorMessages] = useState<Message[]>([]);
   const [input, setInput] = useState('');
   const [isTyping, setIsTyping] = useState(false);
   const [mode, setMode] = useState<AiMode>('academic');
+  const [activeMistake, setActiveMistake] = useState<MistakeLog | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   const messages = mode === 'academic' ? academicMessages : counselorMessages;
   const setMessages = mode === 'academic' ? setAcademicMessages : setCounselorMessages;
 
-  const scrollToBottom = () => {
-    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  };
+  useEffect(() => {
+    if (user && mistakes.length === 0) {
+      fetchMistakes(user.id);
+    }
+  }, [user, mistakes.length, fetchMistakes]);
+
+  const sendPrompt = useCallback(
+    async (promptText: string, attachedMistake: MistakeLog | null, targetMode: AiMode) => {
+      const clean = promptText.trim();
+      if (!clean) return;
+
+      const userMsg: Message = { id: String(Date.now()), role: 'user', content: clean };
+      const currentList = targetMode === 'academic' ? academicMessages : counselorMessages;
+      const nextList = [...currentList, userMsg];
+
+      if (targetMode === 'academic') setAcademicMessages(nextList);
+      else setCounselorMessages(nextList);
+
+      setIsTyping(true);
+
+      try {
+        const response = await fetch('/api/chat', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            messages: nextList,
+            mode: targetMode,
+            mistakeContext: targetMode === 'academic' ? attachedMistake : null,
+          }),
+        });
+        const data = await response.json();
+
+        if (data.message) {
+          const aiResponse: Message = {
+            id: String(Date.now() + 1),
+            role: 'ai',
+            content: data.message.content,
+          };
+          if (targetMode === 'academic') {
+            setAcademicMessages((prev) => [...prev, aiResponse]);
+          } else {
+            setCounselorMessages((prev) => [...prev, aiResponse]);
+          }
+
+          if (user && !user.id.startsWith('guest-')) {
+            try {
+              await supabase.from('ai_chat_logs').insert({
+                user_id: user.id,
+                mode: targetMode,
+                user_message: clean,
+                ai_response: aiResponse.content,
+              });
+            } catch {}
+          }
+        }
+      } catch {
+        const fallbackMsg: Message = {
+          id: String(Date.now() + 1),
+          role: 'ai',
+          content: 'Unable to reach the tutor right now. Please check your connection and try again.',
+        };
+        if (targetMode === 'academic') {
+          setAcademicMessages((prev) => [...prev, fallbackMsg]);
+        } else {
+          setCounselorMessages((prev) => [...prev, fallbackMsg]);
+        }
+      } finally {
+        setIsTyping(false);
+      }
+    },
+    [academicMessages, counselorMessages, user]
+  );
+
+  // Auto-explain handoff from Mistake Vault -> AI Tutor
+  useEffect(() => {
+    if (!tutorMistakeDraft) return;
+    const draft = tutorMistakeDraft;
+    openTutorWithMistake(null);
+    setMode('academic');
+    setActiveMistake(draft);
+    const prompt = `Explain this ${draft.subject} (${draft.chapter}) mistake step by step:\n"${draft.question_text}"`;
+    sendPrompt(prompt, draft, 'academic');
+  }, [tutorMistakeDraft, openTutorWithMistake, sendPrompt]);
 
   useEffect(() => {
-    scrollToBottom();
+    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages, isTyping]);
 
   const handleSend = async () => {
-    if (!input.trim()) return;
-
-    const newUserMsg: Message = { id: Date.now().toString(), role: 'user', content: input };
-    const newMessages = [...messages, newUserMsg];
-    setMessages(newMessages);
+    if (!input.trim() || isTyping) return;
+    const text = input;
     setInput('');
-    setIsTyping(true);
+    await sendPrompt(text, activeMistake, mode);
+  };
 
-    try {
-      const response = await fetch('/api/chat', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ messages: newMessages, mode }),
-      });
-      
-      const data = await response.json();
-      
-      if (data.message) {
-        const aiResponse: Message = { 
-          id: (Date.now() + 1).toString(), 
-          ...data.message
-        };
-        setMessages(prev => [...prev, aiResponse]);
-        
-        // Log to Supabase Analytics
-        if (user) {
-          try {
-            await supabase.from('ai_chat_logs').insert({
-              user_id: user.id,
-              mode: mode,
-              user_message: input,
-              ai_response: aiResponse.content
-            });
-          } catch (logErr) {
-            console.error("Failed to log chat to analytics:", logErr);
-          }
-        }
-      }
-    } catch (error) {
-      console.error("Failed to fetch chat response:", error);
-      const fallbackMsg: Message = {
-        id: (Date.now() + 1).toString(),
-        role: 'ai',
-        content: '⚠️ I am having trouble connecting to the network right now. Please check your internet connection and try sending your message again! 🤍'
-      };
-      setMessages(prev => [...prev, fallbackMsg]);
-    } finally {
-      setIsTyping(false);
-    }
+  const handlePickMistake = (m: MistakeLog) => {
+    setMode('academic');
+    setActiveMistake(m);
+    const prompt = `Walk me through this mistake from my Vault (${m.subject} · ${m.chapter}): "${m.question_text}"`;
+    sendPrompt(prompt, m, 'academic');
   };
 
   const academicSuggestions = [
-    "Explain Newton's Third Law with examples",
-    "What is the difference between SN1 and SN2 reactions?",
-    "Explain the Krebs cycle simply"
+    "Explain Newton's Third Law with exam traps",
+    'Contrast SN1 vs SN2 reactions clearly',
+    'Walk me through a rotational rolling problem',
   ];
 
   const counselorSuggestions = [
-    "I'm feeling really burnt out and stressed.",
-    "How do I deal with exam anxiety?",
-    "I feel like I'm falling behind my peers."
+    "I'm feeling overwhelmed before my upcoming test.",
+    'How do I recover after wasting two days?',
+    'Help me reset my study anxiety calmly.',
   ];
 
   const currentSuggestions = mode === 'academic' ? academicSuggestions : counselorSuggestions;
   const isCounselor = mode === 'counselor';
-  const themeColor = isCounselor ? 'from-emerald-500 to-teal-500' : 'from-purple-500 to-blue-500';
-  const msgColor = isCounselor ? 'bg-emerald-600/30 border-emerald-500/30' : 'bg-purple-600/30 border-purple-500/30';
 
   return (
-    <div className="h-[calc(100dvh-72px)] md:h-[100dvh] pt-4 pb-3 md:py-8 px-4 max-w-4xl mx-auto w-full flex flex-col">
-      <div className="mb-4 md:mb-6 flex flex-col md:flex-row md:items-center justify-between gap-3 pr-11 md:pr-0">
+    <div className="page-shell h-[calc(100dvh-72px)] md:h-[100dvh] flex flex-col !pb-4">
+      {/* Header */}
+      <header className="mb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 pr-11 md:pr-0">
         <div className="flex items-center gap-3">
-          <div className={`w-10 h-10 rounded-full bg-gradient-to-br ${themeColor} flex items-center justify-center shadow-glow-sm transition-colors`}>
-            {isCounselor ? <Heart size={20} className="text-white" /> : <Bot size={20} className="text-white" />}
+          <div
+            className="w-10 h-10 rounded-xl flex items-center justify-center text-white shrink-0"
+            style={{ background: isCounselor ? 'var(--color-success)' : 'var(--accent)' }}
+          >
+            {isCounselor ? <Heart size={19} /> : <Bot size={19} />}
           </div>
           <div>
-            <h1 className="text-xl font-bold text-white transition-colors">
-              {isCounselor ? 'StudyFlow Counselor' : 'StudyFlow Tutor'}
+            <h1 className="text-lg sm:text-xl font-bold" style={{ color: 'var(--text-1)' }}>
+              {isCounselor ? 'StudyFlow Counselor' : 'StudyFlow AI Tutor'}
             </h1>
-            <p className="text-sm text-white/50 transition-colors">
-              {isCounselor ? 'A safe space to talk about stress, anxiety, or life.' : 'Always here to help you understand your subjects.'}
+            <p className="text-xs sm:text-sm" style={{ color: 'var(--text-2)' }}>
+              {isCounselor
+                ? 'Calm support for stress, overwhelm, and exam pressure.'
+                : 'Concept clarity and step-by-step explanations from your Mistake Vault.'}
             </p>
           </div>
         </div>
 
         {/* Mode Toggle */}
-        <div className="flex items-center bg-white/5 p-1 rounded-xl border border-white/10 w-max">
-          <button 
+        <div
+          className="flex items-center p-1 rounded-xl border w-fit shrink-0"
+          style={{ background: 'var(--surface-2)', borderColor: 'var(--border-default)' }}
+        >
+          <button
             onClick={() => setMode('academic')}
-            className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-all ${
-              !isCounselor ? 'bg-white/10 text-white shadow-sm' : 'text-white/50 hover:text-white/80'
-            }`}
+            className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-bold transition-colors"
+            style={{
+              background: !isCounselor ? 'var(--accent)' : 'transparent',
+              color: !isCounselor ? '#ffffff' : 'var(--text-2)',
+            }}
           >
-            <BookOpen size={16} /> Academic
+            <BookOpen size={14} /> Academic
           </button>
-          <button 
+          <button
             onClick={() => setMode('counselor')}
-            className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-all ${
-              isCounselor ? 'bg-white/10 text-emerald-400 shadow-sm' : 'text-white/50 hover:text-white/80'
-            }`}
+            className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-bold transition-colors"
+            style={{
+              background: isCounselor ? 'var(--color-success)' : 'transparent',
+              color: isCounselor ? '#ffffff' : 'var(--text-2)',
+            }}
           >
-            <Heart size={16} /> Counselor
+            <Heart size={14} /> Counselor
           </button>
         </div>
-      </div>
+      </header>
+
+      {/* Mistake Vault Picker Bar (Academic Mode) */}
+      {!isCounselor && mistakes.length > 0 && (
+        <div
+          className="mb-4 p-3 rounded-2xl border space-y-2"
+          style={{ background: 'var(--surface-2)', borderColor: 'var(--border-default)' }}
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-bold uppercase tracking-wider flex items-center gap-1.5" style={{ color: 'var(--accent)' }}>
+              <BookMarked size={13} /> Explain a Mistake from Your Vault
+            </span>
+            {activeMistake && (
+              <button
+                onClick={() => setActiveMistake(null)}
+                className="text-[11px] font-semibold inline-flex items-center gap-1"
+                style={{ color: 'var(--text-3)' }}
+              >
+                <X size={12} /> Clear context
+              </button>
+            )}
+          </div>
+          <div className="flex gap-2 overflow-x-auto no-scrollbar pb-0.5">
+            {mistakes.slice(0, 6).map((m) => {
+              const selected = activeMistake?.id === m.id;
+              return (
+                <button
+                  key={m.id}
+                  onClick={() => handlePickMistake(m)}
+                  disabled={isTyping}
+                  className="px-3 py-1.5 rounded-xl border text-xs font-medium shrink-0 max-w-[240px] truncate transition-colors"
+                  style={{
+                    background: selected ? 'var(--accent-subtle)' : 'var(--surface-3)',
+                    borderColor: selected ? 'var(--accent)' : 'var(--border-default)',
+                    color: selected ? 'var(--accent)' : 'var(--text-1)',
+                  }}
+                  title={m.question_text}
+                >
+                  {m.subject}: {m.chapter || m.question_text.slice(0, 26)}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {/* Chat Area */}
-      <div className="flex-1 overflow-y-auto mb-6 pr-2 space-y-6 custom-scrollbar">
+      <div className="flex-1 overflow-y-auto mb-4 pr-1 space-y-4 custom-scrollbar">
         {messages.length === 0 ? (
-          <div className="h-full flex flex-col items-center justify-center text-center opacity-50">
-            <Sparkles size={48} className={`mb-4 transition-colors ${isCounselor ? 'text-emerald-400' : 'text-purple-400'}`} />
-            <h2 className="text-2xl font-bold text-white mb-2">
-              {isCounselor ? 'How are you feeling today?' : 'How can I help you study today?'}
+          <div className="h-full flex flex-col items-center justify-center text-center px-4 py-8">
+            <div
+              className="w-12 h-12 rounded-2xl flex items-center justify-center mb-3"
+              style={{
+                background: isCounselor ? 'rgba(5,150,105,0.12)' : 'var(--accent-subtle)',
+                color: isCounselor ? 'var(--color-success)' : 'var(--accent)',
+              }}
+            >
+              <Sparkles size={22} />
+            </div>
+            <h2 className="text-xl font-bold mb-1.5" style={{ color: 'var(--text-1)' }}>
+              {isCounselor ? 'How are you feeling today?' : 'What would you like clarified?'}
             </h2>
-            <p className="text-white/60 mb-8 max-w-md">
-              {isCounselor 
-                ? 'School can be overwhelming. Talk to me about burnout, stress, or anything on your mind. This is a judgment-free zone.'
-                : 'Ask any question about your subjects, request practice problems, or ask for a concept explanation.'}
+            <p className="text-xs sm:text-sm mb-6 max-w-md" style={{ color: 'var(--text-2)' }}>
+              {isCounselor
+                ? 'Share stress, burnout, or pacing worries — judgment-free support anytime.'
+                : 'Select any mistake from your Mistake Vault above or ask a concept question below.'}
             </p>
-            
-            <div className="flex flex-col gap-3 w-full max-w-md">
+
+            <div className="flex flex-col gap-2.5 w-full max-w-md">
               {currentSuggestions.map((suggestion, i) => (
-                <button 
+                <button
                   key={i}
                   onClick={() => setInput(suggestion)}
-                  className="p-3 rounded-xl bg-white/5 border border-white/10 text-sm text-left hover:bg-white/10 transition-colors"
+                  className="p-3 rounded-xl border text-xs sm:text-sm text-left font-medium transition-colors hover:border-[var(--accent)]"
+                  style={{
+                    background: 'var(--surface-2)',
+                    borderColor: 'var(--border-default)',
+                    color: 'var(--text-1)',
+                  }}
                 >
                   {suggestion}
                 </button>
@@ -169,64 +283,87 @@ export default function AiTutor() {
           </div>
         ) : (
           messages.map((msg) => (
-            <motion.div 
+            <motion.div
               key={msg.id}
-              initial={{ opacity: 0, y: 10 }}
+              initial={{ opacity: 0, y: 8 }}
               animate={{ opacity: 1, y: 0 }}
-              className={`flex gap-4 ${msg.role === 'user' ? 'flex-row-reverse' : ''}`}
+              className={`flex gap-3 ${msg.role === 'user' ? 'flex-row-reverse' : ''}`}
             >
-              <div className={`w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0 ${msg.role === 'user' ? 'bg-white/10' : `bg-gradient-to-br ${themeColor}`}`}>
-                {msg.role === 'user' ? <User size={16} /> : (isCounselor ? <Heart size={16} /> : <Bot size={16} />)}
+              <div
+                className="w-8 h-8 rounded-full flex items-center justify-center shrink-0 text-white"
+                style={{
+                  background:
+                    msg.role === 'user'
+                      ? 'var(--text-2)'
+                      : isCounselor
+                      ? 'var(--color-success)'
+                      : 'var(--accent)',
+                }}
+              >
+                {msg.role === 'user' ? <User size={15} /> : isCounselor ? <Heart size={15} /> : <Bot size={15} />}
               </div>
-              <div className={`max-w-[80%] rounded-2xl p-4 ${
-                msg.role === 'user' 
-                  ? `${msgColor} text-white rounded-tr-sm` 
-                  : 'glass-card rounded-tl-sm text-white/90 leading-relaxed'
-              }`}>
+              <div
+                className="max-w-[82%] rounded-2xl p-3.5 sm:p-4 text-sm leading-relaxed whitespace-pre-wrap border"
+                style={{
+                  background: msg.role === 'user' ? 'var(--accent)' : 'var(--surface-2)',
+                  borderColor: msg.role === 'user' ? 'var(--accent)' : 'var(--border-default)',
+                  color: msg.role === 'user' ? '#ffffff' : 'var(--text-1)',
+                }}
+              >
                 {msg.content}
               </div>
             </motion.div>
           ))
         )}
-        
+
         {isTyping && (
-          <div className="flex gap-4">
-             <div className={`w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0 bg-gradient-to-br ${themeColor}`}>
-                {isCounselor ? <Heart size={16} /> : <Bot size={16} />}
-              </div>
-              <div className="glass-card rounded-2xl rounded-tl-sm p-4 flex gap-1 items-center">
-                <div className="w-2 h-2 rounded-full bg-white/50 animate-bounce" style={{ animationDelay: '0ms' }}></div>
-                <div className="w-2 h-2 rounded-full bg-white/50 animate-bounce" style={{ animationDelay: '150ms' }}></div>
-                <div className="w-2 h-2 rounded-full bg-white/50 animate-bounce" style={{ animationDelay: '300ms' }}></div>
-              </div>
+          <div className="flex gap-3">
+            <div
+              className="w-8 h-8 rounded-full flex items-center justify-center shrink-0 text-white"
+              style={{ background: isCounselor ? 'var(--color-success)' : 'var(--accent)' }}
+            >
+              {isCounselor ? <Heart size={15} /> : <Bot size={15} />}
+            </div>
+            <div
+              className="rounded-2xl p-4 flex gap-1.5 items-center border"
+              style={{ background: 'var(--surface-2)', borderColor: 'var(--border-default)' }}
+            >
+              <div className="w-2 h-2 rounded-full animate-bounce" style={{ background: 'var(--text-3)', animationDelay: '0ms' }} />
+              <div className="w-2 h-2 rounded-full animate-bounce" style={{ background: 'var(--text-3)', animationDelay: '150ms' }} />
+              <div className="w-2 h-2 rounded-full animate-bounce" style={{ background: 'var(--text-3)', animationDelay: '300ms' }} />
+            </div>
           </div>
         )}
         <div ref={messagesEndRef} />
       </div>
 
       {/* Input Area */}
-      <div className="relative">
-        <div className={`absolute inset-0 bg-gradient-to-r ${themeColor} opacity-20 blur-xl -z-10 rounded-full transition-colors`}></div>
-        <div className="glass-card p-2 rounded-full flex items-center gap-2 bg-dark-900/80">
-          <button className="p-3 text-white/50 hover:text-white transition-colors">
-            <Paperclip size={20} />
-          </button>
-          <input 
-            type="text" 
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            onKeyDown={(e) => e.key === 'Enter' && handleSend()}
-            placeholder={isCounselor ? "Share what's on your mind..." : "Ask anything..."}
-            className="flex-1 bg-transparent border-none outline-none text-white placeholder-white/30 text-base sm:text-sm"
-          />
-          <button 
-            onClick={handleSend}
-            disabled={!input.trim()}
-            className="p-3 rounded-full bg-white/10 text-white hover:bg-white/20 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            <Send size={18} />
-          </button>
-        </div>
+      <div
+        className="p-2 rounded-2xl border flex items-center gap-2"
+        style={{ background: 'var(--surface-2)', borderColor: 'var(--border-default)', boxShadow: 'var(--shadow-sm)' }}
+      >
+        <input
+          type="text"
+          value={input}
+          onChange={(e) => setInput(e.target.value)}
+          onKeyDown={(e) => e.key === 'Enter' && handleSend()}
+          placeholder={
+            activeMistake
+              ? `Ask follow-up on ${activeMistake.subject} (${activeMistake.chapter})...`
+              : isCounselor
+              ? "Share what's on your mind..."
+              : 'Ask anything or tap a mistake above...'
+          }
+          className="flex-1 bg-transparent border-none outline-none px-3 text-base sm:text-sm"
+          style={{ color: 'var(--text-1)' }}
+        />
+        <button
+          onClick={handleSend}
+          disabled={!input.trim() || isTyping}
+          className="btn-primary h-10 px-4 text-xs shrink-0"
+        >
+          <Send size={15} />
+        </button>
       </div>
     </div>
   );

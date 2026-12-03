@@ -95,10 +95,12 @@ export default function Profile() {
     setIsDeleting(true);
     try {
       if (user && !user.id.startsWith('guest-')) {
-        // Clear user-linked records in database
+        // Clear user-linked records across all tables
         try { await supabase.from('study_sessions').delete().eq('user_id', user.id); } catch (e) {}
         try { await supabase.from('attendance_subjects').delete().eq('user_id', user.id); } catch (e) {}
         try { await supabase.from('mistake_logs').delete().eq('user_id', user.id); } catch (e) {}
+        try { await supabase.from('tasks').delete().eq('user_id', user.id); } catch (e) {}
+        try { await supabase.from('ai_chat_logs').delete().eq('user_id', user.id); } catch (e) {}
         try { await supabase.from('user_profiles').delete().eq('id', user.id); } catch (e) {}
       }
       // Clear all local storage caches
