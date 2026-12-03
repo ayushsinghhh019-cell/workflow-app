@@ -49,8 +49,17 @@ export function getSpotifyClientId(): string {
   return (process.env.NEXT_PUBLIC_SPOTIFY_CLIENT_ID || '').trim();
 }
 
+/**
+ * Spotify Development Mode blocks OAuth unless the app owner holds Spotify Premium
+ * and caps usage to 5 allowlisted users (Extended Quota is restricted to orgs).
+ * Gate interactive OAuth sign-in behind NEXT_PUBLIC_SPOTIFY_OAUTH_BETA=true so
+ * public users get the reliable curated + custom embed player without 403 errors.
+ */
 export function isSpotifyOAuthConfigured(): boolean {
-  return getSpotifyClientId().length > 10;
+  return (
+    getSpotifyClientId().length > 10 &&
+    process.env.NEXT_PUBLIC_SPOTIFY_OAUTH_BETA === 'true'
+  );
 }
 
 function getRedirectUri(): string {

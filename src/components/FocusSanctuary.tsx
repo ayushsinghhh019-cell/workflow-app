@@ -27,7 +27,6 @@ import {
   SkipBack,
   SkipForward,
   LogOut,
-  ExternalLink,
 } from 'lucide-react';
 import type { PageId } from '@/components/Sidebar';
 import { useTimerStore, AtmosphereId } from '@/store/useTimerStore';
@@ -139,7 +138,6 @@ export default function FocusSanctuary({
   const [nowPlaying, setNowPlaying] = useState<SpotifyNowPlaying | null>(null);
   const [spotifyDeviceId, setSpotifyDeviceId] = useState<string | null>(null);
   const [showEmbedFallback, setShowEmbedFallback] = useState(false);
-  const [showOAuthSetupTip, setShowOAuthSetupTip] = useState(false);
   const sdkPlayerRef = useRef<any>(null);
 
   const idleTimerRef = useRef<NodeJS.Timeout | null>(null);
@@ -364,10 +362,7 @@ export default function FocusSanctuary({
   };
 
   const handleConnectSpotify = async () => {
-    if (!oauthConfigured) {
-      setShowOAuthSetupTip((prev) => !prev);
-      return;
-    }
+    if (!oauthConfigured) return;
     try {
       await startSpotifyLogin();
     } catch (err: any) {
@@ -900,7 +895,7 @@ export default function FocusSanctuary({
                   className="rounded-2xl p-4 border space-y-3"
                   style={{ background: theme.cardBg, borderColor: theme.cardBorder }}
                 >
-                  {/* Header: Connected Profile OR Connect Spotify Button */}
+                  {/* Header: Connected Profile, Beta OAuth CTA, or Clean Public Study Player Badge */}
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     {spotifyUser ? (
                       <div className="flex items-center gap-2.5">
@@ -915,7 +910,7 @@ export default function FocusSanctuary({
                           {spotifyUser.product}
                         </span>
                       </div>
-                    ) : (
+                    ) : oauthConfigured ? (
                       <div className="flex flex-wrap items-center gap-2">
                         <button
                           onClick={handleConnectSpotify}
@@ -927,6 +922,24 @@ export default function FocusSanctuary({
                         </button>
                         <span className="text-[11px]" style={{ color: theme.textSecondary }}>
                           Sign in to load your own playlists &amp; controls
+                        </span>
+                      </div>
+                    ) : (
+                      <div className="flex flex-wrap items-center justify-between gap-2 w-full">
+                        <div className="flex items-center gap-2">
+                          <span className="w-2 h-2 rounded-full bg-[#1DB954]" />
+                          <span className="text-xs font-bold" style={{ color: theme.textPrimary }}>
+                            Spotify Focus Player
+                          </span>
+                          <span
+                            className="text-[10px] font-semibold px-2 py-0.5 rounded-full"
+                            style={{ background: 'rgba(29,185,84,0.14)', color: '#1DB954' }}
+                          >
+                            Instant Playback
+                          </span>
+                        </div>
+                        <span className="text-[11px]" style={{ color: theme.textSecondary }}>
+                          Pick a study mix or paste any Spotify link below
                         </span>
                       </div>
                     )}
@@ -950,29 +963,6 @@ export default function FocusSanctuary({
                       </div>
                     )}
                   </div>
-
-                  {/* Setup Tip if NEXT_PUBLIC_SPOTIFY_CLIENT_ID isn't set yet */}
-                  {showOAuthSetupTip && !oauthConfigured && (
-                    <div
-                      className="p-3 rounded-xl border text-xs space-y-1.5"
-                      style={{
-                        background: theme.isLightSurface ? 'rgba(79,70,229,0.06)' : 'rgba(255,255,255,0.06)',
-                        borderColor: theme.cardBorder,
-                        color: theme.textSecondary,
-                      }}
-                    >
-                      <div className="font-bold flex items-center gap-1.5" style={{ color: theme.textPrimary }}>
-                        <ExternalLink size={13} style={{ color: '#1DB954' }} /> Activate Spotify Sign-In (Founder 2-Min Setup)
-                      </div>
-                      <p>
-                        1. Create an app on <strong>developer.spotify.com/dashboard</strong> and add Redirect URI:{' '}
-                        <code className="font-mono">{typeof window !== 'undefined' ? `${window.location.origin}/` : ''}</code>
-                      </p>
-                      <p>
-                        2. Add <code className="font-mono">NEXT_PUBLIC_SPOTIFY_CLIENT_ID</code> in Vercel &amp; <code className="font-mono">.env.local</code>. Meanwhile, curated &amp; custom playlists below work immediately!
-                      </p>
-                    </div>
-                  )}
 
                   {/* NATIVE CONNECTED PLAYER */}
                   {spotifyUser && !showEmbedFallback ? (
