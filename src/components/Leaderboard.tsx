@@ -65,14 +65,18 @@ export default function Leaderboard() {
 
   const getRankIcon = (index: number) => {
     if (index === 0) return <Crown size={24} className="text-yellow-400 drop-shadow-[0_0_10px_rgba(250,204,21,0.8)]" />;
-    if (index === 1) return <Medal size={24} className="text-gray-300 drop-shadow-[0_0_10px_rgba(209,213,219,0.5)]" />;
+    if (index === 1) return <Medal size={24} className="text-slate-400 drop-shadow-[0_0_10px_rgba(148,163,184,0.45)]" />;
     if (index === 2) return <Medal size={24} className="text-amber-600 drop-shadow-[0_0_10px_rgba(217,119,6,0.5)]" />;
-    return <span className="text-lg font-bold text-white/30 w-6 text-center">{index + 1}</span>;
+    return (
+      <span className="text-lg font-bold w-6 text-center" style={{ color: 'var(--text-3)' }}>
+        {index + 1}
+      </span>
+    );
   };
 
   const getRankStyle = (index: number) => {
     if (index === 0) return 'border-yellow-400/50 bg-yellow-400/10 shadow-[0_0_20px_rgba(250,204,21,0.15)]';
-    if (index === 1) return 'border-gray-300/50 bg-gray-300/10';
+    if (index === 1) return 'border-slate-300/60 bg-slate-300/10';
     if (index === 2) return 'border-amber-600/50 bg-amber-600/10';
     return 'border-white/5 bg-white/5 hover:bg-white/10';
   };
@@ -87,12 +91,13 @@ export default function Leaderboard() {
           transition={{ type: 'spring', stiffness: 200, damping: 15 }}
           className="inline-flex items-center justify-center w-14 h-14 md:w-16 md:h-16 rounded-2xl bg-gradient-to-br from-purple-500 to-cyan-500 mb-4 md:mb-6 shadow-glow-md"
         >
-          <Trophy size={28} className="text-white" />
+          <Trophy size={28} style={{ color: '#FFFFFF' }} />
         </motion.div>
         <motion.h1 
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
-          className="text-3xl md:text-4xl font-extrabold text-transparent bg-clip-text bg-gradient-to-r from-white to-white/60 mb-2 md:mb-3"
+          className="text-3xl md:text-4xl font-extrabold tracking-tight mb-2 md:mb-3"
+          style={{ color: 'var(--text-1)' }}
         >
           Global Arena
         </motion.h1>
@@ -100,7 +105,8 @@ export default function Leaderboard() {
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           transition={{ delay: 0.1 }}
-          className="text-white/50 text-sm md:text-lg max-w-lg mx-auto"
+          className="text-sm md:text-lg max-w-lg mx-auto"
+          style={{ color: 'var(--text-2)' }}
         >
           Compete with students worldwide. Turn your focus into XP and climb the ranks.
         </motion.p>
@@ -144,17 +150,17 @@ export default function Leaderboard() {
                 {/* Info */}
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-2">
-                    <h3 className="font-bold text-white truncate text-sm sm:text-lg">
+                    <h3 className="font-bold truncate text-sm sm:text-lg" style={{ color: 'var(--text-1)' }}>
                       {user.full_name || 'Anonymous Scholar'}
                     </h3>
                     {isCurrentUser && (
-                      <span className="text-[10px] uppercase tracking-wider font-bold bg-purple-500/20 text-purple-300 px-2 py-0.5 rounded-full shrink-0">
+                      <span className="text-[10px] uppercase tracking-wider font-bold bg-purple-500/20 text-purple-400 px-2 py-0.5 rounded-full shrink-0">
                         You
                       </span>
                     )}
                   </div>
                   <div className="flex items-center gap-3 text-xs sm:text-sm mt-0.5 sm:mt-1">
-                    <span className="flex items-center gap-1 text-cyan-400 font-medium">
+                    <span className="flex items-center gap-1 text-cyan-500 font-medium">
                       <Star size={13} /> Level {user.level || 1}
                     </span>
                     {user.current_streak > 0 && (
@@ -167,10 +173,12 @@ export default function Leaderboard() {
 
                 {/* XP */}
                 <div className="text-right shrink-0 ml-2 sm:ml-4">
-                  <div className="text-lg sm:text-2xl font-black text-transparent bg-clip-text bg-gradient-to-r from-purple-400 to-cyan-400 tabular-nums">
+                  <div className="text-lg sm:text-2xl font-black text-transparent bg-clip-text bg-gradient-to-r from-purple-500 to-cyan-500 tabular-nums">
                     {user.xp?.toLocaleString() || 0}
                   </div>
-                  <div className="text-[10px] sm:text-xs text-white/40 font-medium uppercase tracking-wider">XP</div>
+                  <div className="text-[10px] sm:text-xs font-medium uppercase tracking-wider" style={{ color: 'var(--text-3)' }}>
+                    XP
+                  </div>
                 </div>
               </motion.div>
             );
@@ -178,9 +186,9 @@ export default function Leaderboard() {
 
           {users.length === 0 && (
             <div className="text-center p-12 glass-card">
-              <Trophy size={48} className="mx-auto text-white/20 mb-4" />
-              <h3 className="text-xl font-bold text-white/50 mb-2">The Arena is Empty</h3>
-              <p className="text-white/40">Be the first to start a focus session and claim the #1 spot!</p>
+              <Trophy size={48} className="mx-auto mb-4 opacity-30" style={{ color: 'var(--text-2)' }} />
+              <h3 className="text-xl font-bold mb-2" style={{ color: 'var(--text-1)' }}>The Arena is Empty</h3>
+              <p style={{ color: 'var(--text-2)' }}>Be the first to start a focus session and claim the #1 spot!</p>
             </div>
           )}
         </motion.div>
