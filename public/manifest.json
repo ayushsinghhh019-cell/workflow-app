@@ -1,18 +1,24 @@
 {
-  "name": "Work Flow AI",
-  "short_name": "Work Flow",
-  "description": "Cognitive performance and focus operating system for high-stakes students and knowledge workers.",
+  "name": "Study Flow AI",
+  "short_name": "Study Flow",
+  "description": "Cognitive performance and focus operating system for students.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#030014",
-  "theme_color": "#7c3aed",
+  "background_color": "#13161E",
+  "theme_color": "#FAF8F3",
   "orientation": "portrait-primary",
   "icons": [
+    {
+      "src": "/logo.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
     {
       "src": "/icon.svg",
       "sizes": "any",
       "type": "image/svg+xml",
-      "purpose": "any maskable"
+      "purpose": "any"
     }
   ]
 }

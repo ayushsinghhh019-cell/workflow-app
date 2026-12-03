@@ -3,8 +3,8 @@ import Link from 'next/link';
 import { ArrowLeft, Shield, Lock, Eye, Trash2, Mail, CheckCircle2 } from 'lucide-react';
 
 export const metadata: Metadata = {
-  title: 'Privacy Policy — Work Flow AI',
-  description: 'Official Privacy Policy and Data Safety disclosures for Work Flow AI.',
+  title: 'Privacy Policy — Study Flow AI',
+  description: 'Official Privacy Policy and Data Safety disclosures for Study Flow AI.',
 };
 
 export default function PrivacyPolicy() {

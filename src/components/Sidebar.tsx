@@ -58,10 +58,16 @@ export default function Sidebar({ currentPage, setCurrentPage }: SidebarProps) {
       <motion.div
         whileHover={{ scale: 1.08 }}
         whileTap={{ scale: 0.95 }}
-        className="hidden md:flex w-9 h-9 rounded-xl items-center justify-center mb-6 shadow-sm flex-shrink-0 cursor-pointer"
-        style={{ background: 'var(--accent)' }}
+        onClick={() => setCurrentPage('dashboard')}
+        title="Study Flow AI"
+        className="hidden md:flex relative w-9 h-9 rounded-xl items-center justify-center mb-6 shadow-sm flex-shrink-0 cursor-pointer overflow-hidden"
+        style={{ background: '#13161E' }}
       >
-        <Zap size={18} className="text-white" fill="white" />
+        <img
+          src="/logo.png"
+          alt="Study Flow AI"
+          className="w-full h-full object-cover"
+        />
         {isActive && currentPage !== 'timer' && (
           <motion.div
             initial={{ scale: 0 }}

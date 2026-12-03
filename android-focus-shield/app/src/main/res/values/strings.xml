@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Study Flow AI</string>
+    <string name="app_tagline">Take control of your attention.</string>
+    <string name="channel_timer_name">Active Focus Session</string>
+    <string name="channel_timer_desc">Ongoing countdown timer and Focus Shield status.</string>
+    <string name="channel_alerts_name">Focus Reminders</string>
+    <string name="channel_alerts_desc">Session completion alerts and gentle distraction reminders.</string>
+</resources>

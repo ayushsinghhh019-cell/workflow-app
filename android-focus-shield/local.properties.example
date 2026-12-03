@@ -1,0 +1,6 @@
+# Copy to local.properties (gitignored) before building in Android Studio.
+# Never commit real credentials or keystore secrets to version control.
+sdk.dir=C\:\\Users\\Hp\\AppData\\Local\\Android\\Sdk
+SUPABASE_URL=https://your-project.supabase.co
+SUPABASE_ANON_KEY=your-supabase-anon-key
+STUDYFLOW_WEB_BASE_URL=https://studyflow-silk-three.vercel.app

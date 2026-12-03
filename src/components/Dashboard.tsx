@@ -11,6 +11,7 @@ import {
   Clock,
   CheckCircle2,
   Swords,
+  Shield,
 } from 'lucide-react';
 import { PageId } from '@/components/Sidebar';
 import { useState, useEffect, useMemo } from 'react';
@@ -156,7 +157,7 @@ export default function Dashboard({ setCurrentPage }: { setCurrentPage: (p: Page
       {/* ── SIMPLE WELCOME ── */}
       <motion.header variants={item} className="flex flex-wrap items-end justify-between gap-4 pr-11 md:pr-0">
         <div>
-          <p className="section-eyebrow">Work Flow AI</p>
+          <p className="section-eyebrow">Study Flow AI</p>
           <h1 className="page-title mt-1">
             {greeting()}
             {userName ? `, ${userName}` : ''}
@@ -377,16 +378,32 @@ export default function Dashboard({ setCurrentPage }: { setCurrentPage: (p: Page
             </button>
           </div>
           <div className="divide-y" style={{ borderColor: 'var(--border-subtle)' }}>
-            {recentList.map((s) => (
+            {recentList.map((s) => {
+              const isFocusShield = Boolean(s.session_type?.startsWith('Focus Shield'));
+              return (
               <div key={s.id} className="py-2.5 flex items-center justify-between gap-3">
                 <div className="flex items-center gap-2.5 min-w-0">
-                  <CheckCircle2 size={15} style={{ color: 'var(--color-success)' }} className="shrink-0" />
+                  {isFocusShield ? (
+                    <Shield size={15} style={{ color: 'var(--accent)' }} className="shrink-0" />
+                  ) : (
+                    <CheckCircle2 size={15} style={{ color: 'var(--color-success)' }} className="shrink-0" />
+                  )}
                   <div className="min-w-0">
-                    <div className="text-sm font-semibold truncate" style={{ color: 'var(--text-1)' }}>
-                      {s.subject}
-                      {s.session_type && s.session_type.includes('·')
-                        ? ` — ${s.session_type.split('·').slice(1).join('·').trim()}`
-                        : ''}
+                    <div className="text-sm font-semibold truncate flex items-center gap-2" style={{ color: 'var(--text-1)' }}>
+                      <span className="truncate">
+                        {s.subject}
+                        {s.session_type && s.session_type.includes('·')
+                          ? ` — ${s.session_type.split('·').slice(1).join('·').trim()}`
+                          : ''}
+                      </span>
+                      {isFocusShield && (
+                        <span
+                          className="text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0"
+                          style={{ background: 'var(--accent-soft, rgba(49,46,129,0.1))', color: 'var(--accent)' }}
+                        >
+                          Focus Shield
+                        </span>
+                      )}
                     </div>
                     <div className="text-xs" style={{ color: 'var(--text-3)' }}>
                       {new Date(s.created_at).toLocaleDateString([], { month: 'short', day: 'numeric' })} ·{' '}
@@ -398,7 +415,8 @@ export default function Dashboard({ setCurrentPage }: { setCurrentPage: (p: Page
                   {s.duration_minutes}m
                 </span>
               </div>
-            ))}
+              );
+            })}
           </div>
         </motion.section>
       )}

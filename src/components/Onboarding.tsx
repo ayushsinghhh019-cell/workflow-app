@@ -208,7 +208,7 @@ export default function Onboarding({ userId, onComplete }: OnboardingProps) {
             </button>
           ) : (
             <span className="text-xs font-bold uppercase tracking-widest" style={{ color: 'var(--accent)' }}>
-              Work Flow AI
+              Study Flow AI
             </span>
           )}
         </div>
@@ -230,16 +230,15 @@ export default function Onboarding({ userId, onComplete }: OnboardingProps) {
               transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
               className="flex flex-col items-center text-center max-w-md w-full"
             >
-              <div
-                className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl flex items-center justify-center mb-6 shadow-md"
-                style={{ background: 'var(--accent-grad)' }}
-              >
-                <Rocket size={32} className="text-white" />
-              </div>
+              <img
+                src="/logo.png"
+                alt="Study Flow AI"
+                className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl object-cover mb-6 shadow-md"
+              />
 
               <h1 className="text-3xl sm:text-4xl font-bold mb-2.5" style={{ color: 'var(--text-1)' }}>
                 Welcome to{' '}
-                <span className="glow-text">Work Flow AI</span>
+                <span className="glow-text">Study Flow AI</span>
               </h1>
               <p className="text-sm sm:text-base mb-8" style={{ color: 'var(--text-2)' }}>
                 Your AI-powered cognitive performance OS. Let&apos;s personalize your workspace in 30 seconds.

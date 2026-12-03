@@ -6,20 +6,21 @@ const BASE_URL = 'https://studyflow-silk-three.vercel.app';
 export const metadata: Metadata = {
   metadataBase: new URL(BASE_URL),
   title: {
-    default: 'Work Flow AI — Cognitive Performance & Focus Operating System',
-    template: '%s | Work Flow AI',
+    default: 'Study Flow AI — Cognitive Performance & Focus Operating System',
+    template: '%s | Study Flow AI',
   },
   description:
-    'The all-in-one performance operating system for high-stakes students (JEE, NEET, CBSE, UPSC) and deep-work professionals. Features AI Error Matrix, Focus Duel 1v1, Zen lock timer, and Bunk Meter attendance optimizer.',
+    'The all-in-one performance operating system for students. Features Focus Sanctuary, Focus Shield, Mistake Vault, Focus Duel, Planner, AI Tutor, and Attendance Intelligence.',
   keywords: [
-    'Work Flow AI',
+    'Study Flow AI',
+    'StudyFlow AI',
+    'Focus Shield',
     'study timer',
     'JEE study planner',
     'NEET focus app',
     'UPSC study tracker',
-    'AI mistake notebook',
-    'attendance tracker bunk meter',
-    'pomodoro focus duel',
+    'AI mistake vault',
+    'attendance intelligence',
     'student productivity OS',
   ],
   authors: [{ name: 'Ayush Raj' }],
@@ -41,23 +42,23 @@ export const metadata: Metadata = {
     type: 'website',
     locale: 'en_IN',
     url: BASE_URL,
-    siteName: 'Work Flow AI',
-    title: 'Work Flow AI — Cognitive Performance & Focus Operating System',
+    siteName: 'Study Flow AI',
+    title: 'Study Flow AI — Cognitive Performance & Focus Operating System',
     description:
-      'Gamified study OS for JEE, NEET, CBSE & UPSC aspirants. AI Error Matrix, 1v1 Focus Duels, Zen Lock Timer, and Bunk Meter.',
+      'Focus operating system for JEE, NEET, CBSE & UPSC aspirants. Focus Sanctuary, Mistake Vault, 1v1 Focus Duels, and Attendance Intelligence.',
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'Work Flow AI — Cognitive Performance & Focus Operating System',
+    title: 'Study Flow AI — Cognitive Performance & Focus Operating System',
     description:
-      'Gamified study OS for JEE, NEET, CBSE & UPSC aspirants. AI Error Matrix, 1v1 Focus Duels, Zen Lock Timer, and Bunk Meter.',
+      'Focus operating system for JEE, NEET, CBSE & UPSC aspirants. Focus Sanctuary, Mistake Vault, 1v1 Focus Duels, and Attendance Intelligence.',
   },
   verification: {
     google: 'fukK6CEDgdBXraDhDAQzLm4EKnq_wC9h-i78swZVbBA',
   },
   manifest: '/manifest.json',
   icons: {
-    icon: '/icon.svg',
+    icon: '/logo.png',
     apple: '/icon.svg',
   },
   applicationName: 'Work Flow AI',

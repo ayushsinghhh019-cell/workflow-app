@@ -229,14 +229,13 @@ export default function Auth({ onAuthSuccess }: { onAuthSuccess: (session: any) 
 
         {/* Logo */}
         <div className="flex items-center gap-3 relative z-10">
-          <div
-            className="w-10 h-10 rounded-xl flex items-center justify-center shadow-sm"
-            style={{ background: 'var(--accent)' }}
-          >
-            <Zap size={20} className="text-white" fill="white" />
-          </div>
+          <img
+            src="/logo.png"
+            alt="Study Flow AI"
+            className="w-10 h-10 rounded-xl object-cover shadow-sm"
+          />
           <div>
-            <span className="text-base font-bold" style={{ color: 'var(--text-1)' }}>Work Flow AI</span>
+            <span className="text-base font-bold" style={{ color: 'var(--text-1)' }}>Study Flow AI</span>
             <span
               className="ml-2 text-[10px] font-semibold uppercase tracking-widest px-1.5 py-0.5 rounded"
               style={{ background: 'var(--accent-subtle)', color: 'var(--accent)' }}
@@ -304,12 +303,14 @@ export default function Auth({ onAuthSuccess }: { onAuthSuccess: (session: any) 
           {/* Mobile header */}
           <div className="lg:hidden flex items-center justify-between mb-6">
             <div className="flex items-center gap-2.5">
-              <div className="w-9 h-9 rounded-xl flex items-center justify-center shadow-sm" style={{ background: 'var(--accent)' }}>
-                <Zap size={17} className="text-white" fill="white" />
-              </div>
+              <img
+                src="/logo.png"
+                alt="Study Flow AI"
+                className="w-9 h-9 rounded-xl object-cover shadow-sm"
+              />
               <div>
                 <span className="font-bold text-sm block leading-tight" style={{ color: 'var(--text-1)' }}>
-                  Work Flow AI
+                  Study Flow AI
                 </span>
                 <span className="text-[11px]" style={{ color: 'var(--text-3)' }}>
                   Focus Operating System

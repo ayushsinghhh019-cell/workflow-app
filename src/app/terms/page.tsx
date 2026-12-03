@@ -3,8 +3,8 @@ import Link from 'next/link';
 import { ArrowLeft, BookOpen, ShieldCheck, AlertCircle } from 'lucide-react';
 
 export const metadata: Metadata = {
-  title: 'Terms of Service — Work Flow AI',
-  description: 'Official Terms of Service for Work Flow AI.',
+  title: 'Terms of Service — Study Flow AI',
+  description: 'Official Terms of Service for Study Flow AI.',
 };
 
 export default function TermsOfService() {
