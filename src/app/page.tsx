@@ -305,14 +305,13 @@ export default function Home() {
         className="min-h-screen flex flex-col items-center justify-center gap-4"
         style={{ background: 'var(--surface-0)', color: 'var(--text-1)' }}
       >
-        <div
-          className="w-11 h-11 rounded-xl flex items-center justify-center text-lg font-bold text-white shadow-sm animate-pulse"
-          style={{ background: 'var(--accent)' }}
-        >
-          W
-        </div>
+        <img
+          src="/logo.png"
+          alt="Study Flow AI"
+          className="w-12 h-12 rounded-2xl object-cover shadow-sm animate-pulse"
+        />
         <div className="text-xs font-medium tracking-wider uppercase" style={{ color: 'var(--text-3)' }}>
-          Loading Work Flow AI...
+          Loading Study Flow AI...
         </div>
       </div>
     );

@@ -15,6 +15,135 @@ interface Message {
 
 type AiMode = 'academic' | 'counselor';
 
+function cleanMathNotation(expr: string): string {
+  return expr
+    .replace(/\\text\{([^}]*)\}/g, '$1')
+    .replace(/\\frac\{([^}]*)\}\{([^}]*)\}/g, '($1)/($2)')
+    .replace(/\\sum/g, 'Σ')
+    .replace(/\\int/g, '∫')
+    .replace(/\\alpha/g, 'α')
+    .replace(/\\beta/g, 'β')
+    .replace(/\\gamma/g, 'γ')
+    .replace(/\\theta/g, 'θ')
+    .replace(/\\omega/g, 'ω')
+    .replace(/\\Delta/g, 'Δ')
+    .replace(/\\pi/g, 'π')
+    .replace(/\\times/g, '×')
+    .replace(/\\cdot/g, '·')
+    .replace(/\\to/g, '→')
+    .replace(/\\approx/g, '≈')
+    .replace(/\\leq/g, '≤')
+    .replace(/\\geq/g, '≥')
+    .replace(/\\neq/g, '≠')
+    .replace(/\\sin/g, 'sin')
+    .replace(/\\cos/g, 'cos')
+    .replace(/\\tan/g, 'tan')
+    .replace(/\\([a-zA-Z]+)/g, '$1')
+    .replace(/[{}]/g, '');
+}
+
+function renderInlineTokens(text: string): React.ReactNode[] {
+  const tokenRegex = /(\$\$[^$]+\$\$|\$[^$\n]+\$|\*\*[^*]+\*\*|\*[^*\n]+\*|`[^`]+`)/g;
+  const parts: React.ReactNode[] = [];
+  let lastIndex = 0;
+  let match: RegExpExecArray | null;
+  let key = 0;
+
+  while ((match = tokenRegex.exec(text)) !== null) {
+    if (match.index > lastIndex) {
+      parts.push(text.slice(lastIndex, match.index));
+    }
+    const token = match[0];
+    if (token.startsWith('$$') && token.endsWith('$$')) {
+      parts.push(
+        <span
+          key={key++}
+          className="inline-block font-mono text-[13px] px-2 py-0.5 my-0.5 rounded-md"
+          style={{ background: 'var(--surface-3)', color: 'var(--accent)' }}
+        >
+          {cleanMathNotation(token.slice(2, -2).trim())}
+        </span>
+      );
+    } else if (token.startsWith('$') && token.endsWith('$')) {
+      parts.push(
+        <span
+          key={key++}
+          className="font-mono text-[13px] px-1 py-0.5 rounded"
+          style={{ background: 'var(--surface-3)', color: 'var(--text-1)' }}
+        >
+          {cleanMathNotation(token.slice(1, -1).trim())}
+        </span>
+      );
+    } else if (token.startsWith('**') && token.endsWith('**')) {
+      parts.push(
+        <strong key={key++} className="font-bold" style={{ color: 'var(--text-1)' }}>
+          {token.slice(2, -2)}
+        </strong>
+      );
+    } else if (token.startsWith('*') && token.endsWith('*')) {
+      parts.push(<em key={key++}>{token.slice(1, -1)}</em>);
+    } else if (token.startsWith('`') && token.endsWith('`')) {
+      parts.push(
+        <code
+          key={key++}
+          className="font-mono text-xs px-1.5 py-0.5 rounded"
+          style={{ background: 'var(--surface-3)' }}
+        >
+          {token.slice(1, -1)}
+        </code>
+      );
+    }
+    lastIndex = tokenRegex.lastIndex;
+  }
+
+  if (lastIndex < text.length) {
+    parts.push(text.slice(lastIndex));
+  }
+  return parts;
+}
+
+function FormattedTutorText({ content }: { content: string }) {
+  const lines = content.split('\n');
+  return (
+    <div className="space-y-1.5">
+      {lines.map((rawLine, idx) => {
+        const line = rawLine.trim();
+        if (!line) return <div key={idx} className="h-1" />;
+        if (/^(-{3,}|\*{3,})$/.test(line)) {
+          return <hr key={idx} className="my-2 border-t" style={{ borderColor: 'var(--border-default)' }} />;
+        }
+        const hMatch = line.match(/^#{1,3}\s+(.+)$/);
+        if (hMatch) {
+          return (
+            <h4 key={idx} className="text-sm font-bold pt-1" style={{ color: 'var(--accent)' }}>
+              {renderInlineTokens(hMatch[1])}
+            </h4>
+          );
+        }
+        const bulletMatch = line.match(/^[-*]\s+(.+)$/);
+        if (bulletMatch) {
+          return (
+            <div key={idx} className="flex gap-2 pl-1">
+              <span style={{ color: 'var(--accent)' }}>•</span>
+              <span className="flex-1">{renderInlineTokens(bulletMatch[1])}</span>
+            </div>
+          );
+        }
+        const numMatch = line.match(/^(\d+\.)\s+(.+)$/);
+        if (numMatch) {
+          return (
+            <div key={idx} className="flex gap-2 pl-1">
+              <span className="font-bold shrink-0" style={{ color: 'var(--accent)' }}>{numMatch[1]}</span>
+              <span className="flex-1">{renderInlineTokens(numMatch[2])}</span>
+            </div>
+          );
+        }
+        return <p key={idx}>{renderInlineTokens(rawLine)}</p>;
+      })}
+    </div>
+  );
+}
+
 export default function AiTutor() {
   const { user, tutorMistakeDraft, openTutorWithMistake } = useTimerStore();
   const { mistakes, fetchMistakes } = useMistakeStore();
@@ -160,7 +289,7 @@ export default function AiTutor() {
           </div>
           <div>
             <h1 className="text-lg sm:text-xl font-bold" style={{ color: 'var(--text-1)' }}>
-              {isCounselor ? 'StudyFlow Counselor' : 'StudyFlow AI Tutor'}
+              {isCounselor ? 'Study Flow Counselor' : 'Study Flow AI Tutor'}
             </h1>
             <p className="text-xs sm:text-sm" style={{ color: 'var(--text-2)' }}>
               {isCounselor
@@ -303,14 +432,18 @@ export default function AiTutor() {
                 {msg.role === 'user' ? <User size={15} /> : isCounselor ? <Heart size={15} /> : <Bot size={15} />}
               </div>
               <div
-                className="max-w-[82%] rounded-2xl p-3.5 sm:p-4 text-sm leading-relaxed whitespace-pre-wrap border"
+                className="max-w-[82%] rounded-2xl p-3.5 sm:p-4 text-sm leading-relaxed border"
                 style={{
                   background: msg.role === 'user' ? 'var(--accent)' : 'var(--surface-2)',
                   borderColor: msg.role === 'user' ? 'var(--accent)' : 'var(--border-default)',
                   color: msg.role === 'user' ? '#ffffff' : 'var(--text-1)',
                 }}
               >
-                {msg.content}
+                {msg.role === 'ai' ? (
+                  <FormattedTutorText content={msg.content} />
+                ) : (
+                  <span className="whitespace-pre-wrap">{msg.content}</span>
+                )}
               </div>
             </motion.div>
           ))

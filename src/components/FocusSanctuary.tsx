@@ -194,7 +194,7 @@ export default function FocusSanctuary({
       if (!SpotifySDK?.Player) return;
 
       const player = new SpotifySDK.Player({
-        name: 'Work Flow AI — Focus Studio',
+        name: 'Study Flow AI — Focus Studio',
         getOAuthToken: async (cb: (t: string) => void) => {
           const fresh = await getValidSpotifyToken();
           if (fresh) cb(fresh);
@@ -946,7 +946,7 @@ export default function FocusSanctuary({
                             </div>
                             <div className="text-[11px] truncate" style={{ color: theme.textSecondary }}>
                               {nowPlaying?.artist_name ||
-                                (spotifyDeviceId ? 'Work Flow Web Player Ready' : 'Uses active Spotify app or Web SDK')}
+                                (spotifyDeviceId ? 'Study Flow Web Player Ready' : 'Uses active Spotify app or Web SDK')}
                             </div>
                           </div>
                         </div>

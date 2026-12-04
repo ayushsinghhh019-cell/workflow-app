@@ -128,7 +128,7 @@ export default function FoundersHub({ setCurrentPage }: FoundersHubProps) {
                       </span>
                     </div>
                     <p className="text-xs sm:text-sm font-medium" style={{ color: 'var(--text-3)' }}>
-                      Building Work Flow AI for 30M+ Indian Students
+                      Building Study Flow AI for 30M+ Indian Students
                     </p>
                   </div>
                 </div>
@@ -183,7 +183,7 @@ export default function FoundersHub({ setCurrentPage }: FoundersHubProps) {
                       style={{ background: 'var(--surface-2)', borderColor: 'var(--border-default)' }}
                     >
                       <h3 className="text-base font-bold mb-3 flex items-center gap-2" style={{ color: 'var(--text-1)' }}>
-                        <Sparkles size={16} style={{ color: 'var(--accent)' }} /> Why I&apos;m Building Work Flow AI
+                        <Sparkles size={16} style={{ color: 'var(--accent)' }} /> Why I&apos;m Building Study Flow AI
                       </h3>
                       <div className="text-sm leading-relaxed space-y-3" style={{ color: 'var(--text-2)' }}>
                         <p>
@@ -193,7 +193,7 @@ export default function FoundersHub({ setCurrentPage }: FoundersHubProps) {
                           Generic tools weren&apos;t built for Indian exam prep—they don&apos;t solve mock test mistake analysis, the 75% attendance anxiety, or staying focused without switching tabs.
                         </p>
                         <p>
-                          So I built <strong>Work Flow AI</strong> — a personal operating system designed around real student pain points: Error Matrix, The Bunk Meter, Focus Duel, and Zen Lock.
+                          So I built <strong>Study Flow AI</strong> — a personal operating system designed around real student pain points: Mistake Vault, Attendance Intelligence, Focus Duel, Focus Studio, and Android Focus Shield.
                         </p>
                       </div>
                     </div>
@@ -225,14 +225,14 @@ export default function FoundersHub({ setCurrentPage }: FoundersHubProps) {
                 {activeTab === 'launcher' && (
                   <div className="space-y-3">
                     <p className="text-sm" style={{ color: 'var(--text-2)' }}>
-                      Jump directly to any module in Work Flow AI:
+                      Jump directly to any module in Study Flow AI:
                     </p>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       {[
                         { id: 'focus', title: 'Focus Mode (Zen Lock)', desc: 'Fullscreen distraction shield', icon: Target, color: '#0284c7' },
-                        { id: 'mistake_book', title: 'Error Matrix', desc: 'Spaced repetition & AI rules', icon: BookMarked, color: '#7c3aed' },
-                        { id: 'attendance', title: 'The Bunk Meter', desc: '75% attendance calculator', icon: CalendarCheck, color: '#059669' },
-                        { id: 'planner', title: 'AI Task Planner', desc: 'Daily study schedule', icon: Calendar, color: '#2563eb' },
+                        { id: 'mistake_book', title: 'Mistake Vault', desc: 'Spaced repetition & AI rules', icon: BookMarked, color: '#7c3aed' },
+                        { id: 'attendance', title: 'Attendance Intelligence', desc: '75% planner & what-if simulator', icon: CalendarCheck, color: '#059669' },
+                        { id: 'planner', title: 'Daily Planner', desc: 'Tasks connected to your focus timer', icon: Calendar, color: '#2563eb' },
                         { id: 'insights', title: 'Study Analytics', desc: 'Weekly focus telemetry', icon: BarChart3, color: '#d97706' },
                         { id: 'leaderboard', title: 'Leaderboard', desc: 'Live XP ranking', icon: Trophy, color: '#e11d48' },
                       ].map((item) => (
@@ -363,13 +363,13 @@ export default function FoundersHub({ setCurrentPage }: FoundersHubProps) {
                     </div>
                     <div className="text-sm leading-relaxed space-y-2.5" style={{ color: 'var(--text-2)' }}>
                       <p>
-                        <strong>Product:</strong> Work Flow AI is a cognitive performance OS combining deep focus lock-in, AI error analysis, attendance planning, and 1v1 accountability duels.
+                        <strong>Product:</strong> Study Flow AI is a cognitive performance OS combining deep focus lock-in, Mistake Vault spaced repetition, attendance planning, 1v1 accountability duels, and Android Focus Shield.
                       </p>
                       <p>
                         <strong>Market:</strong> 30M+ JEE, NEET, CBSE, and competitive exam students in India.
                       </p>
                       <p>
-                        <strong>Business Model:</strong> Freemium B2C (₹199/mo Pro Tier for unlimited AI Insights &amp; Error Matrix scanning).
+                        <strong>Business Model:</strong> Freemium B2C (₹199/mo Pro Tier for unlimited AI Insights &amp; Mistake Vault scanning).
                       </p>
                     </div>
                   </div>
@@ -385,7 +385,7 @@ export default function FoundersHub({ setCurrentPage }: FoundersHubProps) {
                   color: 'var(--text-3)',
                 }}
               >
-                <span>Work Flow AI • Built by Ayush Raj</span>
+                <span>Study Flow AI • Built by Ayush Raj</span>
                 <span className="font-semibold" style={{ color: 'var(--accent)' }}>
                   Turn your time into progress.
                 </span>

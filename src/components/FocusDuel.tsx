@@ -286,7 +286,7 @@ export default function FocusDuel({ initialRoomCode }: FocusDuelProps) {
   const handleCopyInvite = () => {
     const inviteUrl = `${window.location.origin}/?duel=${roomCode}`;
     navigator.clipboard.writeText(
-      `Join my ${selectedDuration}m Focus Duel (${selectedSubject}) on Work Flow AI!\nRoom: ${roomCode}\nLink: ${inviteUrl}`
+      `Join my ${selectedDuration}m Focus Duel (${selectedSubject}) on Study Flow AI!\nRoom: ${roomCode}\nLink: ${inviteUrl}`
     );
     setCopiedLink(true);
     setTimeout(() => setCopiedLink(false), 2400);
@@ -295,7 +295,7 @@ export default function FocusDuel({ initialRoomCode }: FocusDuelProps) {
 
   const handleWhatsAppShare = () => {
     const inviteUrl = `${window.location.origin}/?duel=${roomCode}`;
-    const msg = `Join my ${selectedDuration}m Focus Duel on Work Flow AI! Room ${roomCode}: ${inviteUrl}`;
+    const msg = `Join my ${selectedDuration}m Focus Duel on Study Flow AI! Room ${roomCode}: ${inviteUrl}`;
     window.open(`https://api.whatsapp.com/send?text=${encodeURIComponent(msg)}`, '_blank');
   };
 

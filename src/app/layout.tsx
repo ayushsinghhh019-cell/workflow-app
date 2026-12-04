@@ -61,11 +61,11 @@ export const metadata: Metadata = {
     icon: '/logo.png',
     apple: '/icon.svg',
   },
-  applicationName: 'Work Flow AI',
+  applicationName: 'Study Flow AI',
   appleWebApp: {
     capable: true,
     statusBarStyle: 'black-translucent',
-    title: 'Work Flow AI',
+    title: 'Study Flow AI',
   },
 };
 

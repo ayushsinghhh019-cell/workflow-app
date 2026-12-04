@@ -39,8 +39,8 @@ export function useNotifications() {
 
     // 1. Evening study reminder — 7:00 PM
     scheduleDailyNotification(KEYS.EVENING_REMINDER, 19, 0, {
-      title: '📚 Study session time, Ayush!',
-      body: 'Your daily study goal is waiting. Open Work Flow AI and lock in.',
+      title: '📚 Time for your focus session!',
+      body: 'Your daily study goal is waiting. Open Study Flow AI and lock in.',
       tag: KEYS.EVENING_REMINDER,
     });
 

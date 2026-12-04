@@ -16,7 +16,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ArrowForward
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.MaterialTheme
@@ -237,7 +237,7 @@ fun SessionConfigScreen(
 
         PrimaryActionButton(
             text = "Choose Allowed Applications",
-            icon = Icons.Rounded.ArrowForward,
+            icon = Icons.AutoMirrored.Rounded.ArrowForward,
             onClick = onNextSelectApps
         )
 
