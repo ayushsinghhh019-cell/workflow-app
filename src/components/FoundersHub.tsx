@@ -6,9 +6,7 @@ import { PageId } from '@/components/Sidebar';
 import {
   X,
   ExternalLink,
-  Twitter,
   Linkedin,
-  Instagram,
   Mail,
   Copy,
   Check,
@@ -23,7 +21,7 @@ export default function FoundersHub({}: FoundersHubProps) {
   const [copiedEmail, setCopiedEmail] = useState(false);
 
   const handleCopyEmail = () => {
-    navigator.clipboard.writeText('ayushraj.builds@gmail.com');
+    navigator.clipboard.writeText('workflowai070@gmail.com');
     setCopiedEmail(true);
     setTimeout(() => setCopiedEmail(false), 2000);
   };
@@ -127,25 +125,7 @@ export default function FoundersHub({}: FoundersHubProps) {
                 </p>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <a
-                    href="https://x.com"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="card-hover p-4 flex items-center justify-between"
-                  >
-                    <div className="flex items-center gap-3">
-                      <div className="w-10 h-10 rounded-xl bg-black flex items-center justify-center text-white">
-                        <Twitter size={18} />
-                      </div>
-                      <div>
-                        <div className="font-bold text-sm" style={{ color: 'var(--text-1)' }}>X (Twitter)</div>
-                        <div className="text-xs" style={{ color: 'var(--text-3)' }}>Build in public updates</div>
-                      </div>
-                    </div>
-                    <ExternalLink size={15} style={{ color: 'var(--text-3)' }} />
-                  </a>
-
-                  <a
-                    href="https://linkedin.com"
+                    href="https://www.linkedin.com/in/ayush-raj-730935419"
                     target="_blank"
                     rel="noopener noreferrer"
                     className="card-hover p-4 flex items-center justify-between"
@@ -157,24 +137,6 @@ export default function FoundersHub({}: FoundersHubProps) {
                       <div>
                         <div className="font-bold text-sm" style={{ color: 'var(--text-1)' }}>LinkedIn</div>
                         <div className="text-xs" style={{ color: 'var(--text-3)' }}>Founder profile</div>
-                      </div>
-                    </div>
-                    <ExternalLink size={15} style={{ color: 'var(--text-3)' }} />
-                  </a>
-
-                  <a
-                    href="https://instagram.com"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="card-hover p-4 flex items-center justify-between"
-                  >
-                    <div className="flex items-center gap-3">
-                      <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-amber-500 via-rose-500 to-purple-600 flex items-center justify-center text-white">
-                        <Instagram size={18} />
-                      </div>
-                      <div>
-                        <div className="font-bold text-sm" style={{ color: 'var(--text-1)' }}>Instagram</div>
-                        <div className="text-xs" style={{ color: 'var(--text-3)' }}>Behind the scenes</div>
                       </div>
                     </div>
                     <ExternalLink size={15} style={{ color: 'var(--text-3)' }} />
@@ -194,7 +156,7 @@ export default function FoundersHub({}: FoundersHubProps) {
                       <div className="min-w-0">
                         <div className="font-bold text-sm" style={{ color: 'var(--text-1)' }}>Email Founder</div>
                         <div className="text-xs font-mono truncate" style={{ color: 'var(--accent)' }}>
-                          ayushraj.builds@gmail.com
+                          workflowai070@gmail.com
                         </div>
                       </div>
                     </div>
