@@ -1,10 +1,55 @@
 /**
- * Work Flow AI — Native Browser Notification Service
- * Handles permission, sending, and scheduling of browser notifications.
- * Works when the tab is open (foreground) or backgrounded.
+ * Study Flow AI — Native Browser Notification Service
+ * Handles permission, user preferences, sending, and scheduling of browser notifications.
+ * Works while a Study Flow AI tab is open (foreground or background tab).
  */
 
-export type NotifIcon = '/icon.svg';
+export type NotifIcon = '/logo.png';
+
+export interface NotificationPrefs {
+  enabled: boolean;
+  timerAlerts: boolean;
+  morningCheckin: boolean;
+  eveningReminder: boolean;
+  streakGuard: boolean;
+}
+
+export const DEFAULT_NOTIFICATION_PREFS: NotificationPrefs = {
+  enabled: true,
+  timerAlerts: true,
+  morningCheckin: true,
+  eveningReminder: true,
+  streakGuard: true,
+};
+
+const PREFS_STORAGE_KEY = 'workflow_notifications_prefs_v1';
+export const NOTIF_PREFS_EVENT = 'studyflow-notif-prefs-changed';
+
+export function getNotificationPrefs(): NotificationPrefs {
+  if (typeof window === 'undefined') return { ...DEFAULT_NOTIFICATION_PREFS };
+  try {
+    const raw = localStorage.getItem(PREFS_STORAGE_KEY);
+    if (!raw) return { ...DEFAULT_NOTIFICATION_PREFS };
+    const parsed = JSON.parse(raw);
+    return {
+      ...DEFAULT_NOTIFICATION_PREFS,
+      ...(typeof parsed === 'object' && parsed !== null ? parsed : {}),
+    };
+  } catch {
+    return { ...DEFAULT_NOTIFICATION_PREFS };
+  }
+}
+
+export function saveNotificationPrefs(patch: Partial<NotificationPrefs>): NotificationPrefs {
+  const next = { ...getNotificationPrefs(), ...patch };
+  if (typeof window !== 'undefined') {
+    try {
+      localStorage.setItem(PREFS_STORAGE_KEY, JSON.stringify(next));
+      window.dispatchEvent(new CustomEvent(NOTIF_PREFS_EVENT, { detail: next }));
+    } catch {}
+  }
+  return next;
+}
 
 /** Request browser notification permission. Returns the granted status. */
 export async function requestNotificationPermission(): Promise<boolean> {
@@ -35,27 +80,35 @@ export interface SendNotifOptions {
   tag?: string;        // Collapses duplicate notifs with same tag
   renotify?: boolean;  // Re-alert even if same tag exists
   silent?: boolean;
+  category?: 'timer' | 'reminder' | 'test';
 }
 
 /** Fire a native browser notification immediately. Returns the Notification instance or null. */
 export function sendNotification(opts: SendNotifOptions): Notification | null {
   if (!isNotificationGranted()) return null;
+
+  const prefs = getNotificationPrefs();
+  if (opts.category !== 'test') {
+    if (!prefs.enabled) return null;
+    if (opts.category === 'timer' && !prefs.timerAlerts) return null;
+  }
+
   try {
     const options: NotificationOptions = {
       body: opts.body,
-      icon: opts.icon ?? '/icon.svg',
-      badge: opts.badge ?? '/icon.svg',
+      icon: opts.icon ?? '/logo.png',
+      badge: opts.badge ?? '/logo.png',
       tag: opts.tag,
       silent: opts.silent,
     };
     // renotify requires a tag; add only if supported
     if (opts.renotify && opts.tag) {
-      (options as any).renotify = true;
+      (options as NotificationOptions & { renotify?: boolean }).renotify = true;
     }
     const notif = new Notification(opts.title, options);
     return notif;
   } catch (e) {
-    console.warn('[WF Notifications] Failed to send:', e);
+    console.warn('[Study Flow Notifications] Failed to send:', e);
     return null;
   }
 }
@@ -83,22 +136,28 @@ function msUntil(hour: number, minute: number): number {
 
 /**
  * Schedule a recurring daily notification at a specific time (HH:MM).
- * Re-schedules itself each day. Use the returned key to cancel.
+ * Re-schedules itself each day. Optional shouldSend guard can skip a trigger dynamically.
  */
 export function scheduleDailyNotification(
   key: string,
   hour: number,
   minute: number,
   opts: SendNotifOptions,
+  shouldSend?: () => boolean,
 ): void {
   cancelScheduledNotification(key); // Prevent duplicates
 
   const fireAndReschedule = () => {
-    sendNotification(opts);
-    // Reschedule for the next day (24h later)
-    const nextMs = msUntil(hour, minute);
-    const timerId = setTimeout(fireAndReschedule, nextMs);
-    scheduledNotifs.set(key, { timerId, targetHour: hour, targetMinute: minute });
+    try {
+      if (!shouldSend || shouldSend()) {
+        sendNotification({ ...opts, category: opts.category ?? 'reminder' });
+      }
+    } finally {
+      // Reschedule for the next day (24h later)
+      const nextMs = msUntil(hour, minute);
+      const timerId = setTimeout(fireAndReschedule, nextMs);
+      scheduledNotifs.set(key, { timerId, targetHour: hour, targetMinute: minute });
+    }
   };
 
   const ms = msUntil(hour, minute);

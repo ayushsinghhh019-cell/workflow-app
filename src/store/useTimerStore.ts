@@ -500,6 +500,7 @@ export const useTimerStore = create<TimerState>((set, get) => ({
         body: 'Refreshed and ready — start your next Focus block!',
         tag: 'wf_timer_done',
         renotify: true,
+        category: 'timer',
       });
       set({ timeLeft: state.initialTime, elapsedSeconds: 0 });
       return;
@@ -556,6 +557,7 @@ export const useTimerStore = create<TimerState>((set, get) => ({
         body: `${durationMinutes}m logged (${state.selectedSubject}${state.topic ? ` · ${state.topic}` : ''})`,
         tag: 'wf_timer_done',
         renotify: true,
+        category: 'timer',
       });
     } else {
       get().showNotification('Session Saved', `${durationMinutes}m logged cleanly.`, 'warning');
@@ -563,6 +565,7 @@ export const useTimerStore = create<TimerState>((set, get) => ({
         title: 'Session Saved',
         body: `${durationMinutes}m logged cleanly.`,
         tag: 'wf_timer_done',
+        category: 'timer',
       });
     }
     get().updateStreak();

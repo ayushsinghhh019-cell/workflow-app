@@ -8,7 +8,14 @@ import {
   cancelAllScheduledNotifications,
   sendNotification,
   isNotificationGranted,
+  getNotificationPrefs,
+  saveNotificationPrefs,
+  DEFAULT_NOTIFICATION_PREFS,
+  NOTIF_PREFS_EVENT,
+  type NotificationPrefs,
 } from '@/lib/notifications';
+import { getLocalDateStr, useTimerStore } from '@/store/useTimerStore';
+import { useStreakStore } from '@/store/useStreakStore';
 
 /** Keys for each scheduled daily notification */
 const KEYS = {
@@ -17,65 +24,143 @@ const KEYS = {
   STREAK_GUARD:     'wf_streak_guard',
 };
 
+function hasStudiedToday(): boolean {
+  const today = getLocalDateStr();
+  const streakState = useStreakStore.getState();
+  if (streakState.todayStudied || streakState.lastStudyDate === today) {
+    return true;
+  }
+  const sessions = useTimerStore.getState().sessions;
+  return sessions.some((s) => getLocalDateStr(new Date(s.created_at)) === today);
+}
+
 export function useNotifications() {
   const [permission, setPermission] = useState<NotificationPermission | 'unsupported'>('default');
+  const [prefs, setPrefs] = useState<NotificationPrefs>(DEFAULT_NOTIFICATION_PREFS);
 
-  // Sync state from browser on mount
-  useEffect(() => {
+  const syncFromBrowser = useCallback(() => {
     setPermission(getNotificationPermission());
+    setPrefs(getNotificationPrefs());
+  }, []);
+
+  // Sync browser permission & prefs on mount, tab focus, and custom preference events
+  useEffect(() => {
+    syncFromBrowser();
+    const onFocus = () => syncFromBrowser();
+    const onPrefsEvent = (e: Event) => {
+      const detail = (e as CustomEvent<NotificationPrefs>).detail;
+      if (detail) setPrefs(detail);
+      else setPrefs(getNotificationPrefs());
+    };
+    window.addEventListener('focus', onFocus);
+    window.addEventListener(NOTIF_PREFS_EVENT, onPrefsEvent);
+    return () => {
+      window.removeEventListener('focus', onFocus);
+      window.removeEventListener(NOTIF_PREFS_EVENT, onPrefsEvent);
+    };
+  }, [syncFromBrowser]);
+
+  /** Schedule enabled daily notifications once permission and master toggle are active. */
+  const activateSchedules = useCallback((activePrefs: NotificationPrefs = getNotificationPrefs()) => {
+    cancelAllScheduledNotifications();
+    if (!isNotificationGranted() || !activePrefs.enabled) return;
+
+    // 1. Evening study reminder — 7:00 PM
+    if (activePrefs.eveningReminder) {
+      scheduleDailyNotification(KEYS.EVENING_REMINDER, 19, 0, {
+        title: '📚 Time for your focus session!',
+        body: 'Your daily study goal is waiting. Open Study Flow AI and lock in.',
+        tag: KEYS.EVENING_REMINDER,
+        category: 'reminder',
+      });
+    }
+
+    // 2. Morning check-in — 8:00 AM
+    if (activePrefs.morningCheckin) {
+      scheduleDailyNotification(KEYS.MORNING_CHECKIN, 8, 0, {
+        title: '☀️ Good morning — plan your day!',
+        body: 'Open AI Planner to set today\'s tasks and hit your daily goal.',
+        tag: KEYS.MORNING_CHECKIN,
+        category: 'reminder',
+      });
+    }
+
+    // 3. Smart Streak Guard — 9:30 PM (only fires if no session logged today)
+    if (activePrefs.streakGuard) {
+      scheduleDailyNotification(
+        KEYS.STREAK_GUARD,
+        21,
+        30,
+        {
+          title: '🔥 Don\'t break your streak!',
+          body: 'You haven\'t studied yet today. Even 25 mins keeps the flame alive.',
+          tag: KEYS.STREAK_GUARD,
+          category: 'reminder',
+        },
+        () => !hasStudiedToday(),
+      );
+    }
   }, []);
 
   /** Call this from a user gesture (button click). Shows the browser permission prompt. */
   const requestPermission = useCallback(async () => {
     const granted = await requestNotificationPermission();
-    setPermission(granted ? 'granted' : 'denied');
-    if (granted) activateSchedules();
+    const current = getNotificationPermission();
+    setPermission(current);
+    if (granted) {
+      const next = saveNotificationPrefs({ enabled: true });
+      setPrefs(next);
+      activateSchedules(next);
+    }
     return granted;
-  }, []);
+  }, [activateSchedules]);
 
-  /** Schedule all daily notifications. Called once permission is granted. */
-  const activateSchedules = useCallback(() => {
-    if (!isNotificationGranted()) return;
+  /** Update notification preferences and reschedule timers immediately. */
+  const updatePrefs = useCallback(
+    (patch: Partial<NotificationPrefs>) => {
+      const next = saveNotificationPrefs(patch);
+      setPrefs(next);
+      activateSchedules(next);
+      return next;
+    },
+    [activateSchedules],
+  );
 
-    // 1. Evening study reminder — 7:00 PM
-    scheduleDailyNotification(KEYS.EVENING_REMINDER, 19, 0, {
-      title: '📚 Time for your focus session!',
-      body: 'Your daily study goal is waiting. Open Study Flow AI and lock in.',
-      tag: KEYS.EVENING_REMINDER,
-    });
-
-    // 2. Morning check-in — 8:00 AM
-    scheduleDailyNotification(KEYS.MORNING_CHECKIN, 8, 0, {
-      title: '☀️ Good morning — plan your day!',
-      body: 'Open AI Planner to set today\'s tasks and hit your daily goal.',
-      tag: KEYS.MORNING_CHECKIN,
-    });
-
-    // 3. Streak guard — 9:30 PM (last-chance nudge)
-    scheduleDailyNotification(KEYS.STREAK_GUARD, 21, 30, {
-      title: '🔥 Don\'t break your streak!',
-      body: 'You haven\'t studied yet today. Even 25 mins keeps the flame alive.',
-      tag: KEYS.STREAK_GUARD,
-    });
-  }, []);
-
-  /** Re-activate schedules when user grants permission on a fresh load. */
+  /** Re-activate schedules whenever permission or prefs change. */
   useEffect(() => {
-    if (permission === 'granted') activateSchedules();
-    // On unmount (logout / page unload), cancel all
-    return () => { /* intentionally keep running in background */ };
-  }, [permission, activateSchedules]);
+    if (permission === 'granted') {
+      activateSchedules(prefs);
+    } else {
+      cancelAllScheduledNotifications();
+    }
+  }, [permission, prefs, activateSchedules]);
 
   /** Fire a one-off notification immediately (e.g. timer complete). */
   const notify = useCallback((title: string, body: string, tag?: string) => {
-    sendNotification({ title, body, tag });
+    return sendNotification({ title, body, tag });
+  }, []);
+
+  /** Send a test browser notification when permission is granted. */
+  const sendTestNotification = useCallback(() => {
+    return sendNotification({
+      title: 'Study Flow AI Notifications Active',
+      body: 'Timer completions and enabled study reminders will appear like this.',
+      tag: 'wf_test_notification',
+      renotify: true,
+      category: 'test',
+    });
   }, []);
 
   return {
     permission,
+    prefs,
+    updatePrefs,
+    refreshPermission: syncFromBrowser,
     requestPermission,
+    sendTestNotification,
     notify,
     isGranted: permission === 'granted',
+    isDenied: permission === 'denied',
     isUnsupported: permission === 'unsupported',
   };
 }

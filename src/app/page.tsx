@@ -49,7 +49,8 @@ export default function Home() {
   const tick = useTimerStore((state) => state.tick);
 
   // Notifications hook
-  const { permission: notifPermission, requestPermission: askNotifPermission } = useNotifications();
+  const { permission: notifPermission, prefs: notifPrefs, requestPermission: askNotifPermission } = useNotifications();
+  const showToast = useTimerStore((state) => state.showNotification);
 
   // Global Web Audio soundscape sync — keeps focus frequencies seamless across screens
   useEffect(() => {
@@ -60,13 +61,16 @@ export default function Home() {
     }
   }, [activeSound, volume]);
 
-  // Show banner once after login if permission not yet decided
+  // Show banner once after login if permission not yet decided and not dismissed
   useEffect(() => {
-    if (session && notifPermission === 'default') {
+    const dismissed =
+      typeof window !== 'undefined' &&
+      localStorage.getItem('workflow_notif_banner_dismissed') === '1';
+    if (session && notifPermission === 'default' && notifPrefs.enabled && !dismissed) {
       const timer = setTimeout(() => setShowNotifBanner(true), 3000);
       return () => clearTimeout(timer);
     }
-  }, [session, notifPermission]);
+  }, [session, notifPermission, notifPrefs.enabled]);
 
   // Global tick — survives page navigation since page.tsx never unmounts
   const globalTickRef = useRef<NodeJS.Timeout | null>(null);
@@ -346,19 +350,35 @@ export default function Home() {
             initial={{ opacity: 0, y: -50, scale: 0.9 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -20, scale: 0.9 }}
-            className={`fixed top-8 left-1/2 -translate-x-1/2 z-[100] flex items-center gap-3 px-6 py-4 rounded-2xl border backdrop-blur-xl shadow-2xl ${
-              notification.type === 'success' ? 'bg-emerald-500/20 border-emerald-500/50 text-emerald-100' :
-              notification.type === 'warning' ? 'bg-amber-500/20 border-amber-500/50 text-amber-100' :
-              'bg-red-500/20 border-red-500/50 text-red-100'
+            className={`fixed top-8 left-1/2 -translate-x-1/2 z-[100] flex items-center gap-3 px-5 py-3.5 rounded-2xl border backdrop-blur-xl shadow-2xl max-w-[92vw] ${
+              notification.type === 'success' ? 'border-emerald-500/45' :
+              notification.type === 'warning' ? 'border-amber-500/45' :
+              'border-red-500/45'
             }`}
+            style={{
+              background: 'var(--surface-2)',
+              color: 'var(--text-1)',
+            }}
           >
-            {notification.type === 'success' && <CheckCircle2 size={24} className="text-emerald-400" />}
-            {notification.type === 'warning' && <AlertTriangle size={24} className="text-amber-400" />}
-            {notification.type === 'error' && <XCircle size={24} className="text-red-400" />}
-            <div>
-              <div className="font-bold text-base">{notification.message}</div>
+            <div
+              className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
+                notification.type === 'success' ? 'bg-emerald-500/15 text-emerald-600' :
+                notification.type === 'warning' ? 'bg-amber-500/15 text-amber-600' :
+                'bg-red-500/15 text-red-600'
+              }`}
+            >
+              {notification.type === 'success' && <CheckCircle2 size={20} />}
+              {notification.type === 'warning' && <AlertTriangle size={20} />}
+              {notification.type === 'error' && <XCircle size={20} />}
+            </div>
+            <div className="min-w-0">
+              <div className="font-bold text-sm md:text-base" style={{ color: 'var(--text-1)' }}>
+                {notification.message}
+              </div>
               {notification.subtext && (
-                <div className="text-sm opacity-80 mt-0.5">{notification.subtext}</div>
+                <div className="text-xs md:text-sm mt-0.5" style={{ color: 'var(--text-2)' }}>
+                  {notification.subtext}
+                </div>
               )}
             </div>
           </motion.div>
@@ -390,20 +410,33 @@ export default function Home() {
             <div className="flex-1 min-w-0">
               <div className="font-semibold text-sm" style={{ color: 'var(--text-1)' }}>Enable Study Reminders</div>
               <div className="text-xs mt-0.5" style={{ color: 'var(--text-3)' }}>
-                Get notified when sessions finish & streak reminders at 7 PM
+                Get notified when sessions finish &amp; streak reminders at 7 PM
               </div>
             </div>
             <button
               onClick={async () => {
-                await askNotifPermission();
+                const granted = await askNotifPermission();
+                if (typeof window !== 'undefined') {
+                  localStorage.setItem('workflow_notif_banner_dismissed', '1');
+                }
                 setShowNotifBanner(false);
+                if (granted) {
+                  showToast('Notifications Enabled', 'Session alerts and reminders are now active.', 'success');
+                } else {
+                  showToast('Notifications Blocked', 'You can change this anytime in Profile → Notifications.', 'warning');
+                }
               }}
               className="btn-primary text-xs px-3 py-1.5 rounded-lg flex-shrink-0"
             >
               Allow
             </button>
             <button
-              onClick={() => setShowNotifBanner(false)}
+              onClick={() => {
+                if (typeof window !== 'undefined') {
+                  localStorage.setItem('workflow_notif_banner_dismissed', '1');
+                }
+                setShowNotifBanner(false);
+              }}
               className="p-1 rounded-lg flex-shrink-0 transition-colors"
               style={{ color: 'var(--text-3)' }}
               aria-label="Dismiss"

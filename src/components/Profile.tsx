@@ -17,9 +17,13 @@ import {
   FileText, 
   Trash2, 
   AlertTriangle,
-  RotateCcw
+  RotateCcw,
+  Bell,
+  BellOff,
+  Send
 } from 'lucide-react';
 import { useTimerStore } from '@/store/useTimerStore';
+import { useNotifications } from '@/hooks/useNotifications';
 import { supabase } from '@/lib/supabase';
 import confetti from 'canvas-confetti';
 
@@ -37,6 +41,17 @@ export default function Profile() {
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const { showNotification } = useTimerStore();
+  const {
+    permission: notifPermission,
+    prefs: notifPrefs,
+    updatePrefs: updateNotifPrefs,
+    refreshPermission: refreshNotifPermission,
+    requestPermission: requestNotifPermission,
+    sendTestNotification,
+    isGranted: isNotifGranted,
+    isDenied: isNotifDenied,
+    isUnsupported: isNotifUnsupported,
+  } = useNotifications();
   
   useEffect(() => {
     async function fetchName() {
@@ -114,6 +129,28 @@ export default function Profile() {
     } finally {
       setIsDeleting(false);
       setShowDeleteModal(false);
+    }
+  };
+
+  const handleEnableNotifications = async () => {
+    const granted = await requestNotifPermission();
+    if (granted) {
+      if (typeof window !== 'undefined') {
+        localStorage.setItem('workflow_notif_banner_dismissed', '1');
+      }
+      sendTestNotification();
+      showNotification('Browser Notifications Active', 'Focus timer alerts and daily reminders are enabled.', 'success');
+    } else {
+      showNotification('Permission Not Granted', 'Allow notifications in browser site settings to turn them on.', 'warning');
+    }
+  };
+
+  const handleSendTestAlert = () => {
+    const sent = sendTestNotification();
+    if (sent) {
+      showNotification('Test Notification Sent', 'Look for the Study Flow AI alert from your browser.', 'success');
+    } else {
+      showNotification('Unable to Send', 'Browser notification permission is not currently granted.', 'warning');
     }
   };
 
@@ -196,25 +233,227 @@ export default function Profile() {
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-        {/* Achievements */}
-        <div className="md:col-span-2 glass-card p-6">
-          <h2 className="text-xl font-bold text-white mb-6">Achievements</h2>
-          <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
-            {[
-              { title: 'Consistency King', desc: '7-day streak', icon: '🔥', locked: currentStreak < 7 },
-              { title: 'Focus Scholar', desc: 'Reach Level 2', icon: '🎓', locked: level < 2 },
-              { title: 'Century Milestone', desc: 'Earn 100+ XP', icon: '💯', locked: xp < 100 },
-              { title: 'Early Bird', desc: 'Start a morning session', icon: '🌅', locked: xp < 25 },
-              { title: 'Zen Master', desc: 'Zero penalty session', icon: '🧘‍♂️', locked: xp < 50 },
-              { title: 'Grandmaster', desc: 'Reach Level 5', icon: '👑', locked: level < 5 },
-            ].map((badge, i) => (
-              <div key={i} className={`p-4 rounded-xl border ${badge.locked ? 'bg-white/5 border-white/5 opacity-50' : 'bg-white/5 border-purple-500/30 shadow-[0_0_15px_rgba(124,58,237,0.15)]'} transition-colors flex flex-col items-center text-center relative`}>
-                {badge.locked && <Lock size={14} className="absolute top-2 right-2 text-white/30" />}
-                <div className={`text-3xl mb-2 ${badge.locked ? 'grayscale opacity-50' : ''}`}>{badge.icon}</div>
-                <div className="font-semibold text-white text-sm mb-1">{badge.title}</div>
-                <div className="text-xs text-white/40">{badge.desc}</div>
+        <div className="md:col-span-2 space-y-6">
+          {/* Achievements */}
+          <div className="glass-card p-6">
+            <h2 className="text-xl font-bold text-white mb-6">Achievements</h2>
+            <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
+              {[
+                { title: 'Consistency King', desc: '7-day streak', icon: '🔥', locked: currentStreak < 7 },
+                { title: 'Focus Scholar', desc: 'Reach Level 2', icon: '🎓', locked: level < 2 },
+                { title: 'Century Milestone', desc: 'Earn 100+ XP', icon: '💯', locked: xp < 100 },
+                { title: 'Early Bird', desc: 'Start a morning session', icon: '🌅', locked: xp < 25 },
+                { title: 'Zen Master', desc: 'Zero penalty session', icon: '🧘‍♂️', locked: xp < 50 },
+                { title: 'Grandmaster', desc: 'Reach Level 5', icon: '👑', locked: level < 5 },
+              ].map((badge, i) => (
+                <div key={i} className={`p-4 rounded-xl border ${badge.locked ? 'bg-white/5 border-white/5 opacity-50' : 'bg-white/5 border-purple-500/30 shadow-[0_0_15px_rgba(124,58,237,0.15)]'} transition-colors flex flex-col items-center text-center relative`}>
+                  {badge.locked && <Lock size={14} className="absolute top-2 right-2 text-white/30" />}
+                  <div className={`text-3xl mb-2 ${badge.locked ? 'grayscale opacity-50' : ''}`}>{badge.icon}</div>
+                  <div className="font-semibold text-white text-sm mb-1">{badge.title}</div>
+                  <div className="text-xs text-white/40">{badge.desc}</div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Notification Settings */}
+          <div className="glass-card p-6 space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <div
+                  className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0"
+                  style={{ background: 'var(--accent-subtle)' }}
+                >
+                  {isNotifGranted && notifPrefs.enabled ? (
+                    <Bell size={18} style={{ color: 'var(--accent)' }} />
+                  ) : (
+                    <BellOff size={18} style={{ color: 'var(--text-3)' }} />
+                  )}
+                </div>
+                <div>
+                  <h2 className="text-lg font-bold" style={{ color: 'var(--text-1)' }}>
+                    Notifications &amp; Study Reminders
+                  </h2>
+                  <p className="text-xs" style={{ color: 'var(--text-3)' }}>
+                    Manage timer completion alerts and daily study check-ins
+                  </p>
+                </div>
               </div>
-            ))}
+
+              <span
+                className={`text-xs font-semibold px-2.5 py-1 rounded-full border ${
+                  isNotifGranted
+                    ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-600'
+                    : isNotifDenied
+                    ? 'bg-red-500/10 border-red-500/30 text-red-600'
+                    : 'bg-amber-500/10 border-amber-500/30 text-amber-700'
+                }`}
+              >
+                {isNotifUnsupported
+                  ? 'Browser Unsupported'
+                  : isNotifGranted
+                  ? 'Permission Granted'
+                  : isNotifDenied
+                  ? 'Blocked in Browser'
+                  : 'Not Enabled'}
+              </span>
+            </div>
+
+            {!isNotifUnsupported && !isNotifGranted && (
+              <div
+                className="p-4 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                style={{ background: 'var(--surface-2)', borderColor: 'var(--border-default)' }}
+              >
+                <div className="text-xs leading-relaxed" style={{ color: 'var(--text-2)' }}>
+                  {isNotifDenied ? (
+                    <>
+                      Notifications are blocked in your browser. Click the site settings icon in the address bar, set <strong>Notifications</strong> to <strong>Allow</strong>, then click Re-check.
+                    </>
+                  ) : (
+                    <>
+                      Allow browser notifications to get focus/break completion chimes and daily study nudges.
+                    </>
+                  )}
+                </div>
+                {isNotifDenied ? (
+                  <button
+                    onClick={refreshNotifPermission}
+                    className="px-3.5 py-2 rounded-xl border text-xs font-semibold flex items-center gap-1.5 shrink-0 transition-colors"
+                    style={{
+                      background: 'var(--surface-1)',
+                      borderColor: 'var(--border-default)',
+                      color: 'var(--text-1)',
+                    }}
+                  >
+                    <RotateCcw size={14} />
+                    Re-check
+                  </button>
+                ) : (
+                  <button
+                    onClick={handleEnableNotifications}
+                    className="btn-primary text-xs px-4 py-2 rounded-xl shrink-0"
+                  >
+                    Enable Notifications
+                  </button>
+                )}
+              </div>
+            )}
+
+            <div className="space-y-2.5">
+              {/* Master switch */}
+              <div
+                className="p-3.5 rounded-xl border flex items-center justify-between gap-4"
+                style={{ background: 'var(--surface-2)', borderColor: 'var(--border-default)' }}
+              >
+                <div>
+                  <div className="text-sm font-semibold" style={{ color: 'var(--text-1)' }}>
+                    Enable Study Notifications
+                  </div>
+                  <div className="text-xs" style={{ color: 'var(--text-3)' }}>
+                    Master switch for browser timer alerts and scheduled reminders
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={notifPrefs.enabled}
+                  disabled={!isNotifGranted}
+                  onClick={() => updateNotifPrefs({ enabled: !notifPrefs.enabled })}
+                  className={`w-11 h-6 rounded-full transition-colors p-0.5 shrink-0 ${
+                    !isNotifGranted ? 'opacity-40 cursor-not-allowed bg-stone-300' :
+                    notifPrefs.enabled ? 'bg-emerald-600' : 'bg-stone-300'
+                  }`}
+                >
+                  <span
+                    className={`block w-5 h-5 rounded-full bg-white shadow transition-transform ${
+                      notifPrefs.enabled && isNotifGranted ? 'translate-x-5' : 'translate-x-0'
+                    }`}
+                  />
+                </button>
+              </div>
+
+              {/* Granular toggles */}
+              {[
+                {
+                  key: 'timerAlerts' as const,
+                  title: 'Focus & Break Completion Alerts',
+                  desc: 'Alert when a focus block or break timer ends',
+                },
+                {
+                  key: 'morningCheckin' as const,
+                  title: 'Morning Check-in (8:00 AM)',
+                  desc: 'Daily nudge to set your AI Planner priorities',
+                },
+                {
+                  key: 'eveningReminder' as const,
+                  title: 'Evening Study Reminder (7:00 PM)',
+                  desc: 'Reminder to lock in for your evening focus session',
+                },
+                {
+                  key: 'streakGuard' as const,
+                  title: 'Smart Streak Guard (9:30 PM)',
+                  desc: 'Only alerts if you haven\'t logged any focus session today',
+                },
+              ].map((item) => {
+                const active = isNotifGranted && notifPrefs.enabled && notifPrefs[item.key];
+                const disabled = !isNotifGranted || !notifPrefs.enabled;
+                return (
+                  <div
+                    key={item.key}
+                    className={`p-3 rounded-xl border flex items-center justify-between gap-4 transition-opacity ${
+                      disabled ? 'opacity-55' : ''
+                    }`}
+                    style={{ background: 'var(--surface-1)', borderColor: 'var(--border-subtle)' }}
+                  >
+                    <div>
+                      <div className="text-sm font-medium" style={{ color: 'var(--text-1)' }}>
+                        {item.title}
+                      </div>
+                      <div className="text-xs" style={{ color: 'var(--text-3)' }}>
+                        {item.desc}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={notifPrefs[item.key]}
+                      disabled={disabled}
+                      onClick={() => updateNotifPrefs({ [item.key]: !notifPrefs[item.key] })}
+                      className={`w-10 h-5 rounded-full transition-colors p-0.5 shrink-0 ${
+                        disabled ? 'cursor-not-allowed bg-stone-300' :
+                        active ? 'bg-emerald-600' : 'bg-stone-300'
+                      }`}
+                    >
+                      <span
+                        className={`block w-4 h-4 rounded-full bg-white shadow transition-transform ${
+                          active ? 'translate-x-5' : 'translate-x-0'
+                        }`}
+                      />
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+              <p className="text-[11px]" style={{ color: 'var(--text-3)' }}>
+                Note: Scheduled browser reminders deliver while a Study Flow AI tab remains open.
+              </p>
+              {isNotifGranted && (
+                <button
+                  onClick={handleSendTestAlert}
+                  className="px-3.5 py-2 rounded-xl border text-xs font-semibold flex items-center gap-1.5 transition-colors"
+                  style={{
+                    background: 'var(--surface-2)',
+                    borderColor: 'var(--border-default)',
+                    color: 'var(--text-1)',
+                  }}
+                >
+                  <Send size={13} />
+                  Send Test Alert
+                </button>
+              )}
+            </div>
           </div>
         </div>
 
