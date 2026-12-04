@@ -1,6 +1,8 @@
 package ai.studyflow.focusshield.ui.screens
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -13,19 +15,20 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.CloudDone
 import androidx.compose.material.icons.rounded.CloudQueue
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import ai.studyflow.focusshield.R
 import ai.studyflow.focusshield.data.local.FocusSessionEntity
 import ai.studyflow.focusshield.data.local.SyncStatus
 import ai.studyflow.focusshield.ui.components.PrimaryActionButton
@@ -53,17 +56,14 @@ fun SessionCompletionScreen(
     ) {
         Spacer(modifier = Modifier.height(28.dp))
 
-        Surface(
-            shape = RoundedCornerShape(24.dp),
-            color = EmeraldSoft
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.CheckCircle,
-                contentDescription = "Session Complete",
-                tint = EmeraldSuccess,
+        Box(contentAlignment = Alignment.Center) {
+            Image(
+                painter = painterResource(id = R.drawable.study_flow_logo),
+                contentDescription = "Study Flow AI",
+                contentScale = ContentScale.Crop,
                 modifier = Modifier
-                    .padding(18.dp)
-                    .size(44.dp)
+                    .size(72.dp)
+                    .clip(RoundedCornerShape(22.dp))
             )
         }
 

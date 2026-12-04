@@ -281,12 +281,20 @@ export default function AiTutor() {
       {/* Header */}
       <header className="mb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 pr-11 md:pr-0">
         <div className="flex items-center gap-3">
-          <div
-            className="w-10 h-10 rounded-xl flex items-center justify-center text-white shrink-0"
-            style={{ background: isCounselor ? 'var(--color-success)' : 'var(--accent)' }}
-          >
-            {isCounselor ? <Heart size={19} /> : <Bot size={19} />}
-          </div>
+          {isCounselor ? (
+            <div
+              className="w-10 h-10 rounded-xl flex items-center justify-center text-white shrink-0"
+              style={{ background: 'var(--color-success)' }}
+            >
+              <Heart size={19} />
+            </div>
+          ) : (
+            <img
+              src="/logo.png"
+              alt="Study Flow AI"
+              className="w-10 h-10 rounded-xl object-cover shrink-0 shadow-sm"
+            />
+          )}
           <div>
             <h1 className="text-lg sm:text-xl font-bold" style={{ color: 'var(--text-1)' }}>
               {isCounselor ? 'Study Flow Counselor' : 'Study Flow AI Tutor'}

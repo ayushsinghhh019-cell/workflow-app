@@ -157,7 +157,14 @@ export default function Dashboard({ setCurrentPage }: { setCurrentPage: (p: Page
       {/* ── SIMPLE WELCOME ── */}
       <motion.header variants={item} className="flex flex-wrap items-end justify-between gap-4 pr-11 md:pr-0">
         <div>
-          <p className="section-eyebrow">Study Flow AI</p>
+          <div className="flex items-center gap-2">
+            <img
+              src="/logo.png"
+              alt="Study Flow AI"
+              className="w-6 h-6 rounded-lg object-cover shrink-0 shadow-sm"
+            />
+            <p className="section-eyebrow">Study Flow AI</p>
+          </div>
           <h1 className="page-title mt-1">
             {greeting()}
             {userName ? `, ${userName}` : ''}

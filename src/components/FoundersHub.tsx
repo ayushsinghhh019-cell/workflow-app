@@ -109,12 +109,11 @@ export default function FoundersHub({ setCurrentPage }: FoundersHubProps) {
                 }}
               >
                 <div className="flex items-center gap-3.5">
-                  <div
-                    className="w-12 h-12 rounded-2xl flex items-center justify-center text-lg font-extrabold text-white shrink-0 shadow-sm"
-                    style={{ background: 'var(--accent-grad)' }}
-                  >
-                    AR
-                  </div>
+                  <img
+                    src="/logo.png"
+                    alt="Study Flow AI"
+                    className="w-12 h-12 rounded-2xl object-cover shrink-0 shadow-sm"
+                  />
                   <div>
                     <div className="flex flex-wrap items-center gap-2 mb-0.5">
                       <h2 className="text-lg sm:text-xl font-bold" style={{ color: 'var(--text-1)' }}>

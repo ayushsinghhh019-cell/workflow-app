@@ -253,15 +253,14 @@ export default function FounderPrivateConsole() {
       >
         <div className="card w-full max-w-md p-6 sm:p-8 space-y-6">
           <div className="flex items-center gap-3">
-            <div
-              className="w-10 h-10 rounded-xl flex items-center justify-center text-white"
-              style={{ background: 'var(--accent)' }}
-            >
-              <Lock size={18} />
-            </div>
+            <img
+              src="/logo.png"
+              alt="Study Flow AI"
+              className="w-10 h-10 rounded-xl object-cover shadow-sm"
+            />
             <div>
               <h1 className="text-lg font-bold" style={{ color: 'var(--text-1)' }}>
-                Founder Private Console
+                Study Flow AI — Founder Console
               </h1>
               <p className="text-xs" style={{ color: 'var(--text-3)' }}>
                 Restricted to authorized founders &amp; co-founders only.
@@ -350,7 +349,7 @@ export default function FounderPrivateConsole() {
           </div>
           <h1 className="text-xl font-bold">Access Restricted</h1>
           <p className="text-sm" style={{ color: 'var(--text-2)' }}>
-            This private console is strictly for authorized Work Flow AI founders and co-founders.
+            This private console is strictly for authorized Study Flow AI founders and co-founders.
           </p>
           <p className="text-xs" style={{ color: 'var(--text-3)' }}>
             Signed in as: {session.user?.email}

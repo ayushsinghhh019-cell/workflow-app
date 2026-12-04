@@ -46,12 +46,14 @@ export const metadata: Metadata = {
     title: 'Study Flow AI — Cognitive Performance & Focus Operating System',
     description:
       'Focus operating system for JEE, NEET, CBSE & UPSC aspirants. Focus Sanctuary, Mistake Vault, 1v1 Focus Duels, and Attendance Intelligence.',
+    images: ['/logo.png'],
   },
   twitter: {
     card: 'summary_large_image',
     title: 'Study Flow AI — Cognitive Performance & Focus Operating System',
     description:
       'Focus operating system for JEE, NEET, CBSE & UPSC aspirants. Focus Sanctuary, Mistake Vault, 1v1 Focus Duels, and Attendance Intelligence.',
+    images: ['/logo.png'],
   },
   verification: {
     google: 'fukK6CEDgdBXraDhDAQzLm4EKnq_wC9h-i78swZVbBA',
@@ -59,7 +61,8 @@ export const metadata: Metadata = {
   manifest: '/manifest.json',
   icons: {
     icon: '/logo.png',
-    apple: '/icon.svg',
+    shortcut: '/logo.png',
+    apple: '/logo.png',
   },
   applicationName: 'Study Flow AI',
   appleWebApp: {
@@ -84,7 +87,8 @@ export default function RootLayout({
   return (
     <html lang="en" data-theme="light">
       <head>
-        <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+        <link rel="icon" href="/logo.png" type="image/png" />
+        <link rel="apple-touch-icon" href="/logo.png" />
         <link rel="manifest" href="/manifest.json" />
         {/* Anti-flash: apply saved theme before first paint */}
         <script
