@@ -136,7 +136,11 @@ export default function PrivacyPolicy() {
                 <strong>Revoking Android Access &amp; Uninstalling:</strong> All Android permissions can be toggled off anytime inside Focus Shield &rarr; Permission Setup or Android App Info, and uninstalling removes all local app data immediately.
               </li>
               <li>
-                <strong>Email Erasure Request:</strong> Send an email from your registered address to <strong style={{ color: 'var(--text-1)' }}>ayushraj.builds@gmail.com</strong> with subject <em>&ldquo;Account Deletion Request&rdquo;</em> for complete server erasure within 7 business days.
+                <strong>Email Erasure Request:</strong> Send an email from your registered address to{' '}
+                <a href="mailto:workflowai070@gmail.com" className="font-bold underline" style={{ color: 'var(--text-1)' }}>
+                  workflowai070@gmail.com
+                </a>{' '}
+                with subject <em>&ldquo;Account Deletion Request&rdquo;</em> for complete server erasure within 7 business days.
               </li>
             </ul>
           </section>
@@ -147,7 +151,12 @@ export default function PrivacyPolicy() {
             </h2>
             <div className="card p-4 inline-block text-sm">
               <p className="font-bold" style={{ color: 'var(--text-1)' }}>Ayush Raj — Founder &amp; Developer</p>
-              <p style={{ color: 'var(--accent)' }}>Email: ayushraj.builds@gmail.com</p>
+              <p>
+                Email:{' '}
+                <a href="mailto:workflowai070@gmail.com" className="underline" style={{ color: 'var(--accent)' }}>
+                  workflowai070@gmail.com
+                </a>
+              </p>
               <p className="text-xs mt-1" style={{ color: 'var(--text-3)' }}>Study Flow AI • Student Focus &amp; Learning Systems</p>
             </div>
           </section>

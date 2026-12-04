@@ -85,7 +85,9 @@ export default function TermsOfService() {
             <h2 className="text-xl font-bold" style={{ color: 'var(--text-1)' }}>5. Contact</h2>
             <p>
               Questions regarding these Terms can be sent to{' '}
-              <span className="font-semibold" style={{ color: 'var(--accent)' }}>ayushraj.builds@gmail.com</span>.
+              <a href="mailto:workflowai070@gmail.com" className="font-semibold underline" style={{ color: 'var(--accent)' }}>
+                workflowai070@gmail.com
+              </a>.
             </p>
           </section>
         </div>
