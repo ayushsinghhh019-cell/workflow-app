@@ -84,12 +84,51 @@ export default function RootLayout({
 }: {
   children: React.ReactNode;
 }) {
+  const structuredData = {
+    '@context': 'https://schema.org',
+    '@graph': [
+      {
+        '@type': 'SoftwareApplication',
+        name: 'Study Flow AI',
+        alternateName: ['StudyFlow AI', 'Study Flow'],
+        url: BASE_URL,
+        image: `${BASE_URL}/logo.png`,
+        applicationCategory: 'EducationalApplication',
+        operatingSystem: 'Web, Android',
+        description:
+          'Student focus operating system featuring Focus Sanctuary timer, Android Focus Shield, 1v1 Focus Duel, Daily Planner, Mistake Vault with spaced repetition, Attendance Intelligence, and Study Flow AI Tutor.',
+        offers: {
+          '@type': 'Offer',
+          price: '0',
+          priceCurrency: 'INR',
+        },
+        author: {
+          '@type': 'Person',
+          name: 'Ayush Raj',
+          url: 'https://www.linkedin.com/in/ayush-raj-730935419',
+        },
+      },
+      {
+        '@type': 'Organization',
+        name: 'Study Flow AI',
+        url: BASE_URL,
+        logo: `${BASE_URL}/logo.png`,
+        email: 'workflowai070@gmail.com',
+        sameAs: ['https://www.linkedin.com/in/ayush-raj-730935419'],
+      },
+    ],
+  };
+
   return (
     <html lang="en" data-theme="light">
       <head>
         <link rel="icon" href="/logo.png" type="image/png" />
         <link rel="apple-touch-icon" href="/logo.png" />
         <link rel="manifest" href="/manifest.json" />
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData) }}
+        />
         {/* Anti-flash: apply saved theme before first paint */}
         <script
           dangerouslySetInnerHTML={{
