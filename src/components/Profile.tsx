@@ -44,6 +44,8 @@ export default function Profile() {
   const {
     permission: notifPermission,
     prefs: notifPrefs,
+    webPushState,
+    webPushNote,
     updatePrefs: updateNotifPrefs,
     refreshPermission: refreshNotifPermission,
     requestPermission: requestNotifPermission,
@@ -138,19 +140,35 @@ export default function Profile() {
       if (typeof window !== 'undefined') {
         localStorage.setItem('workflow_notif_banner_dismissed', '1');
       }
-      sendTestNotification();
-      showNotification('Browser Notifications Active', 'Focus timer alerts and daily reminders are enabled.', 'success');
+      const res = await sendTestNotification();
+      showNotification(
+        'Browser Notifications Active',
+        res.deliveredVia === 'web-push'
+          ? 'Background Service Worker push + daily reminders are active.'
+          : 'Focus timer alerts and daily reminders are enabled.',
+        'success',
+      );
     } else {
       showNotification('Permission Not Granted', 'Allow notifications in browser site settings to turn them on.', 'warning');
     }
   };
 
-  const handleSendTestAlert = () => {
-    const sent = sendTestNotification();
-    if (sent) {
-      showNotification('Test Notification Sent', 'Look for the Study Flow AI alert from your browser.', 'success');
+  const handleSendTestAlert = async () => {
+    const res = await sendTestNotification();
+    if (res.deliveredVia === 'web-push') {
+      showNotification(
+        'Background Web Push Sent',
+        'Delivered via Service Worker — works even with no open tab.',
+        'success',
+      );
+    } else if (res.deliveredVia === 'local') {
+      showNotification(
+        'Local Test Alert Sent',
+        'Delivered via browser tab (enable VAPID keys on server for closed-tab push).',
+        'success',
+      );
     } else {
-      showNotification('Unable to Send', 'Browser notification permission is not currently granted.', 'warning');
+      showNotification('Unable to Send', res.error || 'Browser notification permission is not currently granted.', 'warning');
     }
   };
 
@@ -280,23 +298,46 @@ export default function Profile() {
                 </div>
               </div>
 
-              <span
-                className={`text-xs font-semibold px-2.5 py-1 rounded-full border ${
-                  isNotifGranted
-                    ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-600'
+              <div className="flex flex-wrap items-center gap-2">
+                <span
+                  className={`text-xs font-semibold px-2.5 py-1 rounded-full border ${
+                    isNotifGranted
+                      ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-600'
+                      : isNotifDenied
+                      ? 'bg-red-500/10 border-red-500/30 text-red-600'
+                      : 'bg-amber-500/10 border-amber-500/30 text-amber-700'
+                  }`}
+                >
+                  {isNotifUnsupported
+                    ? 'Browser Unsupported'
+                    : isNotifGranted
+                    ? 'Permission Granted'
                     : isNotifDenied
-                    ? 'bg-red-500/10 border-red-500/30 text-red-600'
-                    : 'bg-amber-500/10 border-amber-500/30 text-amber-700'
-                }`}
-              >
-                {isNotifUnsupported
-                  ? 'Browser Unsupported'
-                  : isNotifGranted
-                  ? 'Permission Granted'
-                  : isNotifDenied
-                  ? 'Blocked in Browser'
-                  : 'Not Enabled'}
-              </span>
+                    ? 'Blocked in Browser'
+                    : 'Not Enabled'}
+                </span>
+                {isNotifGranted && (
+                  <span
+                    className={`text-[11px] font-semibold px-2.5 py-1 rounded-full border ${
+                      webPushState === 'active'
+                        ? 'bg-indigo-500/10 border-indigo-500/30 text-indigo-700'
+                        : 'bg-amber-500/10 border-amber-500/30 text-amber-700'
+                    }`}
+                  >
+                    {webPushState === 'active'
+                      ? 'Background Push Active'
+                      : webPushState === 'vapid_missing'
+                      ? 'Tab-Only (VAPID Needed)'
+                      : webPushState === 'db_setup_needed'
+                      ? 'Tab-Only (Run Push SQL)'
+                      : webPushState === 'signin_required'
+                      ? 'Tab-Only (Guest Mode)'
+                      : webPushState === 'checking'
+                      ? 'Checking Service Worker...'
+                      : 'Tab-Only Mode'}
+                  </span>
+                )}
+              </div>
             </div>
 
             {!isNotifUnsupported && !isNotifGranted && (
@@ -437,11 +478,13 @@ export default function Profile() {
 
             <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
               <p className="text-[11px]" style={{ color: 'var(--text-3)' }}>
-                Note: Scheduled browser reminders deliver while a Study Flow AI tab remains open.
+                {webPushState === 'active'
+                  ? 'Service Worker registered — timer alerts & cron pushes reach you even with closed tabs.'
+                  : webPushNote || 'Scheduled browser reminders fire while a Study Flow AI tab is open (enable Web Push VAPID + DB migration for closed-tab delivery).'}
               </p>
               {isNotifGranted && (
                 <button
-                  onClick={handleSendTestAlert}
+                  onClick={() => void handleSendTestAlert()}
                   className="px-3.5 py-2 rounded-xl border text-xs font-semibold flex items-center gap-1.5 transition-colors"
                   style={{
                     background: 'var(--surface-2)',

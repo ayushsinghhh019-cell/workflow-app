@@ -10,9 +10,13 @@ import {
   isNotificationGranted,
   getNotificationPrefs,
   saveNotificationPrefs,
+  registerStudyFlowServiceWorker,
+  syncWebPushSubscription,
+  sendServerTestWebPush,
   DEFAULT_NOTIFICATION_PREFS,
   NOTIF_PREFS_EVENT,
   type NotificationPrefs,
+  type WebPushState,
 } from '@/lib/notifications';
 import { getLocalDateStr, useTimerStore } from '@/store/useTimerStore';
 import { useStreakStore } from '@/store/useStreakStore';
@@ -37,13 +41,32 @@ function hasStudiedToday(): boolean {
 export function useNotifications() {
   const [permission, setPermission] = useState<NotificationPermission | 'unsupported'>('default');
   const [prefs, setPrefs] = useState<NotificationPrefs>(DEFAULT_NOTIFICATION_PREFS);
+  const [webPushState, setWebPushState] = useState<WebPushState>('checking');
+  const [webPushNote, setWebPushNote] = useState<string | undefined>(undefined);
 
-  const syncFromBrowser = useCallback(() => {
-    setPermission(getNotificationPermission());
-    setPrefs(getNotificationPrefs());
+  const syncPush = useCallback(async (activePrefs: NotificationPrefs) => {
+    const res = await syncWebPushSubscription(activePrefs);
+    setWebPushState(res.state);
+    setWebPushNote(res.error);
+    return res;
   }, []);
 
-  // Sync browser permission & prefs on mount, tab focus, and custom preference events
+  const syncFromBrowser = useCallback(() => {
+    const currentPerm = getNotificationPermission();
+    const currentPrefs = getNotificationPrefs();
+    setPermission(currentPerm);
+    setPrefs(currentPrefs);
+    registerStudyFlowServiceWorker();
+    if (currentPerm === 'granted') {
+      void syncPush(currentPrefs);
+    } else if (currentPerm === 'unsupported') {
+      setWebPushState('unsupported');
+    } else {
+      setWebPushState('unsubscribed');
+    }
+  }, [syncPush]);
+
+  // Sync browser permission, Service Worker, and prefs on mount & focus
   useEffect(() => {
     syncFromBrowser();
     const onFocus = () => syncFromBrowser();
@@ -102,7 +125,7 @@ export function useNotifications() {
     }
   }, []);
 
-  /** Call this from a user gesture (button click). Shows the browser permission prompt. */
+  /** Call this from a user gesture (button click). Shows the browser permission prompt & subscribes Web Push. */
   const requestPermission = useCallback(async () => {
     const granted = await requestNotificationPermission();
     const current = getNotificationPermission();
@@ -111,19 +134,23 @@ export function useNotifications() {
       const next = saveNotificationPrefs({ enabled: true });
       setPrefs(next);
       activateSchedules(next);
+      await syncPush(next);
     }
     return granted;
-  }, [activateSchedules]);
+  }, [activateSchedules, syncPush]);
 
-  /** Update notification preferences and reschedule timers immediately. */
+  /** Update notification preferences, reschedule in-tab timers, and sync Web Push prefs cleanly. */
   const updatePrefs = useCallback(
     (patch: Partial<NotificationPrefs>) => {
       const next = saveNotificationPrefs(patch);
       setPrefs(next);
       activateSchedules(next);
+      if (isNotificationGranted()) {
+        void syncPush(next);
+      }
       return next;
     },
-    [activateSchedules],
+    [activateSchedules, syncPush],
   );
 
   /** Re-activate schedules whenever permission or prefs change. */
@@ -140,20 +167,16 @@ export function useNotifications() {
     return sendNotification({ title, body, tag });
   }, []);
 
-  /** Send a test browser notification when permission is granted. */
-  const sendTestNotification = useCallback(() => {
-    return sendNotification({
-      title: 'Study Flow AI Notifications Active',
-      body: 'Timer completions and enabled study reminders will appear like this.',
-      tag: 'wf_test_notification',
-      renotify: true,
-      category: 'test',
-    });
+  /** Send a real background Service Worker Web Push test if configured, otherwise fallback to local Notification. */
+  const sendTestNotification = useCallback(async () => {
+    return sendServerTestWebPush();
   }, []);
 
   return {
     permission,
     prefs,
+    webPushState,
+    webPushNote,
     updatePrefs,
     refreshPermission: syncFromBrowser,
     requestPermission,

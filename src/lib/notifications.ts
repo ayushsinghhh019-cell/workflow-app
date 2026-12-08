@@ -1,8 +1,8 @@
 /**
- * Study Flow AI — Native Browser Notification Service
- * Handles permission, user preferences, sending, and scheduling of browser notifications.
- * Works while a Study Flow AI tab is open (foreground or background tab).
+ * Study Flow AI — Notification & Background Web Push Service
+ * Handles permission, user preferences, Service Worker Web Push, and in-tab daily scheduling.
  */
+import { supabase } from '@/lib/supabase';
 
 export type NotifIcon = '/logo.png';
 
@@ -24,6 +24,15 @@ export const DEFAULT_NOTIFICATION_PREFS: NotificationPrefs = {
 
 const PREFS_STORAGE_KEY = 'workflow_notifications_prefs_v1';
 export const NOTIF_PREFS_EVENT = 'studyflow-notif-prefs-changed';
+
+export type WebPushState =
+  | 'checking'
+  | 'active'
+  | 'unsubscribed'
+  | 'vapid_missing'
+  | 'db_setup_needed'
+  | 'signin_required'
+  | 'unsupported';
 
 export function getNotificationPrefs(): NotificationPrefs {
   if (typeof window === 'undefined') return { ...DEFAULT_NOTIFICATION_PREFS };
@@ -70,6 +79,169 @@ export function isNotificationGranted(): boolean {
 export function getNotificationPermission(): NotificationPermission | 'unsupported' {
   if (typeof window === 'undefined' || !('Notification' in window)) return 'unsupported';
   return Notification.permission;
+}
+
+export function isWebPushSupported(): boolean {
+  return (
+    typeof window !== 'undefined' &&
+    'serviceWorker' in navigator &&
+    'PushManager' in window &&
+    'Notification' in window
+  );
+}
+
+function urlBase64ToUint8Array(base64String: string): Uint8Array {
+  const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
+  const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+  const rawData = window.atob(base64);
+  const outputArray = new Uint8Array(rawData.length);
+  for (let i = 0; i < rawData.length; ++i) {
+    outputArray[i] = rawData.charCodeAt(i);
+  }
+  return outputArray;
+}
+
+let swRegisterPromise: Promise<ServiceWorkerRegistration | null> | null = null;
+
+export async function registerStudyFlowServiceWorker(): Promise<ServiceWorkerRegistration | null> {
+  if (typeof window === 'undefined' || !('serviceWorker' in navigator)) return null;
+  if (!swRegisterPromise) {
+    swRegisterPromise = navigator.serviceWorker
+      .register('/sw.js', { scope: '/' })
+      .then(() => navigator.serviceWorker.ready)
+      .catch((err) => {
+        console.warn('[Study Flow SW] Registration failed:', err);
+        swRegisterPromise = null;
+        return null;
+      });
+  }
+  return swRegisterPromise;
+}
+
+async function resolvePublicVapidKey(): Promise<string | null> {
+  const inline = (process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY || '').trim();
+  if (inline) return inline;
+  try {
+    const res = await fetch('/api/push/public-key', { cache: 'no-store' });
+    if (!res.ok) return null;
+    const data = await res.json();
+    return typeof data?.publicKey === 'string' && data.publicKey.trim()
+      ? data.publicKey.trim()
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function getBrowserPushSubscription(): Promise<PushSubscription | null> {
+  if (!isWebPushSupported()) return null;
+  const reg = await registerStudyFlowServiceWorker();
+  if (!reg) return null;
+  return reg.pushManager.getSubscription();
+}
+
+export async function syncWebPushSubscription(prefs: NotificationPrefs): Promise<{
+  state: WebPushState;
+  error?: string;
+}> {
+  if (!isWebPushSupported()) {
+    return { state: 'unsupported' };
+  }
+  if (!isNotificationGranted()) {
+    return { state: 'unsubscribed' };
+  }
+
+  const publicKey = await resolvePublicVapidKey();
+  if (!publicKey) {
+    return {
+      state: 'vapid_missing',
+      error: 'Add NEXT_PUBLIC_VAPID_PUBLIC_KEY & VAPID_PRIVATE_KEY on the server for background push.',
+    };
+  }
+
+  const reg = await registerStudyFlowServiceWorker();
+  if (!reg) {
+    return { state: 'unsubscribed', error: 'Service Worker could not be registered.' };
+  }
+
+  let subscription = await reg.pushManager.getSubscription();
+  if (!subscription) {
+    subscription = await reg.pushManager.subscribe({
+      userVisibleOnly: true,
+      applicationServerKey: urlBase64ToUint8Array(publicKey) as BufferSource,
+    });
+  }
+
+  // Persist subscription + reminder preferences to Supabase when user is signed in
+  try {
+    const { data } = await supabase.auth.getSession();
+    const token = data?.session?.access_token;
+    if (!token) {
+      return { state: 'signin_required' };
+    }
+
+    const res = await fetch('/api/push/subscribe', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({
+        subscription: subscription.toJSON(),
+        prefs,
+        timezoneOffsetMinutes: new Date().getTimezoneOffset(),
+      }),
+    });
+
+    if (!res.ok) {
+      const payload = await res.json().catch(() => ({}));
+      if (payload?.code === 'table_missing') {
+        return { state: 'db_setup_needed', error: payload.error };
+      }
+      return { state: 'active', error: payload?.error };
+    }
+    return { state: 'active' };
+  } catch {
+    return { state: 'active' };
+  }
+}
+
+export async function sendServerTestWebPush(): Promise<{
+  deliveredVia: 'web-push' | 'local' | 'none';
+  error?: string;
+}> {
+  if (!isNotificationGranted()) {
+    return { deliveredVia: 'none', error: 'Browser notification permission is not granted.' };
+  }
+
+  try {
+    const sub = await getBrowserPushSubscription();
+    if (sub) {
+      const res = await fetch('/api/push/test', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ subscription: sub.toJSON() }),
+      });
+      if (res.ok) {
+        return { deliveredVia: 'web-push' };
+      }
+      const errData = await res.json().catch(() => ({}));
+      if (errData?.expired) {
+        await sub.unsubscribe().catch(() => {});
+      }
+    }
+  } catch {}
+
+  const localNotif = sendNotification({
+    title: 'Study Flow AI Notifications Active',
+    body: 'Timer completions and enabled study reminders will appear like this.',
+    tag: 'wf_test_notification',
+    renotify: true,
+    category: 'test',
+  });
+  return localNotif
+    ? { deliveredVia: 'local' }
+    : { deliveredVia: 'none', error: 'Unable to trigger notification.' };
 }
 
 export interface SendNotifOptions {

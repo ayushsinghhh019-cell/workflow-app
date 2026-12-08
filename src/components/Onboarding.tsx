@@ -5,9 +5,11 @@ import { motion, AnimatePresence } from 'framer-motion';
 import {
   Rocket, Target, GraduationCap, BookOpen,
   ChevronRight, ChevronLeft, Sparkles, Clock, Check,
-  Flame, Zap,
+  Flame, Zap, Bell,
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
+import { useNotifications } from '@/hooks/useNotifications';
+import { useTimerStore } from '@/store/useTimerStore';
 
 const EXAMS = [
   { id: 'jee',      label: 'JEE Main / Adv', icon: '⚡', desc: 'Engineering' },
@@ -75,7 +77,10 @@ export default function Onboarding({ userId, onComplete }: OnboardingProps) {
     if (typeof window !== 'undefined') return localStorage.getItem('workflow_daily_target') || '4';
     return '4';
   });
+  const [enableReminders, setEnableReminders] = useState(true);
   const [saving, setSaving] = useState(false);
+  const { permission: notifPermission, requestPermission: askNotifPermission } = useNotifications();
+  const setSubject = useTimerStore((state) => state.setSubject);
 
   // Auto-fill name from auth session or user profile if empty
   useEffect(() => {
@@ -130,9 +135,20 @@ export default function Onboarding({ userId, onComplete }: OnboardingProps) {
       localStorage.setItem('workflow_onboarded', 'true');
       localStorage.setItem(`workflow_onboarded_${userId}`, 'true');
       if (exam) localStorage.setItem('workflow_exam', exam);
-      if (subjects.length > 0) localStorage.setItem('workflow_subjects', JSON.stringify(subjects));
+      if (subjects.length > 0) {
+        localStorage.setItem('workflow_subjects', JSON.stringify(subjects));
+        localStorage.setItem('workflow_selected_subject', subjects[0]);
+        setSubject(subjects[0]);
+      }
       if (dailyTarget) localStorage.setItem('workflow_daily_target', dailyTarget);
     } catch {}
+
+    if (enableReminders && notifPermission === 'default') {
+      await askNotifPermission().catch(() => false);
+      try {
+        localStorage.setItem('workflow_notif_banner_dismissed', '1');
+      } catch {}
+    }
 
     try {
       const { data: { session } } = await supabase.auth.getSession();
@@ -442,6 +458,42 @@ export default function Onboarding({ userId, onComplete }: OnboardingProps) {
                   );
                 })}
               </div>
+
+              {notifPermission !== 'granted' && (
+                <button
+                  type="button"
+                  onClick={() => setEnableReminders((v) => !v)}
+                  className="w-full p-3.5 rounded-2xl border flex items-center gap-3 text-left mb-6 transition-colors"
+                  style={{
+                    background: enableReminders ? 'var(--accent-subtle)' : 'var(--surface-2)',
+                    borderColor: enableReminders ? 'var(--accent)' : 'var(--border-default)',
+                  }}
+                >
+                  <div
+                    className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0"
+                    style={{ background: 'var(--surface-1)', color: 'var(--accent)' }}
+                  >
+                    <Bell size={16} />
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <div className="text-xs sm:text-sm font-semibold" style={{ color: 'var(--text-1)' }}>
+                      Enable Background Study Reminders
+                    </div>
+                    <div className="text-[11px]" style={{ color: 'var(--text-3)' }}>
+                      Smart streak guard &amp; timer completion alerts
+                    </div>
+                  </div>
+                  <div
+                    className="w-5 h-5 rounded-md border flex items-center justify-center shrink-0"
+                    style={{
+                      background: enableReminders ? 'var(--accent)' : 'transparent',
+                      borderColor: enableReminders ? 'var(--accent)' : 'var(--border-strong)',
+                    }}
+                  >
+                    {enableReminders && <Check size={12} className="text-white" />}
+                  </div>
+                </button>
+              )}
 
               <motion.button
                 type="button"

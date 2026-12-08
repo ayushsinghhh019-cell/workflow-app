@@ -12,6 +12,8 @@ import {
   CheckCircle2,
   Swords,
   Shield,
+  Bell,
+  X,
 } from 'lucide-react';
 import { PageId } from '@/components/Sidebar';
 import { useState, useEffect, useMemo } from 'react';
@@ -20,6 +22,7 @@ import { useTimerStore, getLocalDateStr } from '@/store/useTimerStore';
 import { useStreakStore } from '@/store/useStreakStore';
 import { useMistakeStore } from '@/store/useMistakeStore';
 import { useAttendanceStore } from '@/store/useAttendanceStore';
+import { useNotifications } from '@/hooks/useNotifications';
 
 const greeting = () => {
   const h = new Date().getHours();
@@ -53,6 +56,19 @@ const item = {
 export default function Dashboard({ setCurrentPage }: { setCurrentPage: (p: PageId) => void }) {
   const [userName, setUserName] = useState('');
   const [todayTasks, setTodayTasks] = useState<{ id: string; title: string; completed: boolean }[]>([]);
+  const [pilotDismissed, setPilotDismissed] = useState<boolean>(() => {
+    if (typeof window !== 'undefined') {
+      return localStorage.getItem('workflow_pilot_dismissed') === '1';
+    }
+    return false;
+  });
+
+  const {
+    isGranted: isNotifGranted,
+    isDenied: isNotifDenied,
+    webPushState,
+    requestPermission: askNotifPermission,
+  } = useNotifications();
 
   const {
     user,
@@ -151,6 +167,13 @@ export default function Dashboard({ setCurrentPage }: { setCurrentPage: (p: Page
     }
     setCurrentPage('timer');
   };
+
+  const hasFirstFocus = sessions.length > 0 || focusGarden.length > 0;
+  const hasPlannedOrLogged = todayTasks.length > 0 || mistakes.length > 0;
+  const hasFocusShieldSync = sessions.some((s) => s.session_type?.startsWith('Focus Shield'));
+  const pilotCompletedCount =
+    (hasFirstFocus ? 1 : 0) + (isNotifGranted ? 1 : 0) + (hasPlannedOrLogged ? 1 : 0);
+  const showPilotChecklist = !pilotDismissed && pilotCompletedCount < 3;
 
   return (
     <motion.div variants={container} initial="hidden" animate="show" className="page-shell space-y-6">
@@ -270,6 +293,142 @@ export default function Dashboard({ setCurrentPage }: { setCurrentPage: (p: Page
           </div>
         </div>
       </motion.section>
+
+      {/* ── PILOT QUICK-START CHECKLIST ── */}
+      {showPilotChecklist && (
+        <motion.section
+          variants={item}
+          className="card p-5 border"
+          style={{ background: 'var(--surface-2)', borderColor: 'var(--border-default)' }}
+        >
+          <div className="flex items-start justify-between gap-3 mb-3.5">
+            <div>
+              <div className="flex items-center gap-2">
+                <span
+                  className="text-[11px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full"
+                  style={{ background: 'var(--accent-subtle)', color: 'var(--accent)' }}
+                >
+                  Quick Start · {pilotCompletedCount}/3
+                </span>
+                <span className="text-xs font-medium" style={{ color: 'var(--text-3)' }}>
+                  Day-1 Pilot Setup
+                </span>
+              </div>
+              <h2 className="text-sm sm:text-base font-bold mt-1" style={{ color: 'var(--text-1)' }}>
+                Build your first focus loop in under 3 minutes
+              </h2>
+            </div>
+            <button
+              onClick={() => {
+                setPilotDismissed(true);
+                try {
+                  localStorage.setItem('workflow_pilot_dismissed', '1');
+                } catch {}
+              }}
+              className="p-1.5 rounded-lg transition-colors"
+              style={{ color: 'var(--text-3)' }}
+              aria-label="Dismiss quick start"
+            >
+              <X size={15} />
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
+            <button
+              onClick={handlePrimaryStart}
+              className="p-3.5 rounded-xl border text-left flex items-center gap-3 transition-colors"
+              style={{
+                background: hasFirstFocus ? 'rgba(5,150,105,0.06)' : 'var(--surface-1)',
+                borderColor: hasFirstFocus ? 'rgba(5,150,105,0.28)' : 'var(--border-subtle)',
+              }}
+            >
+              <CheckCircle2
+                size={18}
+                className="shrink-0"
+                style={{ color: hasFirstFocus ? 'var(--color-success)' : 'var(--text-3)' }}
+              />
+              <div className="min-w-0">
+                <div className="text-xs font-bold" style={{ color: 'var(--text-1)' }}>
+                  1. Complete 1 Focus Block
+                </div>
+                <div className="text-[11px]" style={{ color: 'var(--text-3)' }}>
+                  {hasFirstFocus ? 'Session logged' : `Start ${selectedSubject} timer →`}
+                </div>
+              </div>
+            </button>
+
+            <button
+              onClick={async () => {
+                if (!isNotifGranted && !isNotifDenied) {
+                  await askNotifPermission();
+                } else {
+                  setCurrentPage('profile');
+                }
+              }}
+              className="p-3.5 rounded-xl border text-left flex items-center gap-3 transition-colors"
+              style={{
+                background: isNotifGranted ? 'rgba(5,150,105,0.06)' : 'var(--surface-1)',
+                borderColor: isNotifGranted ? 'rgba(5,150,105,0.28)' : 'var(--border-subtle)',
+              }}
+            >
+              <Bell
+                size={18}
+                className="shrink-0"
+                style={{ color: isNotifGranted ? 'var(--color-success)' : 'var(--accent)' }}
+              />
+              <div className="min-w-0">
+                <div className="text-xs font-bold" style={{ color: 'var(--text-1)' }}>
+                  2. Study Reminders
+                </div>
+                <div className="text-[11px]" style={{ color: 'var(--text-3)' }}>
+                  {isNotifGranted
+                    ? webPushState === 'active'
+                      ? 'Background push active'
+                      : 'Browser alerts active'
+                    : isNotifDenied
+                    ? 'Blocked — open Profile →'
+                    : 'Enable background push →'}
+                </div>
+              </div>
+            </button>
+
+            <button
+              onClick={() => setCurrentPage('planner')}
+              className="p-3.5 rounded-xl border text-left flex items-center gap-3 transition-colors"
+              style={{
+                background: hasPlannedOrLogged ? 'rgba(5,150,105,0.06)' : 'var(--surface-1)',
+                borderColor: hasPlannedOrLogged ? 'rgba(5,150,105,0.28)' : 'var(--border-subtle)',
+              }}
+            >
+              <Calendar
+                size={18}
+                className="shrink-0"
+                style={{ color: hasPlannedOrLogged ? 'var(--color-success)' : 'var(--accent)' }}
+              />
+              <div className="min-w-0">
+                <div className="text-xs font-bold" style={{ color: 'var(--text-1)' }}>
+                  3. Plan Task or Log Mistake
+                </div>
+                <div className="text-[11px]" style={{ color: 'var(--text-3)' }}>
+                  {hasPlannedOrLogged ? 'Workspace populated' : 'Open AI Planner →'}
+                </div>
+              </div>
+            </button>
+          </div>
+
+          <div
+            className="mt-3 pt-2.5 border-t flex flex-wrap items-center justify-between gap-2 text-[11px]"
+            style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-3)' }}
+          >
+            <span className="inline-flex items-center gap-1.5">
+              <Shield size={12} style={{ color: 'var(--accent)' }} />
+              {hasFocusShieldSync
+                ? 'Android Focus Shield companion synced cleanly.'
+                : 'Using Android? Sessions from Focus Shield sync here automatically with your account.'}
+            </span>
+          </div>
+        </motion.section>
+      )}
 
       {/* ── CONTINUE YOUR JOURNEY ── */}
       <motion.section variants={item} className="space-y-3">
