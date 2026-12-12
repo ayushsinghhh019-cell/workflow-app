@@ -19,6 +19,7 @@ import {
   Check,
   Cloud,
   HardDrive,
+  Palette,
 } from 'lucide-react';
 import { useTimerStore, getLocalDateStr } from '@/store/useTimerStore';
 import {
@@ -27,6 +28,91 @@ import {
   type JournalEntry,
 } from '@/store/useJournalStore';
 import { supabase } from '@/lib/supabase';
+
+type PaperThemeId = 'default' | 'parchment' | 'sage' | 'midnight';
+
+interface PaperTheme {
+  id: PaperThemeId;
+  label: string;
+  subtitle: string;
+  swatch: string;
+  background: string;
+  headerBg: string;
+  text: string;
+  muted: string;
+  border: string;
+  accent: string;
+  accentBg: string;
+  pillBg: string;
+  fontFamily: string;
+  vignette?: string;
+}
+
+const PAPER_THEMES: Record<PaperThemeId, PaperTheme> = {
+  default: {
+    id: 'default',
+    label: 'Ivory (Default)',
+    subtitle: 'Clean modern paper',
+    swatch: '#FAF8F3',
+    background: 'var(--surface-1)',
+    headerBg: 'color-mix(in srgb, var(--surface-1) 88%, transparent)',
+    text: 'var(--text-1)',
+    muted: 'var(--text-3)',
+    border: 'var(--border-subtle)',
+    accent: 'var(--accent)',
+    accentBg: 'var(--accent-subtle)',
+    pillBg: 'var(--surface-2)',
+    fontFamily: 'inherit',
+  },
+  parchment: {
+    id: 'parchment',
+    label: 'Old Parchment',
+    subtitle: 'Warm vintage beige · Serif',
+    swatch: '#EFE2C6',
+    background: 'linear-gradient(180deg, #F5ECDA 0%, #EFE2C6 100%)',
+    headerBg: 'rgba(245, 236, 218, 0.88)',
+    text: '#2F2419',
+    muted: '#7A634A',
+    border: 'rgba(139, 98, 45, 0.18)',
+    accent: '#8B4513',
+    accentBg: 'rgba(139, 69, 19, 0.11)',
+    pillBg: 'rgba(255, 250, 238, 0.72)',
+    fontFamily: "Georgia, Cambria, 'Times New Roman', serif",
+    vignette: 'inset 0 0 90px rgba(139, 98, 45, 0.09)',
+  },
+  sage: {
+    id: 'sage',
+    label: 'Mist Sage',
+    subtitle: 'Calm botanical paper',
+    swatch: '#EBF2EC',
+    background: 'linear-gradient(180deg, #F1F6F1 0%, #E7F0E8 100%)',
+    headerBg: 'rgba(241, 246, 241, 0.88)',
+    text: '#1D2B22',
+    muted: '#5D7263',
+    border: 'rgba(45, 106, 79, 0.16)',
+    accent: '#2D6A4F',
+    accentBg: 'rgba(45, 106, 79, 0.11)',
+    pillBg: 'rgba(255, 255, 255, 0.68)',
+    fontFamily: 'inherit',
+  },
+  midnight: {
+    id: 'midnight',
+    label: 'Ink Slate',
+    subtitle: 'Quiet late-night page',
+    swatch: '#161A23',
+    background: '#161A23',
+    headerBg: 'rgba(22, 26, 35, 0.88)',
+    text: '#ECEAE2',
+    muted: '#8F96A8',
+    border: 'rgba(255, 255, 255, 0.08)',
+    accent: '#93A5FF',
+    accentBg: 'rgba(147, 165, 255, 0.14)',
+    pillBg: 'rgba(255, 255, 255, 0.06)',
+    fontFamily: 'inherit',
+  },
+};
+
+const PAPER_STORAGE_KEY = 'workflow_journal_paper_v1';
 
 function formatShortDate(iso: string): string {
   const dt = new Date(iso);
@@ -112,8 +198,26 @@ export default function Journal() {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [privacyBlur, setPrivacyBlur] = useState(false);
   const [showMoodPicker, setShowMoodPicker] = useState(false);
+  const [showPaperPicker, setShowPaperPicker] = useState(false);
+  const [paperThemeId, setPaperThemeId] = useState<PaperThemeId>(() => {
+    if (typeof window !== 'undefined') {
+      const saved = localStorage.getItem(PAPER_STORAGE_KEY) as PaperThemeId | null;
+      if (saved && saved in PAPER_THEMES) return saved;
+    }
+    return 'default';
+  });
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [convertingTasks, setConvertingTasks] = useState(false);
+
+  const activePaper = PAPER_THEMES[paperThemeId] || PAPER_THEMES.default;
+
+  const handleSelectPaper = (id: PaperThemeId) => {
+    setPaperThemeId(id);
+    setShowPaperPicker(false);
+    try {
+      localStorage.setItem(PAPER_STORAGE_KEY, id);
+    } catch {}
+  };
 
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
 
@@ -370,6 +474,7 @@ export default function Journal() {
                           setShowListOnMobile(false);
                           setConfirmDeleteId(null);
                           setShowMoodPicker(false);
+                          setShowPaperPicker(false);
                         }}
                         className="w-full text-left px-3 py-2.5 rounded-xl transition-colors border"
                         style={{
@@ -434,12 +539,17 @@ export default function Journal() {
       <main
         className={`${
           showListOnMobile ? 'hidden md:flex' : 'flex'
-        } flex-1 flex-col h-full overflow-y-auto custom-scrollbar`}
-        style={{ background: 'var(--surface-1)' }}
+        } flex-1 flex-col h-full overflow-y-auto custom-scrollbar transition-colors duration-300`}
+        style={{
+          background: activePaper.background,
+          boxShadow: activePaper.vignette,
+          color: activePaper.text,
+        }}
       >
         {/* Discreet Top Bar */}
-        <div className="sticky top-0 z-20 flex items-center justify-between px-4 sm:px-8 py-3.5 backdrop-blur-md"
-          style={{ background: 'color-mix(in srgb, var(--surface-1) 88%, transparent)' }}
+        <div
+          className="sticky top-0 z-20 flex items-center justify-between px-4 sm:px-8 py-3.5 backdrop-blur-md transition-colors duration-300"
+          style={{ background: activePaper.headerBg }}
         >
           <div className="flex items-center gap-2">
             {/* Mobile Back to Index */}
@@ -448,9 +558,9 @@ export default function Journal() {
               onClick={() => setShowListOnMobile(true)}
               className="md:hidden inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-semibold border"
               style={{
-                background: 'var(--surface-2)',
-                borderColor: 'var(--border-subtle)',
-                color: 'var(--text-2)',
+                background: activePaper.pillBg,
+                borderColor: activePaper.border,
+                color: activePaper.text,
               }}
             >
               <ChevronLeft size={14} />
@@ -463,23 +573,114 @@ export default function Journal() {
               onClick={() => setSidebarCollapsed((v) => !v)}
               title={sidebarCollapsed ? 'Show index' : 'Focus writing view'}
               className="hidden md:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-medium transition-colors"
-              style={{ color: 'var(--text-3)' }}
+              style={{ color: activePaper.muted }}
             >
               {sidebarCollapsed ? <PanelLeftOpen size={15} /> : <PanelLeftClose size={15} />}
               <span>{sidebarCollapsed ? 'Index' : 'Expand'}</span>
             </button>
+
+            {/* Paper Color / Old-Style Parchment Picker */}
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => {
+                  setShowPaperPicker((v) => !v);
+                  setShowMoodPicker(false);
+                }}
+                title="Change page color & style"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium border transition-colors"
+                style={{
+                  background: activePaper.pillBg,
+                  borderColor: activePaper.border,
+                  color: activePaper.text,
+                }}
+              >
+                <span
+                  className="w-3 h-3 rounded-full border shrink-0"
+                  style={{
+                    background: activePaper.swatch,
+                    borderColor: activePaper.border,
+                  }}
+                />
+                <Palette size={11} style={{ color: activePaper.muted }} />
+                <span>{paperThemeId === 'default' ? 'Page Color' : activePaper.label}</span>
+              </button>
+
+              <AnimatePresence>
+                {showPaperPicker && (
+                  <motion.div
+                    initial={{ opacity: 0, y: 6, scale: 0.96 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    exit={{ opacity: 0, y: 4, scale: 0.96 }}
+                    className="absolute left-0 top-9 p-2 rounded-2xl border shadow-xl w-64 z-30 space-y-1"
+                    style={{
+                      background: 'var(--surface-2)',
+                      borderColor: 'var(--border-default)',
+                    }}
+                  >
+                    <div
+                      className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider"
+                      style={{ color: 'var(--text-3)' }}
+                    >
+                      Page Style
+                    </div>
+                    {(Object.values(PAPER_THEMES) as PaperTheme[]).map((pt) => {
+                      const isSelected = pt.id === paperThemeId;
+                      return (
+                        <button
+                          key={pt.id}
+                          type="button"
+                          onClick={() => handleSelectPaper(pt.id)}
+                          className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-left transition-colors border"
+                          style={{
+                            background: isSelected ? 'var(--accent-subtle)' : 'transparent',
+                            borderColor: isSelected ? 'var(--accent)' : 'transparent',
+                          }}
+                        >
+                          <span
+                            className="w-5 h-5 rounded-full border shrink-0 shadow-sm"
+                            style={{
+                              background: pt.swatch,
+                              borderColor: 'var(--border-default)',
+                            }}
+                          />
+                          <div className="flex-1 min-w-0">
+                            <div
+                              className="text-xs font-semibold truncate"
+                              style={{
+                                color: 'var(--text-1)',
+                                fontFamily: pt.id === 'parchment' ? pt.fontFamily : undefined,
+                              }}
+                            >
+                              {pt.label}
+                            </div>
+                            <div className="text-[10px] truncate" style={{ color: 'var(--text-3)' }}>
+                              {pt.subtitle}
+                            </div>
+                          </div>
+                          {isSelected && <Check size={13} style={{ color: 'var(--accent)' }} />}
+                        </button>
+                      );
+                    })}
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
 
             {/* Mood Selector */}
             {activeEntry && (
               <div className="relative">
                 <button
                   type="button"
-                  onClick={() => setShowMoodPicker((v) => !v)}
+                  onClick={() => {
+                    setShowMoodPicker((v) => !v);
+                    setShowPaperPicker(false);
+                  }}
                   className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium border transition-colors"
                   style={{
-                    background: activeEntry.mood ? 'var(--accent-subtle)' : 'transparent',
-                    borderColor: activeEntry.mood ? 'transparent' : 'var(--border-subtle)',
-                    color: activeEntry.mood ? 'var(--accent)' : 'var(--text-3)',
+                    background: activeEntry.mood ? activePaper.accentBg : 'transparent',
+                    borderColor: activeEntry.mood ? 'transparent' : activePaper.border,
+                    color: activeEntry.mood ? activePaper.accent : activePaper.muted,
                   }}
                 >
                   <Sparkles size={11} />
@@ -536,8 +737,8 @@ export default function Journal() {
                 title={activeEntry.pinned ? 'Unpin' : 'Pin entry'}
                 className="p-2 rounded-xl transition-colors"
                 style={{
-                  background: activeEntry.pinned ? 'var(--accent-subtle)' : 'transparent',
-                  color: activeEntry.pinned ? 'var(--accent)' : 'var(--text-3)',
+                  background: activeEntry.pinned ? activePaper.accentBg : 'transparent',
+                  color: activeEntry.pinned ? activePaper.accent : activePaper.muted,
                 }}
               >
                 <Pin size={15} />
@@ -556,7 +757,7 @@ export default function Journal() {
                     type="button"
                     onClick={() => setConfirmDeleteId(null)}
                     className="px-2 py-1 rounded-lg text-[11px] font-medium"
-                    style={{ color: 'var(--text-3)' }}
+                    style={{ color: activePaper.muted }}
                   >
                     Cancel
                   </button>
@@ -567,7 +768,7 @@ export default function Journal() {
                   onClick={() => setConfirmDeleteId(activeEntry.id)}
                   title="Delete entry"
                   className="p-2 rounded-xl transition-colors hover:text-red-500"
-                  style={{ color: 'var(--text-3)' }}
+                  style={{ color: activePaper.muted }}
                 >
                   <Trash2 size={15} />
                 </button>
@@ -576,10 +777,13 @@ export default function Journal() {
           )}
         </div>
 
-        {/* Pure Writing Sheet — Clean Blank Ivory / Matte Canvas, Zero Lines */}
+        {/* Pure Writing Sheet — Clean Blank Ivory / Old Parchment / Custom Canvas, Zero Lines */}
         {activeEntry ? (
-          <div className="flex-1 w-full max-w-[680px] mx-auto px-5 sm:px-10 pt-6 pb-16 flex flex-col">
-            <div className="flex flex-wrap items-center gap-2 text-xs mb-3" style={{ color: 'var(--text-3)' }}>
+          <div
+            className="flex-1 w-full max-w-[680px] mx-auto px-5 sm:px-10 pt-6 pb-16 flex flex-col"
+            style={{ fontFamily: activePaper.fontFamily }}
+          >
+            <div className="flex flex-wrap items-center gap-2 text-xs mb-3" style={{ color: activePaper.muted }}>
               <span>{formatFullTimestamp(activeEntry.created_at)}</span>
               <span>·</span>
               <span className="tabular-nums">
@@ -588,7 +792,7 @@ export default function Journal() {
               {activeEntry.entry_date && (
                 <>
                   <span>·</span>
-                  <span style={{ color: 'var(--accent)' }} className="font-medium">
+                  <span style={{ color: activePaper.accent }} className="font-medium">
                     Daily Log
                   </span>
                 </>
@@ -600,8 +804,8 @@ export default function Journal() {
               value={activeEntry.title}
               onChange={(e) => updateEntry(userId, activeEntry.id, { title: e.target.value })}
               placeholder={activeEntry.entry_date ? 'Give today a title...' : 'Untitled thought...'}
-              className="w-full bg-transparent outline-none text-2xl sm:text-3xl font-bold tracking-tight mb-5 placeholder:opacity-40"
-              style={{ color: 'var(--text-1)' }}
+              className="w-full bg-transparent outline-none text-2xl sm:text-3xl font-bold tracking-tight mb-5 placeholder:opacity-45"
+              style={{ color: activePaper.text }}
             />
 
             <textarea
@@ -613,16 +817,16 @@ export default function Journal() {
                   ? 'Clear your head. Write what clicked today, how you feel, or anything you do not want to forget...'
                   : 'Write freely...'
               }
-              className="w-full bg-transparent outline-none resize-none text-[15.5px] sm:text-[16px] leading-[1.85] placeholder:opacity-35 flex-1 min-h-[320px]"
-              style={{ color: 'var(--text-1)' }}
+              className="w-full bg-transparent outline-none resize-none text-[15.5px] sm:text-[16px] leading-[1.85] placeholder:opacity-40 flex-1 min-h-[320px]"
+              style={{ color: activePaper.text }}
             />
 
             {/* Subtle Bottom Footer */}
             <div
               className="mt-8 pt-4 border-t flex flex-wrap items-center justify-between gap-3"
-              style={{ borderColor: 'var(--border-subtle)' }}
+              style={{ borderColor: activePaper.border }}
             >
-              <div className="inline-flex items-center gap-1.5 text-[11px]" style={{ color: 'var(--text-3)' }}>
+              <div className="inline-flex items-center gap-1.5 text-[11px]" style={{ color: activePaper.muted }}>
                 {syncStatus === 'saving' ? (
                   <>
                     <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" />
@@ -648,12 +852,12 @@ export default function Journal() {
                   disabled={convertingTasks}
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-[11px] font-semibold transition-colors"
                   style={{
-                    background: 'var(--surface-2)',
-                    borderColor: 'var(--border-default)',
-                    color: 'var(--text-2)',
+                    background: activePaper.pillBg,
+                    borderColor: activePaper.border,
+                    color: activePaper.text,
                   }}
                 >
-                  {convertingTasks ? <Check size={12} /> : <ListTodo size={12} style={{ color: 'var(--accent)' }} />}
+                  {convertingTasks ? <Check size={12} /> : <ListTodo size={12} style={{ color: activePaper.accent }} />}
                   {convertingTasks ? 'Adding...' : 'Turn lines into Planner tasks'}
                 </button>
               )}
@@ -661,8 +865,8 @@ export default function Journal() {
           </div>
         ) : (
           <div className="flex-1 flex flex-col items-center justify-center p-8 text-center">
-            <Feather size={28} style={{ color: 'var(--text-3)' }} className="mb-3" />
-            <p className="text-sm font-semibold mb-3" style={{ color: 'var(--text-2)' }}>
+            <Feather size={28} style={{ color: activePaper.muted }} className="mb-3" />
+            <p className="text-sm font-semibold mb-3" style={{ color: activePaper.text }}>
               A calm space for your thoughts
             </p>
             <button onClick={handleOpenToday} className="btn-primary text-xs px-4 py-2">
