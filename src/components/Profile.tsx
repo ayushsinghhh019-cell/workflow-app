@@ -118,6 +118,7 @@ export default function Profile() {
         try { await supabase.from('mistake_logs').delete().eq('user_id', user.id); } catch (e) {}
         try { await supabase.from('tasks').delete().eq('user_id', user.id); } catch (e) {}
         try { await supabase.from('ai_chat_logs').delete().eq('user_id', user.id); } catch (e) {}
+        try { await supabase.from('journal_entries').delete().eq('user_id', user.id); } catch (e) {}
         try { await supabase.from('user_profiles').delete().eq('id', user.id); } catch (e) {}
       }
       // Clear all local storage caches

@@ -16,6 +16,7 @@ import Leaderboard from '@/components/Leaderboard';
 import AttendanceTracker from '@/components/AttendanceTracker';
 import MistakeNotebook from '@/components/MistakeNotebook';
 import FocusDuel from '@/components/FocusDuel';
+import Journal from '@/components/Journal';
 import FoundersHub from '@/components/FoundersHub';
 import Auth from '@/components/Auth';
 import Onboarding from '@/components/Onboarding';
@@ -284,6 +285,8 @@ export default function Home() {
         return <FocusDuel initialRoomCode={urlDuelCode} />;
       case 'planner':
         return <AiPlanner setCurrentPage={setCurrentPage} />;
+      case 'journal':
+        return <Journal />;
       case 'insights':
         return <AiInsights />;
       case 'tutor':

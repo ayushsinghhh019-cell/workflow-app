@@ -27,9 +27,11 @@ import {
   SkipBack,
   SkipForward,
   LogOut,
+  Feather,
 } from 'lucide-react';
 import type { PageId } from '@/components/Sidebar';
 import { useTimerStore, AtmosphereId } from '@/store/useTimerStore';
+import { useJournalStore } from '@/store/useJournalStore';
 import { ATMOSPHERES, AtmosphereCanvas, GrowingTreePot, getSanctuaryMaturity } from '@/components/GrowingTreePot';
 import {
   isSpotifyOAuthConfigured,
@@ -129,6 +131,9 @@ export default function FocusSanctuary({
   const [spotifyErr, setSpotifyErr] = useState<string | null>(null);
   const [isIdle, setIsIdle] = useState(false);
   const [showExitConfirm, setShowExitConfirm] = useState(false);
+  const [jotOpen, setJotOpen] = useState(false);
+  const [jotDraft, setJotDraft] = useState('');
+  const [savingJot, setSavingJot] = useState(false);
 
   // Native Spotify OAuth & Playback state
   const [spotifyUser, setSpotifyUser] = useState<SpotifyUserProfile | null>(null);
@@ -402,6 +407,22 @@ export default function FocusSanctuary({
     setShowEmbedFallback(false);
   };
 
+  const handleSaveJot = async (e?: React.FormEvent) => {
+    e?.preventDefault();
+    const clean = jotDraft.trim();
+    if (!clean || savingJot) return;
+    setSavingJot(true);
+    try {
+      const uid = useTimerStore.getState().user?.id || 'guest-local';
+      await useJournalStore.getState().appendThoughtToToday(uid, clean);
+      setJotDraft('');
+      setJotOpen(false);
+      showNotification('Saved to Journal', 'Added cleanly to Today’s entry.', 'success');
+    } finally {
+      setSavingJot(false);
+    }
+  };
+
   const handleExitFullscreen = () => {
     if (zenMode && isActive) {
       setShowExitConfirm(true);
@@ -449,21 +470,97 @@ export default function FocusSanctuary({
             <span>Zen Lock {zenMode ? 'ON' : 'OFF'}</span>
           </button>
 
-          <button
-            onClick={() => {
-              if (isFullscreenMode) {
-                handleExitFullscreen();
-              } else {
-                setCurrentPage('focus');
-              }
-            }}
-            className="px-3 py-1.5 rounded-full text-xs font-semibold flex items-center gap-1.5 border transition-colors"
-            style={{ background: theme.cardBg, borderColor: theme.cardBorder, color: theme.textPrimary }}
-          >
-            {isFullscreenMode ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
-            <span>{isFullscreenMode ? 'Exit Zen' : 'Fullscreen'}</span>
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setJotOpen(true)}
+              className="px-3 py-1.5 rounded-full text-xs font-semibold flex items-center gap-1.5 border transition-colors"
+              style={{ background: theme.cardBg, borderColor: theme.cardBorder, color: theme.textSecondary }}
+              title="Jot a quick thought into Today's Journal without breaking focus"
+            >
+              <Feather size={13} />
+              <span>Jot Thought</span>
+            </button>
+
+            <button
+              onClick={() => {
+                if (isFullscreenMode) {
+                  handleExitFullscreen();
+                } else {
+                  setCurrentPage('focus');
+                }
+              }}
+              className="px-3 py-1.5 rounded-full text-xs font-semibold flex items-center gap-1.5 border transition-colors"
+              style={{ background: theme.cardBg, borderColor: theme.cardBorder, color: theme.textPrimary }}
+            >
+              {isFullscreenMode ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
+              <span>{isFullscreenMode ? 'Exit Zen' : 'Fullscreen'}</span>
+            </button>
+          </div>
         </div>
+
+        {/* ── QUICK JOT THOUGHT POPOVER ── */}
+        <AnimatePresence>
+          {jotOpen && (
+            <motion.div
+              initial={{ opacity: 0, y: -8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -8 }}
+              className="w-full max-w-xl mx-auto"
+            >
+              <form
+                onSubmit={(e) => void handleSaveJot(e)}
+                className="rounded-2xl p-4 border shadow-lg space-y-2.5 backdrop-blur-md"
+                style={{
+                  background: theme.cardBg,
+                  borderColor: theme.cardBorder,
+                }}
+              >
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-semibold flex items-center gap-1.5" style={{ color: theme.textPrimary }}>
+                    <Feather size={13} style={{ color: theme.accent }} />
+                    Quick Capture → Today’s Journal
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setJotOpen(false)}
+                    className="p-1 rounded-lg"
+                    style={{ color: theme.textSecondary }}
+                    aria-label="Close quick jot"
+                  >
+                    <X size={14} />
+                  </button>
+                </div>
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    value={jotDraft}
+                    onChange={(e) => setJotDraft(e.target.value)}
+                    placeholder="Dump a distracting thought or formula reminder..."
+                    autoFocus
+                    className="flex-1 px-3 py-2 rounded-xl border text-base sm:text-sm outline-none"
+                    style={{
+                      background: theme.isLightSurface ? '#FFFFFF' : 'rgba(0,0,0,0.28)',
+                      borderColor: theme.cardBorder,
+                      color: theme.textPrimary,
+                    }}
+                  />
+                  <button
+                    type="submit"
+                    disabled={!jotDraft.trim() || savingJot}
+                    className="px-3.5 py-2 rounded-xl text-xs font-bold shrink-0 disabled:opacity-50"
+                    style={{
+                      background: theme.accent,
+                      color: theme.isLightSurface ? '#fff' : '#09090B',
+                    }}
+                  >
+                    {savingJot ? 'Saving...' : 'Save'}
+                  </button>
+                </div>
+              </form>
+            </motion.div>
+          )}
+        </AnimatePresence>
 
         {/* ── 2. COZY STUDY TOPIC BOARD ── */}
         <div className="w-full max-w-xl mx-auto">

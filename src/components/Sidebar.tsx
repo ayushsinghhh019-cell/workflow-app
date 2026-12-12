@@ -3,14 +3,14 @@
 import { motion } from 'framer-motion';
 import {
   LayoutDashboard, Timer, Calendar, BarChart3, MessageSquare,
-  Target, User, Trophy, CalendarCheck, BookMarked, Swords, Sun, Moon, Zap,
+  Target, User, Trophy, CalendarCheck, BookMarked, Swords, Sun, Moon, Zap, Feather,
 } from 'lucide-react';
 import { useTimerStore } from '@/store/useTimerStore';
 import { useThemeStore } from '@/store/useThemeStore';
 import { useEffect } from 'react';
 
 export type PageId =
-  | 'dashboard' | 'timer' | 'duel' | 'planner' | 'insights'
+  | 'dashboard' | 'timer' | 'duel' | 'planner' | 'journal' | 'insights'
   | 'tutor' | 'focus' | 'leaderboard' | 'attendance' | 'mistake_book' | 'profile';
 
 interface SidebarProps {
@@ -23,6 +23,7 @@ const NAV_ITEMS: { id: PageId; icon: React.ElementType; label: string }[] = [
   { id: 'timer',        icon: Timer,           label: 'Focus Studio'},
   { id: 'duel',         icon: Swords,          label: 'Focus Duel'  },
   { id: 'planner',      icon: Calendar,        label: 'Planner'     },
+  { id: 'journal',      icon: Feather,         label: 'Journal'     },
   { id: 'mistake_book', icon: BookMarked,      label: 'Mistake Vault'},
   { id: 'leaderboard',  icon: Trophy,          label: 'Leaderboard' },
   { id: 'attendance',   icon: CalendarCheck,   label: 'Attendance'  },
