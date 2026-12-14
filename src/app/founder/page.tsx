@@ -23,6 +23,12 @@ import {
   EyeOff,
 } from 'lucide-react';
 
+interface RetentionCohort {
+  pct: number | null;
+  retained: number;
+  eligible: number;
+}
+
 interface AdminUserRow {
   id: string;
   full_name: string;
@@ -36,6 +42,9 @@ interface AdminUserRow {
   longest_streak: number;
   sessions_count: number;
   study_minutes: number;
+  distinct_study_days?: number;
+  focus_shield_sessions?: number;
+  journal_entries?: number;
   tasks_total: number;
   tasks_completed: number;
   mistakes_count: number;
@@ -43,6 +52,8 @@ interface AdminUserRow {
   last_login_at: string | null;
   created_at: string | null;
   email_confirmed: boolean | null;
+  pilot_stage?: string;
+  needs_followup?: boolean;
 }
 
 interface AdminSummary {
@@ -52,6 +63,17 @@ interface AdminSummary {
   total_study_minutes: number;
   total_sessions: number;
   total_xp: number;
+  pilot?: {
+    onboarding_rate_pct: number;
+    activated_users: number;
+    activation_rate_pct: number;
+    d1_retention: RetentionCohort;
+    d3_retention: RetentionCohort;
+    d7_retention: RetentionCohort;
+    focus_shield_users: number;
+    journal_users: number;
+    needs_followup_count: number;
+  };
 }
 
 function formatRelativeTime(iso: string | null): string {
@@ -93,6 +115,7 @@ export default function FounderPrivateConsole() {
   const [summary, setSummary] = useState<AdminSummary | null>(null);
   const [users, setUsers] = useState<AdminUserRow[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
+  const [stageFilter, setStageFilter] = useState<'all' | 'active' | 'followup'>('all');
 
   const loadBackendStats = useCallback(async (accessToken: string) => {
     setLoading(true);
@@ -180,12 +203,16 @@ export default function FounderPrivateConsole() {
       'Exam',
       'Daily Target (hrs)',
       'Onboarded',
+      'Pilot Stage',
       'XP',
       'Level',
       'Current Streak',
       'Longest Streak',
       'Study Minutes',
       'Sessions',
+      'Distinct Study Days',
+      'Focus Shield Sessions',
+      'Journal Entries',
       'Tasks Completed',
       'Tasks Total',
       'Mistakes Logged',
@@ -200,12 +227,16 @@ export default function FounderPrivateConsole() {
       u.target_exam || '',
       u.daily_target || '',
       u.onboarded ? 'Yes' : 'No',
+      u.pilot_stage || '',
       u.xp,
       u.level,
       u.current_streak,
       u.longest_streak,
       u.study_minutes,
       u.sessions_count,
+      u.distinct_study_days ?? 0,
+      u.focus_shield_sessions ?? 0,
+      u.journal_entries ?? 0,
       u.tasks_completed,
       u.tasks_total,
       u.mistakes_count,
@@ -224,6 +255,8 @@ export default function FounderPrivateConsole() {
   };
 
   const filteredUsers = users.filter((u) => {
+    if (stageFilter === 'active' && u.sessions_count === 0) return false;
+    if (stageFilter === 'followup' && !u.needs_followup) return false;
     if (!searchQuery.trim()) return true;
     const q = searchQuery.toLowerCase();
     return (
@@ -477,16 +510,141 @@ export default function FounderPrivateConsole() {
           </div>
         )}
 
-        {/* Search */}
-        <div className="relative">
-          <Search size={15} className="absolute left-4 top-1/2 -translate-y-1/2" style={{ color: 'var(--text-3)' }} />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Filter by student name, email, or target exam..."
-            className="input-premium pl-11 text-base sm:text-sm"
-          />
+        {/* Pilot Baseline Retention & Activation */}
+        {summary?.pilot && (
+          <div className="card p-4 sm:p-5 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="text-sm font-bold" style={{ color: 'var(--text-1)' }}>
+                  Pilot Cohort Baseline (25–50 Student Launch)
+                </h2>
+                <p className="text-xs" style={{ color: 'var(--text-3)' }}>
+                  Tracks onboarding funnel, real session activation, and D1 / D3 / D7 return rates across eligible cohorts.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2 text-[11px] font-semibold">
+                <span className="badge">Focus Shield: {summary.pilot.focus_shield_users} users</span>
+                <span className="badge">Journal: {summary.pilot.journal_users} users</span>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3">
+              {[
+                {
+                  label: 'Onboarding Rate',
+                  value: `${summary.pilot.onboarding_rate_pct}%`,
+                  sub: `${summary.onboarded_users}/${summary.total_users} · Target ≥80%`,
+                  ok: summary.pilot.onboarding_rate_pct >= 80,
+                },
+                {
+                  label: 'Activation (≥1 Session)',
+                  value: `${summary.pilot.activation_rate_pct}%`,
+                  sub: `${summary.pilot.activated_users}/${summary.total_users} · Target ≥50%`,
+                  ok: summary.pilot.activation_rate_pct >= 50,
+                },
+                {
+                  label: 'D1 Return',
+                  value:
+                    summary.pilot.d1_retention.pct === null
+                      ? '—'
+                      : `${summary.pilot.d1_retention.pct}%`,
+                  sub:
+                    summary.pilot.d1_retention.eligible === 0
+                      ? '0 eligible (need ≥1d age)'
+                      : `${summary.pilot.d1_retention.retained}/${summary.pilot.d1_retention.eligible} eligible`,
+                  ok: (summary.pilot.d1_retention.pct ?? 0) >= 40,
+                },
+                {
+                  label: 'D3 Retention',
+                  value:
+                    summary.pilot.d3_retention.pct === null
+                      ? '—'
+                      : `${summary.pilot.d3_retention.pct}%`,
+                  sub:
+                    summary.pilot.d3_retention.eligible === 0
+                      ? '0 eligible (need ≥3d age)'
+                      : `${summary.pilot.d3_retention.retained}/${summary.pilot.d3_retention.eligible} · Target ≥30%`,
+                  ok: (summary.pilot.d3_retention.pct ?? 0) >= 30,
+                },
+                {
+                  label: 'D7 Retention',
+                  value:
+                    summary.pilot.d7_retention.pct === null
+                      ? '—'
+                      : `${summary.pilot.d7_retention.pct}%`,
+                  sub:
+                    summary.pilot.d7_retention.eligible === 0
+                      ? '0 eligible (need ≥7d age)'
+                      : `${summary.pilot.d7_retention.retained}/${summary.pilot.d7_retention.eligible} · Target ≥20%`,
+                  ok: (summary.pilot.d7_retention.pct ?? 0) >= 20,
+                },
+              ].map((m) => (
+                <div
+                  key={m.label}
+                  className="p-3 rounded-xl border"
+                  style={{
+                    background: 'var(--surface-1)',
+                    borderColor: 'var(--border-subtle)',
+                  }}
+                >
+                  <div className="text-[10px] font-bold uppercase tracking-wider" style={{ color: 'var(--text-3)' }}>
+                    {m.label}
+                  </div>
+                  <div
+                    className="text-xl font-bold mt-1 tabular-nums"
+                    style={{ color: m.value === '—' ? 'var(--text-3)' : m.ok ? 'var(--color-success)' : 'var(--text-1)' }}
+                  >
+                    {m.value}
+                  </div>
+                  <div className="text-[10px] mt-0.5" style={{ color: 'var(--text-3)' }}>
+                    {m.sub}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Search & Cohort Stage Filter */}
+        <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center">
+          <div className="relative flex-1">
+            <Search size={15} className="absolute left-4 top-1/2 -translate-y-1/2" style={{ color: 'var(--text-3)' }} />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Filter by student name, email, or target exam..."
+              className="input-premium pl-11 text-base sm:text-sm"
+            />
+          </div>
+
+          <div className="flex items-center gap-1.5 shrink-0">
+            {[
+              { id: 'all' as const, label: `All (${users.length})` },
+              {
+                id: 'active' as const,
+                label: `Activated (${summary?.pilot?.activated_users ?? users.filter((u) => u.sessions_count > 0).length})`,
+              },
+              {
+                id: 'followup' as const,
+                label: `Needs Follow-Up (${summary?.pilot?.needs_followup_count ?? users.filter((u) => u.needs_followup).length})`,
+              },
+            ].map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setStageFilter(tab.id)}
+                className="px-3 py-2 rounded-xl text-xs font-semibold border transition-colors"
+                style={{
+                  background: stageFilter === tab.id ? 'var(--accent)' : 'var(--surface-2)',
+                  borderColor: stageFilter === tab.id ? 'var(--accent)' : 'var(--border-default)',
+                  color: stageFilter === tab.id ? '#fff' : 'var(--text-2)',
+                }}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
         </div>
 
         {/* Users List */}
@@ -520,8 +678,19 @@ export default function FounderPrivateConsole() {
                       }}
                     >
                       {u.onboarded && <CheckCircle2 size={11} />}
-                      {u.onboarded ? 'Onboarded' : 'Pending'}
+                      {u.pilot_stage || (u.onboarded ? 'Onboarded' : 'Pending')}
                     </span>
+                    {u.needs_followup && (
+                      <span
+                        className="text-[10px] font-semibold px-2 py-0.5 rounded-full"
+                        style={{
+                          background: 'rgba(217,119,6,0.12)',
+                          color: 'var(--color-warning)',
+                        }}
+                      >
+                        Follow-up
+                      </span>
+                    )}
                   </div>
                   <div className="text-xs font-mono truncate" style={{ color: 'var(--text-2)' }}>
                     {u.email}
