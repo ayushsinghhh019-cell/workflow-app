@@ -18,8 +18,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Launch
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Sync
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
@@ -37,6 +41,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import ai.studyflow.focusshield.R
 import ai.studyflow.focusshield.shield.PermissionChecker
@@ -56,6 +61,8 @@ fun SettingsScreen(
     onToggleDarkSanctuary: (Boolean) -> Unit,
     onSignIn: (String, String) -> Unit,
     onSignUp: (String, String, String) -> Unit,
+    onResendConfirmation: (String) -> Unit,
+    onSendPasswordReset: (String) -> Unit,
     onSignOut: () -> Unit,
     onFlushSync: () -> Unit,
     onOpenPermissions: () -> Unit,
@@ -67,6 +74,7 @@ fun SettingsScreen(
 
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
+    var showPassword by remember { mutableStateOf(false) }
     var fullName by remember { mutableStateOf("") }
     var isSignUpMode by remember { mutableStateOf(false) }
 
@@ -157,9 +165,17 @@ fun SettingsScreen(
                 OutlinedTextField(
                     value = password,
                     onValueChange = { password = it },
-                    label = { Text("Password") },
+                    label = { Text("Password (6+ chars)") },
                     singleLine = true,
-                    visualTransformation = PasswordVisualTransformation(),
+                    visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
+                    trailingIcon = {
+                        IconButton(onClick = { showPassword = !showPassword }) {
+                            Icon(
+                                imageVector = if (showPassword) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                                contentDescription = if (showPassword) "Hide password" else "Show password"
+                            )
+                        }
+                    },
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -178,14 +194,42 @@ fun SettingsScreen(
                         else onSignIn(email, password)
                     }
                 )
-                TextButton(
-                    onClick = { isSignUpMode = !isSignUpMode },
-                    modifier = Modifier.align(Alignment.CenterHorizontally)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        if (isSignUpMode) "Already have an account? Sign In" else "New to Study Flow AI? Create Account"
-                    )
+                    TextButton(
+                        enabled = !authState.isLoading,
+                        onClick = { isSignUpMode = !isSignUpMode }
+                    ) {
+                        Text(
+                            if (isSignUpMode) "Already registered? Sign In" else "Create Account"
+                        )
+                    }
+                    if (!isSignUpMode) {
+                        TextButton(
+                            enabled = !authState.isLoading && email.isNotBlank(),
+                            onClick = { onSendPasswordReset(email) }
+                        ) {
+                            Text("Forgot Password?")
+                        }
+                    }
                 }
+                if (authState.showResendVerification) {
+                    TextButton(
+                        enabled = !authState.isLoading && email.isNotBlank(),
+                        onClick = { onResendConfirmation(email) },
+                        modifier = Modifier.align(Alignment.CenterHorizontally)
+                    ) {
+                        Text("Resend Verification Email")
+                    }
+                }
+                Text(
+                    text = "Used Google Sign-In on the Web OS? Enter that Gmail above and tap Forgot Password? once to set a sync password here.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
 
             if (authState.errorMessage != null) {

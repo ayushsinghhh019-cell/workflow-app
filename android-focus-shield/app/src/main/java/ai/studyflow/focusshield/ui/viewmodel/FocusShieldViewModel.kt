@@ -40,6 +40,7 @@ data class SessionDraft(
 data class AuthUiState(
     val session: AuthSession? = null,
     val isLoading: Boolean = false,
+    val showResendVerification: Boolean = false,
     val statusMessage: String? = null,
     val errorMessage: String? = null
 )
@@ -275,9 +276,19 @@ class FocusShieldViewModel(application: Application) : AndroidViewModel(applicat
     }
 
     fun signIn(email: String, password: String) {
+        val trimmedEmail = email.trim().lowercase()
+        if (!trimmedEmail.contains("@")) {
+            _authState.value = _authState.value.copy(errorMessage = "Enter a valid email address.", statusMessage = null)
+            return
+        }
         viewModelScope.launch {
-            _authState.value = _authState.value.copy(isLoading = true, errorMessage = null, statusMessage = null)
-            when (val res = container.apiClient.signInWithPassword(email, password)) {
+            _authState.value = _authState.value.copy(
+                isLoading = true,
+                errorMessage = null,
+                statusMessage = null,
+                showResendVerification = false
+            )
+            when (val res = container.apiClient.signInWithPassword(trimmedEmail, password)) {
                 is ApiResult.Success -> {
                     _authState.value = AuthUiState(
                         session = res.data,
@@ -285,6 +296,69 @@ class FocusShieldViewModel(application: Application) : AndroidViewModel(applicat
                         statusMessage = "Signed in as ${res.data.email}"
                     )
                     flushSyncQueue()
+                }
+                is ApiResult.Error -> {
+                    val needsVerify = res.message.contains("verification", ignoreCase = true) ||
+                        res.message.contains("confirm", ignoreCase = true)
+                    _authState.value = _authState.value.copy(
+                        isLoading = false,
+                        showResendVerification = needsVerify,
+                        errorMessage = res.message
+                    )
+                }
+            }
+        }
+    }
+
+    fun signUp(email: String, password: String, fullName: String) {
+        val trimmedEmail = email.trim().lowercase()
+        if (!trimmedEmail.contains("@")) {
+            _authState.value = _authState.value.copy(errorMessage = "Enter a valid email address.", statusMessage = null)
+            return
+        }
+        viewModelScope.launch {
+            _authState.value = _authState.value.copy(
+                isLoading = true,
+                errorMessage = null,
+                statusMessage = null,
+                showResendVerification = false
+            )
+            when (val res = container.apiClient.signUp(trimmedEmail, password, fullName)) {
+                is ApiResult.Success -> {
+                    val active = container.tokenStore.getSession()
+                    _authState.value = AuthUiState(
+                        session = active,
+                        isLoading = false,
+                        showResendVerification = active == null,
+                        statusMessage = res.data
+                    )
+                }
+                is ApiResult.Error -> {
+                    _authState.value = _authState.value.copy(
+                        isLoading = false,
+                        showResendVerification = res.message.contains("already exists", ignoreCase = true),
+                        errorMessage = res.message
+                    )
+                }
+            }
+        }
+    }
+
+    fun resendConfirmation(email: String) {
+        val trimmedEmail = email.trim().lowercase()
+        if (!trimmedEmail.contains("@")) {
+            _authState.value = _authState.value.copy(errorMessage = "Enter your email first to resend confirmation.")
+            return
+        }
+        viewModelScope.launch {
+            _authState.value = _authState.value.copy(isLoading = true, errorMessage = null, statusMessage = null)
+            when (val res = container.apiClient.resendSignupConfirmation(trimmedEmail)) {
+                is ApiResult.Success -> {
+                    _authState.value = _authState.value.copy(
+                        isLoading = false,
+                        showResendVerification = false,
+                        statusMessage = res.data
+                    )
                 }
                 is ApiResult.Error -> {
                     _authState.value = _authState.value.copy(
@@ -296,13 +370,17 @@ class FocusShieldViewModel(application: Application) : AndroidViewModel(applicat
         }
     }
 
-    fun signUp(email: String, password: String, fullName: String) {
+    fun sendPasswordReset(email: String) {
+        val trimmedEmail = email.trim().lowercase()
+        if (!trimmedEmail.contains("@")) {
+            _authState.value = _authState.value.copy(errorMessage = "Enter your email first so we can send a reset link.")
+            return
+        }
         viewModelScope.launch {
             _authState.value = _authState.value.copy(isLoading = true, errorMessage = null, statusMessage = null)
-            when (val res = container.apiClient.signUp(email, password, fullName)) {
+            when (val res = container.apiClient.resetPasswordForEmail(trimmedEmail)) {
                 is ApiResult.Success -> {
-                    _authState.value = AuthUiState(
-                        session = container.tokenStore.getSession(),
+                    _authState.value = _authState.value.copy(
                         isLoading = false,
                         statusMessage = res.data
                     )
@@ -325,6 +403,13 @@ class FocusShieldViewModel(application: Application) : AndroidViewModel(applicat
     fun flushSyncQueue() {
         viewModelScope.launch {
             val count = container.syncRepository.flushPendingQueue()
+            val refreshedSession = container.tokenStore.getSession()
+            if (refreshedSession == null && _authState.value.session != null) {
+                _authState.value = AuthUiState(
+                    session = null,
+                    errorMessage = "Your session expired. Please sign in again to sync."
+                )
+            }
             _syncMessage.value = if (count > 0) {
                 "Synced $count pending Focus Shield session(s) to Work Flow AI."
             } else {

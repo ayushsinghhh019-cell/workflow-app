@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { CheckCircle2, AlertTriangle, XCircle, Bell, BellOff, X } from 'lucide-react';
+import { CheckCircle2, AlertTriangle, XCircle, Bell, BellOff, X, Lock, Eye, EyeOff } from 'lucide-react';
 
 import Sidebar, { PageId } from '@/components/Sidebar';
 import Dashboard from '@/components/Dashboard';
@@ -26,20 +26,34 @@ import { useNotifications } from '@/hooks/useNotifications';
 import { soundscapeEngine, SoundscapeId } from '@/lib/soundscape';
 import { hasPendingSpotifyCallback, exchangeSpotifyCode } from '@/lib/spotify';
 
+const ACTIVE_PROFILE_CACHE_KEYS = [
+  'workflow_session',
+  'workflow_onboarded',
+  'workflow_name',
+  'workflow_exam',
+  'workflow_subjects',
+  'workflow_daily_target',
+];
+
+function clearActiveProfileCache() {
+  if (typeof window === 'undefined') return;
+  try {
+    for (const key of ACTIVE_PROFILE_CACHE_KEYS) {
+      localStorage.removeItem(key);
+    }
+  } catch {}
+}
+
 export default function Home() {
   const [currentPage, setCurrentPage] = useState<PageId>('dashboard');
   const [session, setSession] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [showNotifBanner, setShowNotifBanner] = useState(false);
-  const [onboarded, setOnboarded] = useState<boolean | null>(() => {
-    if (typeof window !== 'undefined') {
-      const isDone = localStorage.getItem('workflow_onboarded') === 'true' ||
-        Boolean(localStorage.getItem('workflow_name') && localStorage.getItem('workflow_exam'));
-      return isDone ? true : null;
-    }
-    return null;
-  });
+  const [onboarded, setOnboarded] = useState<boolean | null>(null);
+  const [isPasswordRecovery, setIsPasswordRecovery] = useState(false);
   const [urlDuelCode, setUrlDuelCode] = useState<string | null>(null);
+  const activeUserIdRef = useRef<string | null>(null);
+  const inFlightProfileRef = useRef<{ userId: string; promise: Promise<void> } | null>(null);
   
   const notification = useTimerStore((state) => state.notification);
   const isActive = useTimerStore((state) => state.isActive);
@@ -112,38 +126,76 @@ export default function Home() {
     }
   }, []);
 
+  const syncUserProfile = useRef<((user: any) => Promise<void>) | null>(null);
+
   useEffect(() => {
+    if (typeof window !== 'undefined') {
+      const hash = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+      const search = new URLSearchParams(window.location.search);
+      if (hash.get('type') === 'recovery' || search.get('type') === 'recovery') {
+        setIsPasswordRecovery(true);
+      }
+      // Remove legacy duplicate token storage if left behind by an older build
+      try {
+        localStorage.removeItem('workflow_session');
+      } catch {}
+    }
+
     const hydrateLocalFromMetadata = (user: any) => {
       if (typeof window === 'undefined' || !user) return;
+      const uid = user.id;
       const meta = user.user_metadata || {};
       try {
-        if (meta.full_name && !localStorage.getItem('workflow_name')) {
-          localStorage.setItem('workflow_name', meta.full_name);
+        // Isolate cached profile data per user ID so shared devices never leak onboarding state
+        if (activeUserIdRef.current && activeUserIdRef.current !== uid) {
+          clearActiveProfileCache();
         }
-        if (meta.target_exam && !localStorage.getItem('workflow_exam')) {
-          localStorage.setItem('workflow_exam', meta.target_exam);
+        activeUserIdRef.current = uid;
+
+        const scopedName = meta.full_name || localStorage.getItem(`workflow_name_${uid}`);
+        if (scopedName) {
+          localStorage.setItem(`workflow_name_${uid}`, scopedName);
+          localStorage.setItem('workflow_name', scopedName);
         }
-        if (Array.isArray(meta.subjects) && meta.subjects.length > 0 && !localStorage.getItem('workflow_subjects')) {
-          localStorage.setItem('workflow_subjects', JSON.stringify(meta.subjects));
+
+        const scopedExam = meta.target_exam || localStorage.getItem(`workflow_exam_${uid}`);
+        if (scopedExam) {
+          localStorage.setItem(`workflow_exam_${uid}`, scopedExam);
+          localStorage.setItem('workflow_exam', scopedExam);
         }
-        if (meta.daily_target && !localStorage.getItem('workflow_daily_target')) {
-          localStorage.setItem('workflow_daily_target', String(meta.daily_target));
+
+        const scopedSubjects =
+          Array.isArray(meta.subjects) && meta.subjects.length > 0
+            ? JSON.stringify(meta.subjects)
+            : localStorage.getItem(`workflow_subjects_${uid}`);
+        if (scopedSubjects) {
+          localStorage.setItem(`workflow_subjects_${uid}`, scopedSubjects);
+          localStorage.setItem('workflow_subjects', scopedSubjects);
         }
+
+        const scopedTarget = meta.daily_target
+          ? String(meta.daily_target)
+          : localStorage.getItem(`workflow_daily_target_${uid}`);
+        if (scopedTarget) {
+          localStorage.setItem(`workflow_daily_target_${uid}`, scopedTarget);
+          localStorage.setItem('workflow_daily_target', scopedTarget);
+        }
+
         if (meta.onboarded === true) {
+          localStorage.setItem(`workflow_onboarded_${uid}`, 'true');
           localStorage.setItem('workflow_onboarded', 'true');
-          localStorage.setItem(`workflow_onboarded_${user.id}`, 'true');
         }
       } catch {}
     };
 
-    const initProfile = async (user: any) => {
+    const runInitProfile = async (user: any) => {
       if (!user) return;
       hydrateLocalFromMetadata(user);
 
+      const uid = user.id;
       const localOnboarded = typeof window !== 'undefined' && (
-        localStorage.getItem(`workflow_onboarded_${user.id}`) === 'true' ||
-        localStorage.getItem('workflow_onboarded') === 'true' ||
-        Boolean(localStorage.getItem('workflow_name') && localStorage.getItem('workflow_exam')) ||
+        localStorage.getItem(`workflow_onboarded_${uid}`) === 'true' ||
+        Boolean(localStorage.getItem(`workflow_name_${uid}`) && localStorage.getItem(`workflow_exam_${uid}`)) ||
         user.user_metadata?.onboarded === true
       );
 
@@ -152,94 +204,94 @@ export default function Home() {
       }
 
       try {
-        const { data: existing, error } = await supabase
-          .from('user_profiles')
-          .select('id, full_name, email, onboarded')
-          .eq('id', user.id)
-          .maybeSingle();
+        const profileResult = await Promise.race([
+          supabase
+            .from('user_profiles')
+            .select('id, full_name, email, onboarded')
+            .eq('id', uid)
+            .maybeSingle(),
+          new Promise<{ data: null; error: Error }>((resolve) =>
+            setTimeout(() => resolve({ data: null, error: new Error('Profile sync timeout') }), 4500)
+          ),
+        ]);
+
+        const { data: existing, error } = profileResult;
 
         if (error) {
           console.warn('Profile init note (query error):', error);
-          setOnboarded(localOnboarded ? true : false);
+          setOnboarded(localOnboarded);
           return;
         }
 
         const nowIso = new Date().toISOString();
 
         if (!existing) {
-          const defaultName = (typeof window !== 'undefined' ? localStorage.getItem('workflow_name') : null) ||
+          const defaultName =
+            (typeof window !== 'undefined' ? localStorage.getItem(`workflow_name_${uid}`) : null) ||
             user.user_metadata?.full_name ||
             user.email?.split('@')[0] ||
             'Student';
 
           await supabase.from('user_profiles').upsert({
-            id: user.id,
+            id: uid,
             email: user.email,
             full_name: defaultName,
             last_login_at: nowIso,
             onboarded: localOnboarded,
           }, { onConflict: 'id' });
 
-          setOnboarded(localOnboarded ? true : false);
+          setOnboarded(localOnboarded);
         } else {
-          if (existing.full_name && typeof window !== 'undefined' && !localStorage.getItem('workflow_name')) {
+          if (existing.full_name && typeof window !== 'undefined') {
+            localStorage.setItem(`workflow_name_${uid}`, existing.full_name);
             localStorage.setItem('workflow_name', existing.full_name);
           }
 
           const isUserOnboarded = existing.onboarded === true || localOnboarded;
 
-          // Always record last_login_at (and sync email/onboarded if missing) on every login
           await supabase.from('user_profiles').update({
             email: existing.email || user.email,
             last_login_at: nowIso,
             ...(isUserOnboarded && existing.onboarded !== true ? { onboarded: true } : {}),
-          }).eq('id', user.id);
+          }).eq('id', uid);
 
           if (isUserOnboarded && typeof window !== 'undefined') {
+            localStorage.setItem(`workflow_onboarded_${uid}`, 'true');
             localStorage.setItem('workflow_onboarded', 'true');
-            localStorage.setItem(`workflow_onboarded_${user.id}`, 'true');
           }
 
           setOnboarded(isUserOnboarded);
         }
       } catch (err) {
         console.warn('Profile init note:', err);
-        setOnboarded(localOnboarded ? true : false);
+        setOnboarded(localOnboarded);
       }
     };
+
+    const initProfile = (user: any): Promise<void> => {
+      if (!user?.id) return Promise.resolve();
+      const existingSync = inFlightProfileRef.current;
+      if (existingSync && existingSync.userId === user.id) {
+        return existingSync.promise;
+      }
+      const promise = runInitProfile(user).finally(() => {
+        if (inFlightProfileRef.current?.userId === user.id) {
+          inFlightProfileRef.current = null;
+        }
+      });
+      inFlightProfileRef.current = { userId: user.id, promise };
+      return promise;
+    };
+
+    syncUserProfile.current = initProfile;
 
     const restoreSession = async () => {
       try {
         const { data: { session: supaSession } } = await supabase.auth.getSession();
-        let active = supaSession;
-
-        if (!active && typeof window !== 'undefined') {
-          try {
-            const cached = localStorage.getItem('workflow_session');
-            if (cached) {
-              const parsed = JSON.parse(cached);
-              if (parsed?.refresh_token) {
-                const { data: refreshed } = await supabase.auth.refreshSession({
-                  refresh_token: parsed.refresh_token,
-                });
-                active = refreshed.session;
-              }
-              if (!active) {
-                localStorage.removeItem('workflow_session');
-              }
-            }
-          } catch (e) {
-            console.warn('Local session refresh note:', e);
-          }
-        }
-
-        if (active) {
-          setSession(active);
-          useTimerStore.getState().setUser(active.user || null);
-          try {
-            localStorage.setItem('workflow_session', JSON.stringify(active));
-          } catch {}
-          await initProfile(active.user);
+        if (supaSession) {
+          setSession(supaSession);
+          useTimerStore.getState().setUser(supaSession.user || null);
+          await initProfile(supaSession.user);
         }
       } catch (e) {
         console.warn('Session restore note:', e);
@@ -253,22 +305,23 @@ export default function Home() {
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange(async (event, newSession) => {
+      if (event === 'PASSWORD_RECOVERY') {
+        setIsPasswordRecovery(true);
+      }
       if (newSession) {
         setSession(newSession);
         useTimerStore.getState().setUser(newSession.user || null);
-        try {
-          localStorage.setItem('workflow_session', JSON.stringify(newSession));
-        } catch {}
-        if (event === 'SIGNED_IN' || event === 'USER_UPDATED') {
-          initProfile(newSession.user);
+        if (event === 'SIGNED_IN' || event === 'USER_UPDATED' || event === 'PASSWORD_RECOVERY') {
+          await initProfile(newSession.user);
         }
       } else if (event === 'SIGNED_OUT') {
+        activeUserIdRef.current = null;
+        inFlightProfileRef.current = null;
+        setIsPasswordRecovery(false);
         setSession(null);
         setOnboarded(null);
         useTimerStore.getState().setUser(null);
-        try {
-          localStorage.removeItem('workflow_session');
-        } catch {}
+        clearActiveProfileCache();
       }
     });
 
@@ -306,7 +359,7 @@ export default function Home() {
     }
   };
 
-  if (loading) {
+  if (loading || (session && onboarded === null && !isPasswordRecovery)) {
     return (
       <div
         className="min-h-screen flex flex-col items-center justify-center gap-4"
@@ -318,7 +371,7 @@ export default function Home() {
           className="w-12 h-12 rounded-2xl object-cover shadow-sm animate-pulse"
         />
         <div className="text-xs font-medium tracking-wider uppercase" style={{ color: 'var(--text-3)' }}>
-          Loading Study Flow AI...
+          {session ? 'Preparing your workspace...' : 'Loading Study Flow AI...'}
         </div>
       </div>
     );
@@ -330,6 +383,23 @@ export default function Home() {
         onAuthSuccess={(s) => {
           setSession(s);
           useTimerStore.getState().setUser(s?.user || null);
+          if (s?.user) {
+            void syncUserProfile.current?.(s.user);
+          }
+        }}
+      />
+    );
+  }
+
+  if (isPasswordRecovery) {
+    return (
+      <RecoveryPasswordScreen
+        onDone={() => {
+          setIsPasswordRecovery(false);
+          if (typeof window !== 'undefined') {
+            window.history.replaceState({}, document.title, window.location.pathname);
+          }
+          showToast('Password Updated', 'Your new password is saved and active.', 'success');
         }}
       />
     );
@@ -472,5 +542,114 @@ export default function Home() {
         </AnimatePresence>
       </div>
     </main>
+  );
+}
+
+function RecoveryPasswordScreen({ onDone }: { onDone: () => void }) {
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [showPass, setShowPass] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const handleSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    if (newPassword.length < 6) {
+      setError('Password must be at least 6 characters.');
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setError('Passwords do not match.');
+      return;
+    }
+    setSaving(true);
+    try {
+      const { error: updateErr } = await supabase.auth.updateUser({ password: newPassword });
+      if (updateErr) throw updateErr;
+      onDone();
+    } catch (err: any) {
+      setError(err?.message || 'Could not update password. Request a new reset link and try again.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div
+      className="min-h-[100dvh] flex items-center justify-center px-5 py-8"
+      style={{ background: 'var(--surface-0)', color: 'var(--text-1)' }}
+    >
+      <div
+        className="w-full max-w-[400px] p-6 sm:p-8 rounded-3xl border"
+        style={{ background: 'var(--surface-1)', borderColor: 'var(--border-default)', boxShadow: 'var(--shadow-lg)' }}
+      >
+        <div className="flex items-center gap-3 mb-5">
+          <img src="/logo.png" alt="Study Flow AI" className="w-10 h-10 rounded-xl object-cover shadow-sm" />
+          <div>
+            <h1 className="text-lg font-bold" style={{ color: 'var(--text-1)' }}>Set New Password</h1>
+            <p className="text-xs" style={{ color: 'var(--text-3)' }}>Choose a strong password for your account</p>
+          </div>
+        </div>
+
+        {error && (
+          <div
+            className="mb-4 px-3.5 py-2.5 rounded-xl text-xs font-medium"
+            style={{ background: 'rgba(220,38,38,0.08)', color: 'var(--color-danger)', border: '1px solid rgba(220,38,38,0.20)' }}
+          >
+            {error}
+          </div>
+        )}
+
+        <form onSubmit={handleSave} noValidate className="space-y-3.5">
+          <div>
+            <label className="block text-xs font-semibold mb-1.5" style={{ color: 'var(--text-2)' }}>
+              New Password
+            </label>
+            <div className="relative">
+              <Lock size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" style={{ color: 'var(--text-3)' }} />
+              <input
+                type={showPass ? 'text' : 'password'}
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                placeholder="At least 6 characters"
+                className="input-premium pl-10 pr-11 text-base sm:text-sm"
+                autoComplete="new-password"
+              />
+              <button
+                type="button"
+                onClick={() => setShowPass(!showPass)}
+                className="absolute right-3 top-1/2 -translate-y-1/2 p-1.5"
+                style={{ color: 'var(--text-3)' }}
+                aria-label={showPass ? 'Hide password' : 'Show password'}
+              >
+                {showPass ? <EyeOff size={16} /> : <Eye size={16} />}
+              </button>
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold mb-1.5" style={{ color: 'var(--text-2)' }}>
+              Confirm Password
+            </label>
+            <div className="relative">
+              <Lock size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" style={{ color: 'var(--text-3)' }} />
+              <input
+                type={showPass ? 'text' : 'password'}
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                placeholder="Re-enter new password"
+                className="input-premium pl-10 text-base sm:text-sm"
+                autoComplete="new-password"
+              />
+            </div>
+          </div>
+
+          <button type="submit" disabled={saving} className="btn-primary w-full h-12 text-sm">
+            {saving ? 'Updating password...' : 'Save New Password & Continue'}
+          </button>
+        </form>
+      </div>
+    </div>
   );
 }

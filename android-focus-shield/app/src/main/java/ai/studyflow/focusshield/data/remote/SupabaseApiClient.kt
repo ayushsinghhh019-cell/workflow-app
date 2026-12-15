@@ -63,9 +63,10 @@ class SupabaseApiClient(
                 return@withContext ApiResult.Error("Backend not configured in local.properties.")
             }
 
+            val normalizedEmail = email.trim().lowercase()
             val url = "${BuildConfig.SUPABASE_URL.trimEnd('/')}/auth/v1/signup"
             val payload = JSONObject().apply {
-                put("email", email.trim().lowercase())
+                put("email", normalizedEmail)
                 put("password", password)
                 if (fullName.isNotBlank()) {
                     put("data", JSONObject().put("full_name", fullName.trim()))
@@ -88,15 +89,84 @@ class SupabaseApiClient(
                     val json = JSONObject(raw)
                     val access = json.optString("access_token")
                     if (access.isNotBlank()) {
-                        val parsed = parseAuthSession(json, email.trim().lowercase())
+                        val parsed = parseAuthSession(json, normalizedEmail)
                         if (parsed != null) {
                             tokenStore.saveSession(parsed)
                             return@withContext ApiResult.Success("Account ready and signed in.")
                         }
                     }
-                    ApiResult.Success("Account created. Verify your email, then sign in.")
+
+                    // Supabase omits error and returns identities: [] when account already exists
+                    val identities = json.optJSONArray("identities")
+                        ?: json.optJSONObject("user")?.optJSONArray("identities")
+                    if (identities != null && identities.length() == 0) {
+                        return@withContext ApiResult.Error(
+                            "An account with this email already exists. Sign in instead, resend verification, or reset password."
+                        )
+                    }
+
+                    ApiResult.Success("Verification email sent to $normalizedEmail. Verify from your inbox/spam, then sign in.")
                 }
             }.getOrElse { ApiResult.Error(it.message ?: "Network error during sign up") }
+        }
+
+    suspend fun resendSignupConfirmation(email: String): ApiResult<String> =
+        withContext(Dispatchers.IO) {
+            if (!isConfigured) {
+                return@withContext ApiResult.Error("Backend not configured in local.properties.")
+            }
+            val normalizedEmail = email.trim().lowercase()
+            val url = "${BuildConfig.SUPABASE_URL.trimEnd('/')}/auth/v1/resend"
+            val payload = JSONObject().apply {
+                put("type", "signup")
+                put("email", normalizedEmail)
+            }
+            val req = Request.Builder()
+                .url(url)
+                .addHeader("apikey", BuildConfig.SUPABASE_ANON_KEY)
+                .post(payload.toString().toRequestBody(jsonMediaType))
+                .build()
+
+            runCatching {
+                client.newCall(req).execute().use { resp ->
+                    val raw = resp.body?.string().orEmpty()
+                    if (!resp.isSuccessful) {
+                        return@withContext ApiResult.Error(
+                            parseSupabaseError(raw, "Could not resend confirmation (${resp.code})"),
+                            resp.code
+                        )
+                    }
+                    ApiResult.Success("Confirmation email resent to $normalizedEmail. Check inbox & spam.")
+                }
+            }.getOrElse { ApiResult.Error(it.message ?: "Network error while resending email") }
+        }
+
+    suspend fun resetPasswordForEmail(email: String): ApiResult<String> =
+        withContext(Dispatchers.IO) {
+            if (!isConfigured) {
+                return@withContext ApiResult.Error("Backend not configured in local.properties.")
+            }
+            val normalizedEmail = email.trim().lowercase()
+            val url = "${BuildConfig.SUPABASE_URL.trimEnd('/')}/auth/v1/recover"
+            val payload = JSONObject().put("email", normalizedEmail)
+            val req = Request.Builder()
+                .url(url)
+                .addHeader("apikey", BuildConfig.SUPABASE_ANON_KEY)
+                .post(payload.toString().toRequestBody(jsonMediaType))
+                .build()
+
+            runCatching {
+                client.newCall(req).execute().use { resp ->
+                    val raw = resp.body?.string().orEmpty()
+                    if (!resp.isSuccessful) {
+                        return@withContext ApiResult.Error(
+                            parseSupabaseError(raw, "Could not send reset email (${resp.code})"),
+                            resp.code
+                        )
+                    }
+                    ApiResult.Success("Password reset link sent to $normalizedEmail.")
+                }
+            }.getOrElse { ApiResult.Error(it.message ?: "Network error while sending reset link") }
         }
 
     suspend fun ensureValidSession(): AuthSession? = withContext(Dispatchers.IO) {
@@ -106,14 +176,22 @@ class SupabaseApiClient(
             return@withContext current
         }
         if (!isConfigured || current.refreshToken.isBlank()) {
-            return@withContext current
+            return@withContext null
         }
 
         val url = "${BuildConfig.SUPABASE_URL.trimEnd('/')}/auth/v1/token?grant_type=refresh_token"
         val body = JSONObject().put("refresh_token", current.refreshToken)
         when (val refreshed = executeAuthRequest(url, body, fallbackEmail = current.email)) {
             is ApiResult.Success -> refreshed.data
-            is ApiResult.Error -> current
+            is ApiResult.Error -> {
+                // Clear invalidated/revoked refresh tokens instead of endlessly re-sending expired JWTs
+                if (refreshed.code == 400 || refreshed.code == 401 || refreshed.code == 403) {
+                    tokenStore.clearSession()
+                    null
+                } else {
+                    current
+                }
+            }
         }
     }
 
@@ -268,7 +346,7 @@ class SupabaseApiClient(
     }
 
     private fun parseSupabaseError(raw: String, fallback: String): String {
-        return runCatching {
+        val parsed = runCatching {
             val obj = JSONObject(raw)
             obj.optString("error_description").ifBlank {
                 obj.optString("msg").ifBlank {
@@ -276,5 +354,18 @@ class SupabaseApiClient(
                 }
             }
         }.getOrDefault(fallback)
+
+        val lower = parsed.lowercase()
+        return when {
+            "invalid login credentials" in lower || "invalid_credentials" in lower ->
+                "Incorrect email or password. Double-check your password or tap Forgot Password."
+            "email not confirmed" in lower || "email_not_confirmed" in lower ->
+                "Email verification is pending. Open the verification link in your inbox/spam, or tap Resend Verification below."
+            "rate limit" in lower || "too many requests" in lower || "security purposes" in lower ->
+                "Email limit reached temporarily. Try again shortly, or sign in with Google on the Study Flow Web OS."
+            "already registered" in lower ->
+                "An account with this email already exists. Switch to Sign In instead."
+            else -> parsed
+        }
     }
 }

@@ -54,27 +54,34 @@ interface OnboardingProps {
 
 const TOTAL_STEPS = 4;
 
+function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T | null> {
+  return Promise.race([
+    promise,
+    new Promise<null>((resolve) => setTimeout(() => resolve(null), ms)),
+  ]);
+}
+
 export default function Onboarding({ userId, onComplete }: OnboardingProps) {
   const [step, setStep] = useState(0);
   const [name, setName] = useState(() => {
-    if (typeof window !== 'undefined') return localStorage.getItem('workflow_name') || '';
+    if (typeof window !== 'undefined') return localStorage.getItem(`workflow_name_${userId}`) || '';
     return '';
   });
   const [exam, setExam] = useState<string | null>(() => {
-    if (typeof window !== 'undefined') return localStorage.getItem('workflow_exam') || null;
+    if (typeof window !== 'undefined') return localStorage.getItem(`workflow_exam_${userId}`) || null;
     return null;
   });
   const [subjects, setSubjects] = useState<string[]>(() => {
     if (typeof window !== 'undefined') {
       try {
-        const s = localStorage.getItem('workflow_subjects');
+        const s = localStorage.getItem(`workflow_subjects_${userId}`);
         if (s) return JSON.parse(s);
       } catch {}
     }
     return [];
   });
   const [dailyTarget, setDailyTarget] = useState<string | null>(() => {
-    if (typeof window !== 'undefined') return localStorage.getItem('workflow_daily_target') || '4';
+    if (typeof window !== 'undefined') return localStorage.getItem(`workflow_daily_target_${userId}`) || '4';
     return '4';
   });
   const [enableReminders, setEnableReminders] = useState(true);
@@ -100,6 +107,9 @@ export default function Onboarding({ userId, onComplete }: OnboardingProps) {
             .maybeSingle();
           if (data?.full_name && data.full_name.trim()) {
             setName(data.full_name.trim());
+          } else if (session?.user?.email) {
+            const emailPrefix = session.user.email.split('@')[0].replace(/[._-]+/g, ' ').trim();
+            if (emailPrefix) setName(emailPrefix.charAt(0).toUpperCase() + emailPrefix.slice(1));
           }
         } catch {}
       })();
@@ -131,62 +141,76 @@ export default function Onboarding({ userId, onComplete }: OnboardingProps) {
     const trimmedName = name.trim();
 
     try {
+      localStorage.setItem(`workflow_name_${userId}`, trimmedName);
+      localStorage.setItem(`workflow_onboarded_${userId}`, 'true');
       localStorage.setItem('workflow_name', trimmedName);
       localStorage.setItem('workflow_onboarded', 'true');
-      localStorage.setItem(`workflow_onboarded_${userId}`, 'true');
-      if (exam) localStorage.setItem('workflow_exam', exam);
+      if (exam) {
+        localStorage.setItem(`workflow_exam_${userId}`, exam);
+        localStorage.setItem('workflow_exam', exam);
+      }
       if (subjects.length > 0) {
+        localStorage.setItem(`workflow_subjects_${userId}`, JSON.stringify(subjects));
         localStorage.setItem('workflow_subjects', JSON.stringify(subjects));
         localStorage.setItem('workflow_selected_subject', subjects[0]);
         setSubject(subjects[0]);
       }
-      if (dailyTarget) localStorage.setItem('workflow_daily_target', dailyTarget);
+      if (dailyTarget) {
+        localStorage.setItem(`workflow_daily_target_${userId}`, dailyTarget);
+        localStorage.setItem('workflow_daily_target', dailyTarget);
+      }
     } catch {}
 
+    // Never block workspace entry if notification permission or Service Worker registration stalls
     if (enableReminders && notifPermission === 'default') {
-      await askNotifPermission().catch(() => false);
+      void withTimeout(askNotifPermission().catch(() => false), 2500);
       try {
         localStorage.setItem('workflow_notif_banner_dismissed', '1');
       } catch {}
     }
 
     try {
-      const { data: { session } } = await supabase.auth.getSession();
-      const email = session?.user?.email;
+      await withTimeout(
+        (async () => {
+          const { data: { session } } = await supabase.auth.getSession();
+          const email = session?.user?.email;
 
-      const { error: upsertErr } = await supabase.from('user_profiles').upsert(
-        {
-          id: userId,
-          ...(email ? { email } : {}),
-          full_name: trimmedName,
-          onboarded: true,
-          last_login_at: new Date().toISOString(),
-        },
-        { onConflict: 'id' }
+          const { error: upsertErr } = await supabase.from('user_profiles').upsert(
+            {
+              id: userId,
+              ...(email ? { email } : {}),
+              full_name: trimmedName,
+              onboarded: true,
+              last_login_at: new Date().toISOString(),
+            },
+            { onConflict: 'id' }
+          );
+
+          if (upsertErr) {
+            await supabase
+              .from('user_profiles')
+              .update({
+                full_name: trimmedName,
+                onboarded: true,
+                last_login_at: new Date().toISOString(),
+              })
+              .eq('id', userId);
+          }
+
+          await supabase.auth
+            .updateUser({
+              data: {
+                full_name: trimmedName,
+                target_exam: exam,
+                subjects,
+                daily_target: dailyTarget,
+                onboarded: true,
+              },
+            })
+            .catch(() => {});
+        })(),
+        4000
       );
-
-      if (upsertErr) {
-        await supabase
-          .from('user_profiles')
-          .update({
-            full_name: trimmedName,
-            onboarded: true,
-            last_login_at: new Date().toISOString(),
-          })
-          .eq('id', userId);
-      }
-
-      await supabase.auth
-        .updateUser({
-          data: {
-            full_name: trimmedName,
-            target_exam: exam,
-            subjects,
-            daily_target: dailyTarget,
-            onboarded: true,
-          },
-        })
-        .catch(() => {});
     } catch (err) {
       console.warn('Onboarding DB sync note:', err);
     }

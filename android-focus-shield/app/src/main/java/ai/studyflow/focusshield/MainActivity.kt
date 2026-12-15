@@ -241,6 +241,8 @@ class MainActivity : ComponentActivity() {
                                 onToggleDarkSanctuary = viewModel::toggleDarkSanctuary,
                                 onSignIn = viewModel::signIn,
                                 onSignUp = viewModel::signUp,
+                                onResendConfirmation = viewModel::resendConfirmation,
+                                onSendPasswordReset = viewModel::sendPasswordReset,
                                 onSignOut = viewModel::signOut,
                                 onFlushSync = viewModel::flushSyncQueue,
                                 onOpenPermissions = { navController.navigate(ShieldRoute.PERMISSIONS.route) },

@@ -86,11 +86,19 @@ export default function Profile() {
   }, [level, prevLevel]);
 
   const handleSignOut = async () => {
+    const activeKeysToClear = [
+      'workflow_session',
+      'workflow_onboarded',
+      'workflow_name',
+      'workflow_exam',
+      'workflow_subjects',
+      'workflow_daily_target',
+    ];
     try {
-      localStorage.removeItem('workflow_session');
+      for (const key of activeKeysToClear) localStorage.removeItem(key);
       await supabase.auth.signOut();
     } catch (e) {
-      localStorage.removeItem('workflow_session');
+      for (const key of activeKeysToClear) localStorage.removeItem(key);
       window.location.reload();
     }
   };
@@ -99,7 +107,10 @@ export default function Profile() {
     setIsEditingName(false);
     if (user && fullName.trim()) {
       const trimmed = fullName.trim();
-      localStorage.setItem('workflow_name', trimmed);
+      try {
+        localStorage.setItem('workflow_name', trimmed);
+        localStorage.setItem(`workflow_name_${user.id}`, trimmed);
+      } catch {}
       try {
         await supabase.from('user_profiles').update({ full_name: trimmed }).eq('id', user.id);
         await supabase.auth.updateUser({ data: { full_name: trimmed } }).catch(() => {});
