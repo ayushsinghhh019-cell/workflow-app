@@ -15,6 +15,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Launch
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material3.Button
@@ -58,6 +59,7 @@ fun SettingsScreen(
     onSignOut: () -> Unit,
     onFlushSync: () -> Unit,
     onOpenPermissions: () -> Unit,
+    onOpenWebOs: () -> Unit,
     onEmergencyReset: () -> Unit,
     onBack: () -> Unit
 ) {
@@ -240,6 +242,12 @@ fun SettingsScreen(
             }
 
             Spacer(modifier = Modifier.height(12.dp))
+            SecondaryActionButton(
+                text = "Open Full Study Flow AI Web OS",
+                icon = Icons.AutoMirrored.Rounded.Launch,
+                onClick = onOpenWebOs
+            )
+            Spacer(modifier = Modifier.height(8.dp))
             SecondaryActionButton(
                 text = "Manage Shield Permissions & Consent",
                 onClick = onOpenPermissions

@@ -18,10 +18,15 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Bookmark
+import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -53,6 +58,8 @@ fun AppSelectionScreen(
     apps: List<InstalledAppInfo>,
     loading: Boolean,
     onToggleApp: (InstalledAppInfo) -> Unit,
+    onToggleAttachStudyApp: (InstalledAppInfo) -> Unit,
+    onLockStudyAppsOnly: () -> Unit,
     onRestrictSocialAndGames: () -> Unit,
     onContinueToPermissions: () -> Unit,
     onBack: () -> Unit
@@ -97,11 +104,23 @@ fun AppSelectionScreen(
             }
             Spacer(modifier = Modifier.height(10.dp))
             Text(
-                text = "Your app preferences stay 100% private on this phone and are never uploaded. Essential calling, emergency tools, settings, and Focus Shield always remain accessible.",
+                text = "Tap the bookmark icon on your coaching/study apps (PW, Unacademy, Notes, PDF) to attach them for 1-tap launch & auto-tracked class hours. App rules stay 100% private on this phone.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Spacer(modifier = Modifier.height(10.dp))
+            Button(
+                onClick = onLockStudyAppsOnly,
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary
+                ),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("Lock Phone to Study Apps Only")
+            }
+            Spacer(modifier = Modifier.height(8.dp))
             OutlinedButton(
                 onClick = onRestrictSocialAndGames,
                 shape = RoundedCornerShape(12.dp),
@@ -143,7 +162,11 @@ fun AppSelectionScreen(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 items(filtered, key = { it.packageName }) { app ->
-                    AppSelectionRow(app = app, onToggle = { onToggleApp(app) })
+                    AppSelectionRow(
+                        app = app,
+                        onToggle = { onToggleApp(app) },
+                        onToggleAttach = { onToggleAttachStudyApp(app) }
+                    )
                 }
             }
         }
@@ -160,7 +183,8 @@ fun AppSelectionScreen(
 @Composable
 private fun AppSelectionRow(
     app: InstalledAppInfo,
-    onToggle: () -> Unit
+    onToggle: () -> Unit,
+    onToggleAttach: () -> Unit
 ) {
     val bitmap = remember(app.packageName) { drawableToBitmap(app.icon) }
 
@@ -192,9 +216,14 @@ private fun AppSelectionRow(
                     when (app.status) {
                         AppCategoryStatus.ALLOWED -> {
                             StatusPill(
-                                text = if (app.isSuggestedStudy) "Allowed · Study Tool" else "Allowed",
-                                backgroundColor = EmeraldSoft,
-                                contentColor = EmeraldSuccess
+                                text = when {
+                                    app.isAttachedStudyApp && app.isAutoTrackEligible -> "Attached · Auto-Tracks Hours"
+                                    app.isAttachedStudyApp -> "Attached Study App"
+                                    app.isSuggestedStudy -> "Allowed · Study Tool"
+                                    else -> "Allowed"
+                                },
+                                backgroundColor = if (app.isAttachedStudyApp) IndigoSoft else EmeraldSoft,
+                                contentColor = if (app.isAttachedStudyApp) MaterialTheme.colorScheme.primary else EmeraldSuccess
                             )
                         }
                         AppCategoryStatus.RESTRICTED -> {
@@ -219,11 +248,20 @@ private fun AppSelectionRow(
             if (app.status == AppCategoryStatus.ESSENTIAL_PROTECTED) {
                 Switch(checked = true, onCheckedChange = null, enabled = false)
             } else {
-                // Switch ON = Allowed during session; Switch OFF = Restricted
-                Switch(
-                    checked = app.status == AppCategoryStatus.ALLOWED,
-                    onCheckedChange = { onToggle() }
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = onToggleAttach) {
+                        Icon(
+                            imageVector = if (app.isAttachedStudyApp) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
+                            contentDescription = if (app.isAttachedStudyApp) "Detach study app" else "Attach as study app",
+                            tint = if (app.isAttachedStudyApp) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    // Switch ON = Allowed during session; Switch OFF = Restricted
+                    Switch(
+                        checked = app.status == AppCategoryStatus.ALLOWED,
+                        onCheckedChange = { onToggle() }
+                    )
+                }
             }
         }
     }

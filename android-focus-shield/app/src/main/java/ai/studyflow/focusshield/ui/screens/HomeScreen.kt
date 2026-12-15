@@ -15,7 +15,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Launch
 import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Settings
@@ -40,6 +42,7 @@ import ai.studyflow.focusshield.data.local.FocusSessionEntity
 import ai.studyflow.focusshield.data.local.SyncStatus
 import ai.studyflow.focusshield.service.ActiveRuntimeState
 import ai.studyflow.focusshield.shield.AppCategoryStatus
+import ai.studyflow.focusshield.shield.DetectedStudyAppUsage
 import ai.studyflow.focusshield.shield.InstalledAppInfo
 import ai.studyflow.focusshield.shield.PermissionStatusSnapshot
 import ai.studyflow.focusshield.shield.TimerMath
@@ -61,9 +64,13 @@ fun HomeScreen(
     runtimeState: ActiveRuntimeState,
     permissions: PermissionStatusSnapshot,
     apps: List<InstalledAppInfo>,
+    detectedUsages: List<DetectedStudyAppUsage>,
     recentSessions: List<FocusSessionEntity>,
     authState: AuthUiState,
     onStartConfigure: () -> Unit,
+    onLaunchAttachedAndStart: () -> Unit,
+    onClaimStudyUsage: (DetectedStudyAppUsage) -> Unit,
+    onOpenFullWebOs: () -> Unit,
     onResumeActive: () -> Unit,
     onOpenApps: () -> Unit,
     onOpenPermissions: () -> Unit,
@@ -71,6 +78,7 @@ fun HomeScreen(
 ) {
     val allowedCount = apps.count { it.status == AppCategoryStatus.ALLOWED }
     val restrictedCount = apps.count { it.status == AppCategoryStatus.RESTRICTED }
+    val attachedStudyApps = apps.filter { it.isAttachedStudyApp && it.status == AppCategoryStatus.ALLOWED }
 
     LazyColumn(
         modifier = Modifier
@@ -153,6 +161,46 @@ fun HomeScreen(
             }
         }
 
+        if (detectedUsages.isNotEmpty() && !runtimeState.isActive) {
+            items(detectedUsages.take(2), key = { "claim_${it.packageName}" }) { usage ->
+                StudyCard(
+                    containerColor = EmeraldSoft,
+                    borderColor = EmeraldSuccess.copy(alpha = 0.35f)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "STUDY APP CLASS DETECTED",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = EmeraldSuccess
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = "${usage.label} · ${usage.unclaimedMinutes}m unlogged today",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onBackground
+                            )
+                            Text(
+                                text = "Log these lecture hours into your Study Flow streak & dashboard.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(10.dp))
+                    PrimaryActionButton(
+                        text = "Claim ${usage.unclaimedMinutes}m Study Time",
+                        icon = Icons.Rounded.CheckCircle,
+                        onClick = { onClaimStudyUsage(usage) }
+                    )
+                }
+            }
+        }
+
         item {
             StudyCard {
                 Row(
@@ -186,11 +234,21 @@ fun HomeScreen(
                     text = if (draft.studyGoal.isNotBlank()) {
                         draft.studyGoal
                     } else {
-                        "Set a study goal, pick allowed apps, and quiet interruptions."
+                        "Set a study goal, attach study apps like PW, and quiet interruptions."
                     },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+
+                if (attachedStudyApps.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    StatusPill(
+                        text = "Attached: ${attachedStudyApps.take(2).joinToString(", ") { it.label }}",
+                        backgroundColor = IndigoSoft,
+                        contentColor = MaterialTheme.colorScheme.primary,
+                        icon = Icons.Rounded.AutoStories
+                    )
+                }
 
                 Spacer(modifier = Modifier.height(16.dp))
 
@@ -198,6 +256,53 @@ fun HomeScreen(
                     text = "Start a Focus Session",
                     icon = Icons.Rounded.PlayArrow,
                     onClick = onStartConfigure
+                )
+
+                if (attachedStudyApps.isNotEmpty() && !runtimeState.isActive) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    SecondaryActionButton(
+                        text = "Lock Phone & Open ${attachedStudyApps.first().label}",
+                        icon = Icons.AutoMirrored.Rounded.Launch,
+                        onClick = onLaunchAttachedAndStart
+                    )
+                }
+            }
+        }
+
+        item {
+            StudyCard(
+                containerColor = IndigoSoft,
+                borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "COMPLETE STUDY OS",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = "AI Tutor, Mistake Vault, Planner & Journal",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onBackground
+                        )
+                        Text(
+                            text = "Open your full Study Flow AI workspace seamlessly in-app.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(10.dp))
+                SecondaryActionButton(
+                    text = "Open Full Study Flow OS",
+                    icon = Icons.AutoMirrored.Rounded.Launch,
+                    onClick = onOpenFullWebOs
                 )
             }
         }

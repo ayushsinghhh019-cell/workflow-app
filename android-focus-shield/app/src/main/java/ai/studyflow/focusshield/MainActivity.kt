@@ -10,6 +10,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.core.view.WindowCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -19,6 +20,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import ai.studyflow.focusshield.ui.StudyFlowWebLauncher
 import ai.studyflow.focusshield.ui.navigation.ShieldRoute
 import ai.studyflow.focusshield.ui.screens.ActiveSessionScreen
 import ai.studyflow.focusshield.ui.screens.AppSelectionScreen
@@ -46,6 +48,13 @@ class MainActivity : ComponentActivity() {
             val recentSessions by viewModel.recentSessions.collectAsStateWithLifecycle()
             val authState by viewModel.authState.collectAsStateWithLifecycle()
             val syncMessage by viewModel.syncMessage.collectAsStateWithLifecycle()
+            val detectedStudyUsages by viewModel.detectedStudyUsages.collectAsStateWithLifecycle()
+
+            LaunchedEffect(darkSanctuary) {
+                val controller = WindowCompat.getInsetsController(window, window.decorView)
+                controller.isAppearanceLightStatusBars = !darkSanctuary
+                controller.isAppearanceLightNavigationBars = !darkSanctuary
+            }
 
             val navController = rememberNavController()
             val backStackEntry by navController.currentBackStackEntryAsState()
@@ -86,9 +95,18 @@ class MainActivity : ComponentActivity() {
                                 runtimeState = runtimeState,
                                 permissions = permissions,
                                 apps = apps,
+                                detectedUsages = detectedStudyUsages,
                                 recentSessions = recentSessions,
                                 authState = authState,
                                 onStartConfigure = { navController.navigate(ShieldRoute.CONFIGURE.route) },
+                                onLaunchAttachedAndStart = {
+                                    viewModel.activateSessionAndLaunchAttached()
+                                    navController.navigate(ShieldRoute.ACTIVE.route) {
+                                        popUpTo(ShieldRoute.HOME.route)
+                                    }
+                                },
+                                onClaimStudyUsage = viewModel::claimStudyAppHours,
+                                onOpenFullWebOs = { StudyFlowWebLauncher.openWebApp(this@MainActivity) },
                                 onResumeActive = { navController.navigate(ShieldRoute.ACTIVE.route) },
                                 onOpenApps = { navController.navigate(ShieldRoute.APPS.route) },
                                 onOpenPermissions = { navController.navigate(ShieldRoute.PERMISSIONS.route) },
@@ -116,6 +134,8 @@ class MainActivity : ComponentActivity() {
                                 apps = apps,
                                 loading = appsLoading,
                                 onToggleApp = viewModel::toggleAppRule,
+                                onToggleAttachStudyApp = viewModel::toggleAttachStudyApp,
+                                onLockStudyAppsOnly = viewModel::lockPhoneToStudyAppsOnly,
                                 onRestrictSocialAndGames = viewModel::restrictCommonDistractions,
                                 onContinueToPermissions = { navController.navigate(ShieldRoute.PERMISSIONS.route) },
                                 onBack = { navController.popBackStack() }
@@ -138,6 +158,12 @@ class MainActivity : ComponentActivity() {
                                 permissions = permissions,
                                 onActivateFocusShield = {
                                     viewModel.activateSession()
+                                    navController.navigate(ShieldRoute.ACTIVE.route) {
+                                        popUpTo(ShieldRoute.HOME.route)
+                                    }
+                                },
+                                onActivateAndOpenAttached = {
+                                    viewModel.activateSessionAndLaunchAttached()
                                     navController.navigate(ShieldRoute.ACTIVE.route) {
                                         popUpTo(ShieldRoute.HOME.route)
                                     }
@@ -186,9 +212,18 @@ class MainActivity : ComponentActivity() {
                                     runtimeState = runtimeState,
                                     permissions = permissions,
                                     apps = apps,
+                                    detectedUsages = detectedStudyUsages,
                                     recentSessions = recentSessions,
                                     authState = authState,
                                     onStartConfigure = { navController.navigate(ShieldRoute.CONFIGURE.route) },
+                                    onLaunchAttachedAndStart = {
+                                        viewModel.activateSessionAndLaunchAttached()
+                                        navController.navigate(ShieldRoute.ACTIVE.route) {
+                                            popUpTo(ShieldRoute.HOME.route)
+                                        }
+                                    },
+                                    onClaimStudyUsage = viewModel::claimStudyAppHours,
+                                    onOpenFullWebOs = { StudyFlowWebLauncher.openWebApp(this@MainActivity) },
                                     onResumeActive = { navController.navigate(ShieldRoute.ACTIVE.route) },
                                     onOpenApps = { navController.navigate(ShieldRoute.APPS.route) },
                                     onOpenPermissions = { navController.navigate(ShieldRoute.PERMISSIONS.route) },
@@ -209,6 +244,7 @@ class MainActivity : ComponentActivity() {
                                 onSignOut = viewModel::signOut,
                                 onFlushSync = viewModel::flushSyncQueue,
                                 onOpenPermissions = { navController.navigate(ShieldRoute.PERMISSIONS.route) },
+                                onOpenWebOs = { StudyFlowWebLauncher.openWebApp(this@MainActivity) },
                                 onEmergencyReset = viewModel::emergencyResetRestrictions,
                                 onBack = {
                                     viewModel.clearSyncMessage()

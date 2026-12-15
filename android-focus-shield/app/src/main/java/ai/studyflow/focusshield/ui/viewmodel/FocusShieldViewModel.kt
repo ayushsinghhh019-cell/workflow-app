@@ -7,11 +7,14 @@ import androidx.lifecycle.viewModelScope
 import ai.studyflow.focusshield.FocusShieldApp
 import ai.studyflow.focusshield.data.local.AppRuleStatus
 import ai.studyflow.focusshield.data.local.FocusSessionEntity
+import ai.studyflow.focusshield.data.local.SessionCompletionStatus
+import ai.studyflow.focusshield.data.local.SyncStatus
 import ai.studyflow.focusshield.data.prefs.AuthSession
 import ai.studyflow.focusshield.data.remote.ApiResult
 import ai.studyflow.focusshield.service.ActiveRuntimeState
 import ai.studyflow.focusshield.service.FocusTimerService
 import ai.studyflow.focusshield.shield.AppCategoryStatus
+import ai.studyflow.focusshield.shield.DetectedStudyAppUsage
 import ai.studyflow.focusshield.shield.InstalledAppInfo
 import ai.studyflow.focusshield.shield.PermissionChecker
 import ai.studyflow.focusshield.shield.PermissionStatusSnapshot
@@ -22,6 +25,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import java.time.Instant
 import java.util.UUID
 
 data class SessionDraft(
@@ -78,6 +82,9 @@ class FocusShieldViewModel(application: Application) : AndroidViewModel(applicat
     private val _syncMessage = MutableStateFlow<String?>(null)
     val syncMessage: StateFlow<String?> = _syncMessage.asStateFlow()
 
+    private val _detectedStudyUsages = MutableStateFlow<List<DetectedStudyAppUsage>>(emptyList())
+    val detectedStudyUsages: StateFlow<List<DetectedStudyAppUsage>> = _detectedStudyUsages.asStateFlow()
+
     val isBackendConfigured: Boolean
         get() = container.apiClient.isConfigured
 
@@ -89,13 +96,24 @@ class FocusShieldViewModel(application: Application) : AndroidViewModel(applicat
 
     fun refreshPermissions() {
         _permissions.value = PermissionChecker.inspect(app)
+        refreshDetectedStudyUsage()
     }
 
     fun refreshInstalledApps() {
         viewModelScope.launch {
             _appsLoading.value = true
-            _apps.value = container.appsRepository.loadLaunchableApps()
+            val loaded = container.appsRepository.loadLaunchableApps()
+            _apps.value = loaded
             _appsLoading.value = false
+            _detectedStudyUsages.value = container.studyAppUsageMonitor.inspectAttachedStudyApps(loaded)
+        }
+    }
+
+    fun refreshDetectedStudyUsage() {
+        val loaded = _apps.value
+        if (loaded.isEmpty()) return
+        viewModelScope.launch {
+            _detectedStudyUsages.value = container.studyAppUsageMonitor.inspectAttachedStudyApps(loaded)
         }
     }
 
@@ -108,14 +126,82 @@ class FocusShieldViewModel(application: Application) : AndroidViewModel(applicat
         }
         viewModelScope.launch {
             container.appsRepository.setAppStatus(appInfo.packageName, nextStatus)
-            _apps.value = container.appsRepository.loadLaunchableApps()
+            val loaded = container.appsRepository.loadLaunchableApps()
+            _apps.value = loaded
+            _detectedStudyUsages.value = container.studyAppUsageMonitor.inspectAttachedStudyApps(loaded)
+        }
+    }
+
+    fun toggleAttachStudyApp(appInfo: InstalledAppInfo) {
+        if (appInfo.status == AppCategoryStatus.ESSENTIAL_PROTECTED) return
+        viewModelScope.launch {
+            val attached = container.appsRepository.toggleAttachedStudyApp(appInfo.packageName)
+            if (attached && appInfo.status == AppCategoryStatus.RESTRICTED) {
+                container.appsRepository.setAppStatus(appInfo.packageName, AppRuleStatus.ALLOWED)
+            }
+            val loaded = container.appsRepository.loadLaunchableApps()
+            _apps.value = loaded
+            _detectedStudyUsages.value = container.studyAppUsageMonitor.inspectAttachedStudyApps(loaded)
+        }
+    }
+
+    fun lockPhoneToStudyAppsOnly() {
+        viewModelScope.launch {
+            val attached = container.prefs.attachedStudyPackages
+            container.appsRepository.applyStudyAppsOnlyWhitelist(_apps.value, attached)
+            val loaded = container.appsRepository.loadLaunchableApps()
+            _apps.value = loaded
+            _detectedStudyUsages.value = container.studyAppUsageMonitor.inspectAttachedStudyApps(loaded)
         }
     }
 
     fun restrictCommonDistractions() {
         viewModelScope.launch {
             container.appsRepository.restrictKnownDistractions(_apps.value)
-            _apps.value = container.appsRepository.loadLaunchableApps()
+            val loaded = container.appsRepository.loadLaunchableApps()
+            _apps.value = loaded
+        }
+    }
+
+    fun claimStudyAppHours(usage: DetectedStudyAppUsage) {
+        if (usage.unclaimedMinutes <= 0) return
+        viewModelScope.launch {
+            val now = Instant.now()
+            val start = now.minusSeconds(usage.unclaimedMinutes.toLong() * 60L)
+            val entity = FocusSessionEntity(
+                id = UUID.randomUUID().toString(),
+                userId = container.tokenStore.getSession()?.userId,
+                subject = _draft.value.subject,
+                studyGoal = "Class session · ${usage.label}",
+                environment = _draft.value.environment,
+                plannedDurationMinutes = usage.unclaimedMinutes,
+                actualDurationMinutes = usage.unclaimedMinutes,
+                startTimestampIso = start.toString(),
+                endTimestampIso = now.toString(),
+                completionStatus = SessionCompletionStatus.COMPLETED.name,
+                dndActivated = false,
+                appGuardActivated = true,
+                guardRedirectsCount = 0,
+                allowedAppsCount = container.prefs.attachedStudyPackages.size.coerceAtLeast(1),
+                restrictedAppsCount = _apps.value.count { it.status == AppCategoryStatus.RESTRICTED },
+                syncStatus = SyncStatus.PENDING.name
+            )
+            container.studyAppUsageMonitor.markClaimedToday(usage.packageName, usage.unclaimedMinutes)
+            val saved = container.syncRepository.saveAndSyncSession(entity)
+            _syncMessage.value = if (saved.syncStatus == SyncStatus.SYNCED.name) {
+                "Logged & synced ${usage.unclaimedMinutes}m from ${usage.label}."
+            } else {
+                "Saved ${usage.unclaimedMinutes}m from ${usage.label} locally (queued to sync)."
+            }
+            _detectedStudyUsages.value = container.studyAppUsageMonitor.inspectAttachedStudyApps(_apps.value)
+        }
+    }
+
+    fun activateSessionAndLaunchAttached() {
+        activateSession()
+        val firstAttached = _apps.value.firstOrNull { it.isAttachedStudyApp && it.status == AppCategoryStatus.ALLOWED }
+        if (firstAttached != null) {
+            container.appsRepository.launchApp(firstAttached.packageName)
         }
     }
 

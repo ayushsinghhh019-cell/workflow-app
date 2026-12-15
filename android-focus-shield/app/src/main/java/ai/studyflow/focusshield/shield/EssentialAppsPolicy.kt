@@ -75,12 +75,52 @@ object EssentialAppsPolicy {
         "udemy",
         "duolingo",
         "physics",
+        "physicswala",
+        "penpencil",
+        "unacademy",
+        "allen",
+        "vedantu",
+        "doubtnut",
+        "toppr",
+        "embibe",
         "dictionary",
         "translate",
         "classroom",
         "calendar",
         "studyflow",
         "workflow"
+    )
+
+    private val nonAutoTrackEntertainmentKeywords = listOf(
+        "youtube",
+        "chrome",
+        "browser",
+        "firefox",
+        "opera",
+        "brave",
+        "instagram",
+        "facebook",
+        "whatsapp",
+        "telegram",
+        "discord",
+        "reddit",
+        "netflix",
+        "hotstar"
+    )
+
+    private val dedicatedStudyPackageHints = listOf(
+        "xyz.penpencil.physicswala",
+        "com.unacademyapp",
+        "in.allen",
+        "com.vedantu",
+        "com.doubtnutapp",
+        "org.khanacademy.android",
+        "com.coursera",
+        "com.udemy.android",
+        "notion.id",
+        "md.obsidian",
+        "com.ichi2.anki",
+        "com.adobe.reader"
     )
 
     private val knownDistractionPackages = setOf(
@@ -118,6 +158,23 @@ object EssentialAppsPolicy {
 
     fun isSuggestedStudyApp(packageName: String, label: String): Boolean {
         val haystack = "${packageName.lowercase()} ${label.lowercase()}"
-        return suggestedStudyKeywords.any { haystack.contains(it) }
+        if (isEssentialProtected(packageName) || isSuggestedRestrictedByDefault(packageName)) {
+            return false
+        }
+        return suggestedStudyKeywords.any { haystack.contains(it) } ||
+            dedicatedStudyPackageHints.any { packageName.lowercase().contains(it) }
+    }
+
+    /**
+     * Prevents general video/browser apps (like YouTube or Chrome) from silently auto-logging
+     * entertainment as study time, while allowing dedicated EdTech & PDF/note apps (PW, Unacademy,
+     * Allen, Anki, Notion, Drive) to auto-detect class hours cleanly.
+     */
+    fun isDedicatedAutoTrackApp(packageName: String, label: String): Boolean {
+        val normalizedPkg = packageName.lowercase().trim()
+        if (normalizedPkg.isEmpty() || isEssentialProtected(normalizedPkg)) return false
+        val haystack = "$normalizedPkg ${label.lowercase()}"
+        if (nonAutoTrackEntertainmentKeywords.any { haystack.contains(it) }) return false
+        return isSuggestedStudyApp(packageName, label)
     }
 }

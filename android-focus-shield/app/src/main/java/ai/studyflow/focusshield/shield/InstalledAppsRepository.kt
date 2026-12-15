@@ -8,6 +8,7 @@ import android.os.Build
 import ai.studyflow.focusshield.data.local.AppRuleDao
 import ai.studyflow.focusshield.data.local.AppRuleEntity
 import ai.studyflow.focusshield.data.local.AppRuleStatus
+import ai.studyflow.focusshield.data.prefs.ShieldPreferences
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -22,7 +23,9 @@ data class InstalledAppInfo(
     val label: String,
     val status: AppCategoryStatus,
     val icon: Drawable?,
-    val isSuggestedStudy: Boolean
+    val isSuggestedStudy: Boolean,
+    val isAttachedStudyApp: Boolean = false,
+    val isAutoTrackEligible: Boolean = false
 )
 
 /**
@@ -31,7 +34,8 @@ data class InstalledAppInfo(
  */
 class InstalledAppsRepository(
     private val context: Context,
-    private val appRuleDao: AppRuleDao
+    private val appRuleDao: AppRuleDao,
+    private val prefs: ShieldPreferences
 ) {
     private val packageManager: PackageManager = context.packageManager
 
@@ -60,6 +64,7 @@ class InstalledAppsRepository(
 
         val homePackages = getDynamicHomePackages()
         val savedRules = appRuleDao.getAllRules().associateBy { it.packageName }
+        val attachedSet = prefs.attachedStudyPackages
         val seenPackages = HashSet<String>()
         val result = ArrayList<InstalledAppInfo>()
 
@@ -84,12 +89,15 @@ class InstalledAppsRepository(
                 label = label,
                 status = categoryStatus,
                 icon = icon,
-                isSuggestedStudy = EssentialAppsPolicy.isSuggestedStudyApp(pkg, label)
+                isSuggestedStudy = EssentialAppsPolicy.isSuggestedStudyApp(pkg, label),
+                isAttachedStudyApp = pkg in attachedSet,
+                isAutoTrackEligible = EssentialAppsPolicy.isDedicatedAutoTrackApp(pkg, label)
             )
         }
 
         result.sortedWith(
             compareBy<InstalledAppInfo>(
+                { if (it.isAttachedStudyApp) 0 else 1 },
                 {
                     when (it.status) {
                         AppCategoryStatus.RESTRICTED -> 0
@@ -130,6 +138,51 @@ class InstalledAppsRepository(
         if (rules.isNotEmpty()) {
             appRuleDao.upsertRules(rules)
         }
+    }
+
+    /**
+     * Strict Study-Only Whitelist Lock: keeps ONLY attached study apps (or suggested study tools if
+     * none attached yet) + essential system utilities allowed, restricting everything else.
+     */
+    suspend fun applyStudyAppsOnlyWhitelist(apps: List<InstalledAppInfo>, studyPackages: Set<String>) {
+        val now = System.currentTimeMillis()
+        val homePackages = getDynamicHomePackages()
+        val whitelist = if (studyPackages.isNotEmpty()) {
+            studyPackages
+        } else {
+            apps.filter { it.isSuggestedStudy }.map { it.packageName }.toSet()
+        }
+
+        val rules = apps
+            .filter { !EssentialAppsPolicy.isEssentialProtected(it.packageName, homePackages) }
+            .map { app ->
+                val targetStatus = if (app.packageName in whitelist) {
+                    AppRuleStatus.ALLOWED.name
+                } else {
+                    AppRuleStatus.RESTRICTED.name
+                }
+                AppRuleEntity(
+                    packageName = app.packageName,
+                    status = targetStatus,
+                    updatedAtEpochMs = now
+                )
+            }
+        if (rules.isNotEmpty()) {
+            appRuleDao.upsertRules(rules)
+        }
+    }
+
+    fun toggleAttachedStudyApp(packageName: String): Boolean {
+        val current = prefs.attachedStudyPackages.toMutableSet()
+        val added = if (packageName in current) {
+            current.remove(packageName)
+            false
+        } else {
+            current.add(packageName)
+            true
+        }
+        prefs.attachedStudyPackages = current
+        return added
     }
 
     suspend fun getRestrictedPackagesSet(): Set<String> = withContext(Dispatchers.IO) {

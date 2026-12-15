@@ -11,6 +11,7 @@ import ai.studyflow.focusshield.data.remote.FocusSyncRepository
 import ai.studyflow.focusshield.data.remote.SupabaseApiClient
 import ai.studyflow.focusshield.shield.DndController
 import ai.studyflow.focusshield.shield.InstalledAppsRepository
+import ai.studyflow.focusshield.shield.StudyAppUsageMonitor
 
 class AppContainer(context: Context) {
     val prefs = ShieldPreferences(context)
@@ -19,7 +20,8 @@ class AppContainer(context: Context) {
     val appRuleDao = database.appRuleDao()
     val sessionDao = database.focusSessionDao()
     val dndController = DndController(context, prefs)
-    val appsRepository = InstalledAppsRepository(context, appRuleDao)
+    val appsRepository = InstalledAppsRepository(context, appRuleDao, prefs)
+    val studyAppUsageMonitor = StudyAppUsageMonitor(context, prefs)
     val apiClient = SupabaseApiClient(tokenStore)
     val syncRepository = FocusSyncRepository(context, sessionDao, tokenStore, apiClient)
 }

@@ -91,6 +91,23 @@ class ShieldPreferences(context: Context) {
         get() = prefs.getBoolean(KEY_CONSENT_OVERLAY, false)
         set(value) = prefs.edit().putBoolean(KEY_CONSENT_OVERLAY, value).apply()
 
+    // Attached preferred study apps (e.g. PW, Unacademy, PDF reader) for quick launch & auto-hour claim
+    var attachedStudyPackages: Set<String>
+        get() = prefs.getStringSet(KEY_ATTACHED_STUDY_APPS, emptySet())?.toSet() ?: emptySet()
+        set(value) = prefs.edit().putStringSet(KEY_ATTACHED_STUDY_APPS, value.toSet()).apply()
+
+    fun getClaimedMinutesToday(packageName: String, todayDateKey: String): Int {
+        return prefs.getInt("${KEY_CLAIMED_MINUTES_PREFIX}${todayDateKey}_$packageName", 0)
+    }
+
+    fun addClaimedMinutesToday(packageName: String, todayDateKey: String, deltaMinutes: Int) {
+        if (deltaMinutes <= 0) return
+        val current = getClaimedMinutesToday(packageName, todayDateKey)
+        prefs.edit()
+            .putInt("${KEY_CLAIMED_MINUTES_PREFIX}${todayDateKey}_$packageName", current + deltaMinutes)
+            .apply()
+    }
+
     fun saveActiveSessionSnapshot(
         sessionId: String,
         subject: String,
@@ -151,5 +168,7 @@ class ShieldPreferences(context: Context) {
         private const val KEY_CONSENT_USAGE = "consent_usage"
         private const val KEY_CONSENT_DND = "consent_dnd"
         private const val KEY_CONSENT_OVERLAY = "consent_overlay"
+        private const val KEY_ATTACHED_STUDY_APPS = "attached_study_apps_v1"
+        private const val KEY_CLAIMED_MINUTES_PREFIX = "claimed_study_mins_"
     }
 }

@@ -17,6 +17,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Launch
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -51,11 +52,13 @@ fun SessionConfirmScreen(
     apps: List<InstalledAppInfo>,
     permissions: PermissionStatusSnapshot,
     onActivateFocusShield: () -> Unit,
+    onActivateAndOpenAttached: () -> Unit,
     onOpenPermissions: () -> Unit,
     onBack: () -> Unit
 ) {
     val allowedApps = apps.filter { it.status == AppCategoryStatus.ALLOWED }
     val restrictedApps = apps.filter { it.status == AppCategoryStatus.RESTRICTED }
+    val attachedStudyApps = allowedApps.filter { it.isAttachedStudyApp }
 
     Column(
         modifier = Modifier
@@ -195,6 +198,14 @@ fun SessionConfirmScreen(
             SecondaryActionButton(
                 text = "Configure Missing Shield Permissions",
                 onClick = onOpenPermissions
+            )
+        }
+
+        if (attachedStudyApps.isNotEmpty()) {
+            SecondaryActionButton(
+                text = "ACTIVATE & OPEN ${attachedStudyApps.first().label.uppercase()}",
+                icon = Icons.AutoMirrored.Rounded.Launch,
+                onClick = onActivateAndOpenAttached
             )
         }
 
