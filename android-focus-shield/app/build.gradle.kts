@@ -41,9 +41,35 @@ android {
         )
     }
 
+    val uploadStoreFileName = propOrEnv("UPLOAD_STORE_FILE", "studyflow-upload.jks")
+    val uploadStoreFile = file(uploadStoreFileName)
+    val uploadStorePassword = propOrEnv("UPLOAD_STORE_PASSWORD")
+    val uploadKeyAlias = propOrEnv("UPLOAD_KEY_ALIAS", "studyflow-upload")
+    val uploadKeyPassword = propOrEnv("UPLOAD_KEY_PASSWORD")
+    val hasReleaseSigning = uploadStoreFile.exists() &&
+        uploadStorePassword.isNotBlank() &&
+        uploadKeyPassword.isNotBlank()
+
+    signingConfigs {
+        create("release") {
+            if (hasReleaseSigning) {
+                storeFile = uploadStoreFile
+                storePassword = uploadStorePassword
+                keyAlias = uploadKeyAlias
+                keyPassword = uploadKeyPassword
+                enableV1Signing = true
+                enableV2Signing = true
+            }
+        }
+    }
+
     buildTypes {
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
+            if (hasReleaseSigning) {
+                signingConfig = signingConfigs.getByName("release")
+            }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"

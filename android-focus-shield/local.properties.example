@@ -4,3 +4,7 @@ sdk.dir=C\:\\Users\\Hp\\AppData\\Local\\Android\\Sdk
 SUPABASE_URL=https://your-project.supabase.co
 SUPABASE_ANON_KEY=your-supabase-anon-key
 STUDYFLOW_WEB_BASE_URL=https://studyflow-silk-three.vercel.app
+UPLOAD_STORE_FILE=studyflow-upload.jks
+UPLOAD_KEY_ALIAS=studyflow-upload
+UPLOAD_STORE_PASSWORD=your-strong-store-password
+UPLOAD_KEY_PASSWORD=your-strong-key-password
