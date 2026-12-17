@@ -25,6 +25,7 @@ import {
 import { useTimerStore } from '@/store/useTimerStore';
 import { useNotifications } from '@/hooks/useNotifications';
 import { supabase } from '@/lib/supabase';
+import { getAuthedJsonHeaders } from '@/lib/auth-headers';
 import confetti from 'canvas-confetti';
 
 export default function Profile() {
@@ -123,14 +124,22 @@ export default function Profile() {
     setIsDeleting(true);
     try {
       if (user && !user.id.startsWith('guest-')) {
-        // Clear user-linked records across all tables
-        try { await supabase.from('study_sessions').delete().eq('user_id', user.id); } catch (e) {}
-        try { await supabase.from('attendance_subjects').delete().eq('user_id', user.id); } catch (e) {}
-        try { await supabase.from('mistake_logs').delete().eq('user_id', user.id); } catch (e) {}
-        try { await supabase.from('tasks').delete().eq('user_id', user.id); } catch (e) {}
-        try { await supabase.from('ai_chat_logs').delete().eq('user_id', user.id); } catch (e) {}
-        try { await supabase.from('journal_entries').delete().eq('user_id', user.id); } catch (e) {}
-        try { await supabase.from('user_profiles').delete().eq('id', user.id); } catch (e) {}
+        const headers = await getAuthedJsonHeaders();
+        const serverDel = await fetch('/api/account/delete', {
+          method: 'POST',
+          headers,
+        }).catch(() => null);
+
+        // Fallback client-side table cleanup if server deletion was unavailable
+        if (!serverDel || !serverDel.ok) {
+          try { await supabase.from('study_sessions').delete().eq('user_id', user.id); } catch (e) {}
+          try { await supabase.from('attendance_subjects').delete().eq('user_id', user.id); } catch (e) {}
+          try { await supabase.from('mistake_logs').delete().eq('user_id', user.id); } catch (e) {}
+          try { await supabase.from('tasks').delete().eq('user_id', user.id); } catch (e) {}
+          try { await supabase.from('ai_chat_logs').delete().eq('user_id', user.id); } catch (e) {}
+          try { await supabase.from('journal_entries').delete().eq('user_id', user.id); } catch (e) {}
+          try { await supabase.from('user_profiles').delete().eq('id', user.id); } catch (e) {}
+        }
       }
       // Clear all local storage caches
       localStorage.clear();

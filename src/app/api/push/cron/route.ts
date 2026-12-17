@@ -44,9 +44,8 @@ async function handleCron(req: NextRequest) {
   const cronSecret = (process.env.CRON_SECRET || '').trim();
   const authHeader = req.headers.get('authorization');
   const bearer = authHeader?.startsWith('Bearer ') ? authHeader.slice(7).trim() : null;
-  const querySecret = req.nextUrl.searchParams.get('secret');
 
-  if (!cronSecret || (bearer !== cronSecret && querySecret !== cronSecret)) {
+  if (!cronSecret || bearer !== cronSecret) {
     return NextResponse.json({ error: 'Unauthorized cron trigger.' }, { status: 401 });
   }
 

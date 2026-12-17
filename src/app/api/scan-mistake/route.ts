@@ -1,19 +1,39 @@
 import { NextResponse } from 'next/server';
 import { GoogleGenAI, Type } from '@google/genai';
+import { checkRateLimit, requireSupabaseUser } from '@/lib/api-security';
 
 export const maxDuration = 45; // Allow ample time for vision processing
 
+const ALLOWED_IMAGE_MIME = new Set(['image/jpeg', 'image/png', 'image/webp']);
+const MAX_IMAGE_BASE64_CHARS = 8_000_000; // ~6 MB decoded binary ceiling
+
 export async function POST(req: Request) {
   try {
+    const auth = await requireSupabaseUser(req);
+    if ('error' in auth) {
+      return NextResponse.json({ error: auth.error }, { status: auth.status });
+    }
+
+    const rate = checkRateLimit(`scan:${auth.user.id}`, 8, 60_000);
+    if (!rate.allowed) {
+      return NextResponse.json(
+        { error: `Scan rate limit reached. Wait ${rate.retryAfterSec}s before scanning again.` },
+        { status: 429, headers: { 'Retry-After': String(rate.retryAfterSec) } },
+      );
+    }
+
     const { imageBase64, mimeType } = await req.json();
 
-    if (!imageBase64) {
+    if (typeof imageBase64 !== 'string' || !imageBase64) {
       return NextResponse.json({ error: 'No image data provided' }, { status: 400 });
+    }
+    if (imageBase64.length > MAX_IMAGE_BASE64_CHARS) {
+      return NextResponse.json({ error: 'Image is too large (max 6 MB).' }, { status: 413 });
     }
 
     // Clean base64 string if it contains data URI header
-    const cleanBase64 = imageBase64.replace(/^data:image\/[a-zA-Z]+;base64,/, '');
-    const cleanMimeType = mimeType || 'image/jpeg';
+    const cleanBase64 = imageBase64.replace(/^data:image\/[a-zA-Z+]+;base64,/, '');
+    const cleanMimeType = ALLOWED_IMAGE_MIME.has(mimeType) ? mimeType : 'image/jpeg';
 
     const apiKey = process.env.GEMINI_API_KEY;
     if (!apiKey) {

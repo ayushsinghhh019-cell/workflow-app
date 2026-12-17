@@ -1,11 +1,25 @@
 import { NextRequest, NextResponse } from 'next/server';
 import type { PushSubscription } from 'web-push';
+import { checkRateLimit, isAllowedPushEndpoint, requireSupabaseUser } from '@/lib/api-security';
 import { getVapidConfig, sendWebPushNotification } from '@/lib/webpush-server';
 
 export const dynamic = 'force-dynamic';
 
 export async function POST(req: NextRequest) {
   try {
+    const auth = await requireSupabaseUser(req);
+    if ('error' in auth) {
+      return NextResponse.json({ error: auth.error }, { status: auth.status });
+    }
+
+    const rate = checkRateLimit(`push-test:${auth.user.id}`, 6, 60_000);
+    if (!rate.allowed) {
+      return NextResponse.json(
+        { error: `Please wait ${rate.retryAfterSec}s before sending another test push.` },
+        { status: 429, headers: { 'Retry-After': String(rate.retryAfterSec) } },
+      );
+    }
+
     const { configured } = getVapidConfig();
     if (!configured) {
       return NextResponse.json(
@@ -18,6 +32,9 @@ export async function POST(req: NextRequest) {
     const subscription = body?.subscription as PushSubscription | undefined;
     if (!subscription || typeof subscription.endpoint !== 'string' || !subscription.keys) {
       return NextResponse.json({ error: 'Valid browser PushSubscription is required.' }, { status: 400 });
+    }
+    if (!isAllowedPushEndpoint(subscription.endpoint)) {
+      return NextResponse.json({ error: 'Unsupported push endpoint domain.' }, { status: 400 });
     }
 
     const result = await sendWebPushNotification(subscription, {

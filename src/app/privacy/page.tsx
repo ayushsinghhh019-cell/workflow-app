@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
-import Link from 'next/link';
-import { ArrowLeft, Shield, Lock, Eye, Trash2, Mail, CheckCircle2, Smartphone } from 'lucide-react';
+import { Shield, Lock, Eye, Trash2, Mail, CheckCircle2, Smartphone } from 'lucide-react';
+import LegalShell from '@/components/LegalShell';
 
 export const metadata: Metadata = {
   title: 'Privacy Policy — Study Flow AI',
@@ -9,45 +9,11 @@ export const metadata: Metadata = {
 
 export default function PrivacyPolicy() {
   return (
-    <main
-      className="min-h-screen py-12 px-4 sm:px-6 lg:px-8"
-      style={{ background: 'var(--surface-0)', color: 'var(--text-1)' }}
+    <LegalShell
+      badge="Legal & Google Play Compliance"
+      title="Privacy Policy"
+      subtitle="Last updated: December 17, 2026 • Effective for Study Flow AI Web and Android Focus Shield."
     >
-      <div className="max-w-4xl mx-auto">
-        <Link
-          href="/"
-          className="inline-flex items-center gap-2 text-sm font-semibold mb-8 transition-opacity hover:opacity-80"
-          style={{ color: 'var(--accent)' }}
-        >
-          <ArrowLeft size={16} />
-          Back to Study Flow AI
-        </Link>
-
-        {/* Header */}
-        <div className="border-b pb-8 mb-8" style={{ borderColor: 'var(--border-default)' }}>
-          <div className="flex items-center gap-3 mb-4">
-            <img
-              src="/logo.png"
-              alt="Study Flow AI"
-              className="w-10 h-10 rounded-xl object-cover shadow-sm"
-            />
-            <span
-              className="text-xs uppercase font-bold tracking-wider px-3 py-1 rounded-full"
-              style={{ background: 'var(--accent-subtle)', color: 'var(--accent)' }}
-            >
-              Legal &amp; Google Play Compliance
-            </span>
-          </div>
-          <h1 className="text-3xl sm:text-4xl font-bold tracking-tight mb-2" style={{ color: 'var(--text-1)' }}>
-            Privacy Policy
-          </h1>
-          <p className="text-sm" style={{ color: 'var(--text-3)' }}>
-            Last updated: December 4, 2026 • Effective for Study Flow AI Web and Android Focus Shield.
-          </p>
-        </div>
-
-        {/* Content */}
-        <div className="space-y-8 leading-relaxed text-sm sm:text-base" style={{ color: 'var(--text-2)' }}>
           <section className="card p-6">
             <h2 className="text-xl font-bold mb-3 flex items-center gap-2" style={{ color: 'var(--text-1)' }}>
               <Eye size={20} style={{ color: 'var(--accent)' }} /> 1. Overview &amp; Commitment
@@ -160,12 +126,6 @@ export default function PrivacyPolicy() {
               <p className="text-xs mt-1" style={{ color: 'var(--text-3)' }}>Study Flow AI • Student Focus &amp; Learning Systems</p>
             </div>
           </section>
-        </div>
-
-        <div className="border-t mt-12 pt-6 text-center text-xs" style={{ borderColor: 'var(--border-default)', color: 'var(--text-3)' }}>
-          © 2026 Study Flow AI. All rights reserved.
-        </div>
-      </div>
-    </main>
+    </LegalShell>
   );
 }

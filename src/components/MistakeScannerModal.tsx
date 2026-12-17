@@ -5,6 +5,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { Camera, Upload, Sparkles, X, CheckCircle2, ArrowRight, RefreshCw, Brain, Zap } from 'lucide-react';
 import { useMistakeStore, ERROR_REASON_MAP } from '@/store/useMistakeStore';
 import { useTimerStore } from '@/store/useTimerStore';
+import { getAuthedJsonHeaders } from '@/lib/auth-headers';
 
 interface MistakeScannerModalProps {
   isOpen: boolean;
@@ -108,9 +109,10 @@ export default function MistakeScannerModal({ isOpen, onClose, onApplyToForm }: 
     }, 900);
 
     try {
+      const headers = await getAuthedJsonHeaders();
       const res = await fetch('/api/scan-mistake', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify({ imageBase64: base64Img, mimeType: mime }),
       });
 

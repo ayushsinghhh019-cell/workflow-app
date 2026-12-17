@@ -3,6 +3,7 @@
  * Handles permission, user preferences, Service Worker Web Push, and in-tab daily scheduling.
  */
 import { supabase } from '@/lib/supabase';
+import { getAuthedJsonHeaders } from '@/lib/auth-headers';
 
 export type NotifIcon = '/logo.png';
 
@@ -217,9 +218,10 @@ export async function sendServerTestWebPush(): Promise<{
   try {
     const sub = await getBrowserPushSubscription();
     if (sub) {
+      const headers = await getAuthedJsonHeaders();
       const res = await fetch('/api/push/test', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify({ subscription: sub.toJSON() }),
       });
       if (res.ok) {

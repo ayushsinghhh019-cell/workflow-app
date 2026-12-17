@@ -4,6 +4,7 @@ import { useState, useRef, useEffect, useCallback } from 'react';
 import { motion } from 'framer-motion';
 import { Send, Sparkles, Bot, User, Heart, BookOpen, BookMarked, X } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
+import { getAuthedJsonHeaders } from '@/lib/auth-headers';
 import { useTimerStore } from '@/store/useTimerStore';
 import { useMistakeStore, type MistakeLog } from '@/store/useMistakeStore';
 
@@ -180,16 +181,31 @@ export default function AiTutor() {
       setIsTyping(true);
 
       try {
+        const headers = await getAuthedJsonHeaders();
         const response = await fetch('/api/chat', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers,
           body: JSON.stringify({
             messages: nextList,
             mode: targetMode,
             mistakeContext: targetMode === 'academic' ? attachedMistake : null,
           }),
         });
-        const data = await response.json();
+        const data = await response.json().catch(() => ({}));
+
+        if (!response.ok) {
+          const errAiMsg: Message = {
+            id: String(Date.now() + 1),
+            role: 'ai',
+            content: data?.error || 'Session expired or rate limit reached. Please try again in a moment.',
+          };
+          if (targetMode === 'academic') {
+            setAcademicMessages((prev) => [...prev, errAiMsg]);
+          } else {
+            setCounselorMessages((prev) => [...prev, errAiMsg]);
+          }
+          return;
+        }
 
         if (data.message) {
           const aiResponse: Message = {

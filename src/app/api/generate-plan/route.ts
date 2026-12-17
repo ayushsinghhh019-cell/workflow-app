@@ -1,19 +1,6 @@
 import { NextResponse } from 'next/server';
 import { GoogleGenAI, Type } from '@google/genai';
-
-const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
-
-const isRetryableError = (error: any): boolean => {
-  const msg = error?.message || JSON.stringify(error) || '';
-  return (
-    msg.includes('503') ||
-    msg.includes('UNAVAILABLE') ||
-    msg.includes('high demand') ||
-    msg.includes('429') ||
-    msg.includes('RESOURCE_EXHAUSTED') ||
-    msg.includes('rate limit')
-  );
-};
+import { checkRateLimit, isRetryableGeminiError, requireSupabaseUser, sleep } from '@/lib/api-security';
 
 // Smart offline schedule fallback when Gemini is overloaded
 const generateFallbackSchedule = (goal: string) => [
@@ -29,7 +16,21 @@ export async function POST(req: Request) {
   const RETRY_DELAYS = [1500, 3000, 5000];
 
   try {
-    const { goal } = await req.json();
+    const auth = await requireSupabaseUser(req);
+    if ('error' in auth) {
+      return NextResponse.json({ error: auth.error }, { status: auth.status });
+    }
+
+    const rate = checkRateLimit(`plan:${auth.user.id}`, 8, 60_000);
+    if (!rate.allowed) {
+      return NextResponse.json(
+        { error: `Rate limit reached. Please wait ${rate.retryAfterSec}s.` },
+        { status: 429, headers: { 'Retry-After': String(rate.retryAfterSec) } },
+      );
+    }
+
+    const body = await req.json();
+    const goal = String(body?.goal || '').trim().slice(0, 300);
 
     const apiKey = process.env.GEMINI_API_KEY;
     if (!apiKey) {
@@ -39,7 +40,6 @@ export async function POST(req: Request) {
     const ai = new GoogleGenAI({ apiKey });
     const prompt = `Create a realistic, optimized daily study schedule for a student whose primary goal today is: "${goal || 'General Studies'}". Return exactly 4-5 study slots.`;
 
-    let lastError: any = null;
     for (let attempt = 0; attempt < MAX_RETRIES; attempt++) {
       try {
         const response = await ai.models.generateContent({
@@ -71,8 +71,7 @@ export async function POST(req: Request) {
         return NextResponse.json({ schedule: schedule.length > 0 ? schedule : generateFallbackSchedule(goal) });
 
       } catch (err: any) {
-        lastError = err;
-        if (isRetryableError(err) && attempt < MAX_RETRIES - 1) {
+        if (isRetryableGeminiError(err) && attempt < MAX_RETRIES - 1) {
           console.warn(`Gemini 503 on planner — retry ${attempt + 1} after ${RETRY_DELAYS[attempt]}ms`);
           await sleep(RETRY_DELAYS[attempt]);
           continue;

@@ -247,6 +247,7 @@ class MainActivity : ComponentActivity() {
                                 onFlushSync = viewModel::flushSyncQueue,
                                 onOpenPermissions = { navController.navigate(ShieldRoute.PERMISSIONS.route) },
                                 onOpenWebOs = { StudyFlowWebLauncher.openWebApp(this@MainActivity) },
+                                onOpenPrivacyPolicy = { StudyFlowWebLauncher.openWebApp(this@MainActivity, "privacy") },
                                 onEmergencyReset = viewModel::emergencyResetRestrictions,
                                 onBack = {
                                     viewModel.clearSyncMessage()

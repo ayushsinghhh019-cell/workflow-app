@@ -1,23 +1,8 @@
 import { NextResponse } from 'next/server';
 import { GoogleGenAI } from '@google/genai';
+import { checkRateLimit, isRetryableGeminiError, requireSupabaseUser, sleep } from '@/lib/api-security';
 
 export const maxDuration = 30;
-
-// Helper: sleep for ms milliseconds
-const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
-
-// Helper: detect if error is retryable (503 overload, 429 rate limit)
-const isRetryableError = (error: any): boolean => {
-  const msg = error?.message || JSON.stringify(error) || '';
-  return (
-    msg.includes('503') ||
-    msg.includes('UNAVAILABLE') ||
-    msg.includes('high demand') ||
-    msg.includes('429') ||
-    msg.includes('RESOURCE_EXHAUSTED') ||
-    msg.includes('rate limit')
-  );
-};
 
 // Friendly fallbacks by mode when AI is overloaded
 const FALLBACK_RESPONSES: Record<string, string> = {
@@ -26,18 +11,35 @@ const FALLBACK_RESPONSES: Record<string, string> = {
 };
 
 export async function POST(req: Request) {
-  const MAX_RETRIES = 3;
-  const RETRY_DELAYS = [1500, 3000, 5000]; // ms between retries
-
   try {
-    const { messages, mode, mistakeContext } = await req.json();
+    const auth = await requireSupabaseUser(req);
+    if ('error' in auth) {
+      return NextResponse.json({ error: auth.error }, { status: auth.status });
+    }
+
+    const rate = checkRateLimit(`chat:${auth.user.id}`, 20, 60_000);
+    if (!rate.allowed) {
+      return NextResponse.json(
+        { error: `Rate limit reached. Please wait ${rate.retryAfterSec}s before sending another message.` },
+        { status: 429, headers: { 'Retry-After': String(rate.retryAfterSec) } },
+      );
+    }
+
+    const body = await req.json();
+    const rawMessages = Array.isArray(body?.messages) ? body.messages.slice(-30) : [];
+    const mode = body?.mode === 'counselor' ? 'counselor' : 'academic';
+    const mistakeContext = body?.mistakeContext && typeof body.mistakeContext === 'object' ? body.mistakeContext : null;
+
+    if (rawMessages.length === 0) {
+      return NextResponse.json({ error: 'Messages array is required.' }, { status: 400 });
+    }
 
     const apiKey = process.env.GEMINI_API_KEY;
     if (!apiKey) {
       return NextResponse.json({
         message: {
           role: 'ai',
-          content: '⚠️ AI service is not configured. Please contact the WORK FLOW team.'
+          content: '⚠️ AI service is not configured. Please contact the Study Flow AI team.'
         }
       });
     }
@@ -48,23 +50,29 @@ export async function POST(req: Request) {
     if (mode === 'counselor') {
       systemInstruction = 'You are a highly empathetic, supportive, and non-judgmental student counselor. Your job is to listen to the student, validate their feelings regarding stress, anxiety, or burnout, and provide gentle, actionable advice. Keep responses concise, warm, and conversational. Keep responses under 150 words.';
     } else if (mistakeContext) {
+      const safeSub = String(mistakeContext.subject || 'General').slice(0, 80);
+      const safeChap = String(mistakeContext.chapter || 'General').slice(0, 120);
+      const safeReason = String(mistakeContext.error_reason || 'conceptual').slice(0, 40);
+      const safeQuestion = String(mistakeContext.question_text || '').slice(0, 1200);
+      const safeAns = String(mistakeContext.correct_answer || 'Not recorded').slice(0, 1200);
+      const safeTakeaway = String(mistakeContext.ai_takeaway || 'None').slice(0, 400);
       systemInstruction = `You are a patient, crystal-clear academic tutor explaining a mistake from the student's Mistake Vault.
 Mistake Details:
-- Subject: ${mistakeContext.subject || 'General'}
-- Chapter: ${mistakeContext.chapter || 'General'}
-- Root Error Type: ${mistakeContext.error_reason || 'conceptual'}
-- Question: ${mistakeContext.question_text || ''}
-- Recorded Correct Solution: ${mistakeContext.correct_answer || 'Not recorded'}
-- Previous Golden Rule: ${mistakeContext.ai_takeaway || 'None'}
+- Subject: ${safeSub}
+- Chapter: ${safeChap}
+- Root Error Type: ${safeReason}
+- Question: ${safeQuestion}
+- Recorded Correct Solution: ${safeAns}
+- Previous Golden Rule: ${safeTakeaway}
 
-Break down: (1) Why this ${mistakeContext.error_reason || 'conceptual'} slip happens, (2) clear step-by-step reasoning to solve it cleanly, and (3) one quick memory anchor to avoid repeating it. Keep under 220 words.`;
+Break down: (1) Why this ${safeReason} slip happens, (2) clear step-by-step reasoning to solve it cleanly, and (3) one quick memory anchor to avoid repeating it. Keep under 220 words.`;
     } else {
       systemInstruction = 'You are a brilliant, encouraging academic tutor. Explain complex concepts simply and clearly. Use analogies when helpful. Ask guiding questions to check understanding instead of just giving the answer immediately. Keep responses concise and engaging. Keep responses under 200 words.';
     }
 
-    const contents = messages.map((msg: any) => ({
-      role: msg.role === 'ai' ? 'model' : 'user',
-      parts: [{ text: msg.content }]
+    const contents = rawMessages.map((msg: any) => ({
+      role: msg?.role === 'ai' ? 'model' : 'user',
+      parts: [{ text: String(msg?.content ?? '').slice(0, 4000) }]
     }));
 
     // Fast multi-model fallback chain bounded well inside serverless timeouts
@@ -75,7 +83,6 @@ Break down: (1) Why this ${mistakeContext.error_reason || 'conceptual'} slip hap
       'gemini-3.8-flash',
     ];
     const startedAt = Date.now();
-    let lastError: any = null;
 
     for (let i = 0; i < MODELS_TO_TRY.length; i++) {
       if (Date.now() - startedAt > 18000) break;
@@ -93,9 +100,8 @@ Break down: (1) Why this ${mistakeContext.error_reason || 'conceptual'} slip hap
         const aiResponse = response.text || "I'm not sure how to respond to that. Could you try rephrasing?";
         return NextResponse.json({ message: { role: 'ai', content: aiResponse } });
       } catch (err: any) {
-        lastError = err;
         console.warn(`Gemini chat error on ${model}:`, err?.status || err?.message || err);
-        if (isRetryableError(err) && i < MODELS_TO_TRY.length - 1) {
+        if (isRetryableGeminiError(err) && i < MODELS_TO_TRY.length - 1) {
           await sleep(250);
           continue;
         }

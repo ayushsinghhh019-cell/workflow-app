@@ -43,6 +43,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import ai.studyflow.focusshield.BuildConfig
 import ai.studyflow.focusshield.R
 import ai.studyflow.focusshield.shield.PermissionChecker
 import ai.studyflow.focusshield.ui.components.PrimaryActionButton
@@ -67,6 +68,7 @@ fun SettingsScreen(
     onFlushSync: () -> Unit,
     onOpenPermissions: () -> Unit,
     onOpenWebOs: () -> Unit,
+    onOpenPrivacyPolicy: () -> Unit,
     onEmergencyReset: () -> Unit,
     onBack: () -> Unit
 ) {
@@ -336,6 +338,18 @@ fun SettingsScreen(
             Text(
                 text = "Privacy Guarantee: Your installed app list never leaves this device. Auth tokens are stored in Android Keystore EncryptedSharedPreferences.",
                 style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+            SecondaryActionButton(
+                text = "Privacy Policy & Data Deletion",
+                icon = Icons.AutoMirrored.Rounded.Launch,
+                onClick = onOpenPrivacyPolicy
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = "Study Flow AI: Focus Shield · v${BuildConfig.VERSION_NAME} (build ${BuildConfig.VERSION_CODE})",
+                style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
