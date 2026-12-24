@@ -21,7 +21,7 @@ interface SidebarProps {
 const NAV_ITEMS: { id: PageId; icon: React.ElementType; label: string }[] = [
   { id: 'dashboard',    icon: LayoutDashboard, label: 'Dashboard'   },
   { id: 'timer',        icon: Timer,           label: 'Focus Studio'},
-  { id: 'duel',         icon: Swords,          label: 'Focus Duel'  },
+  { id: 'duel',         icon: Swords,          label: 'Study Rooms' },
   { id: 'planner',      icon: Calendar,        label: 'Planner'     },
   { id: 'journal',      icon: Feather,         label: 'Journal'     },
   { id: 'mistake_book', icon: BookMarked,      label: 'Mistake Vault'},

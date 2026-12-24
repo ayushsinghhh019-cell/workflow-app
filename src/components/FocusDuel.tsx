@@ -21,12 +21,15 @@ import {
 } from 'lucide-react';
 import { useTimerStore } from '@/store/useTimerStore';
 import { supabase } from '@/lib/supabase';
+import StudyLibraryRoom from '@/components/StudyLibraryRoom';
 import confetti from 'canvas-confetti';
 
 interface FocusDuelProps {
   initialRoomCode?: string | null;
+  initialLibraryRoom?: string | null;
 }
 
+type ArenaTab = 'library' | 'duel';
 type Stage = 'configure' | 'wait' | 'live' | 'ended';
 type MatchMode = 'friend' | 'pacer';
 
@@ -35,9 +38,12 @@ const PACER_PROFILES = [
   { name: 'Ananya Verma', title: 'NEET Study Pacer · 98% focus' },
 ];
 
-export default function FocusDuel({ initialRoomCode }: FocusDuelProps) {
+export default function FocusDuel({ initialRoomCode, initialLibraryRoom }: FocusDuelProps) {
   const { user, xp, updateXP, recordCompletedSession, updateStreak, showNotification } = useTimerStore();
 
+  const [arenaTab, setArenaTab] = useState<ArenaTab>(
+    initialRoomCode && !initialLibraryRoom ? 'duel' : 'library',
+  );
   const [stage, setStage] = useState<Stage>('configure');
   const [matchMode, setMatchMode] = useState<MatchMode>(initialRoomCode ? 'friend' : 'friend');
   const [selectedDuration, setSelectedDuration] = useState<number>(25);
@@ -64,6 +70,7 @@ export default function FocusDuel({ initialRoomCode }: FocusDuelProps) {
   const [rivalPenalties, setRivalPenalties] = useState<number>(0);
   const [duelResult, setDuelResult] = useState<'win' | 'loss'>('win');
   const [screenFlash, setScreenFlash] = useState<boolean>(false);
+  const matchSettledRef = useRef<boolean>(false);
 
   const playerDisplayName =
     (typeof window !== 'undefined' && localStorage.getItem('workflow_name')) ||
@@ -75,14 +82,20 @@ export default function FocusDuel({ initialRoomCode }: FocusDuelProps) {
   const opponentName = matchMode === 'pacer' ? activePacer.name : friendName || 'Waiting Friend';
 
   useEffect(() => {
-    if (initialRoomCode) {
+    if (initialLibraryRoom) {
+      setArenaTab('library');
+    } else if (initialRoomCode) {
       const normalized = initialRoomCode.trim().toUpperCase();
+      setArenaTab('duel');
       setRoomCode(normalized);
       setJoinCodeInput(normalized);
       setMatchMode('friend');
       setStage('wait');
+      try {
+        sessionStorage.removeItem('workflow_pending_duel');
+      } catch {}
     }
-  }, [initialRoomCode]);
+  }, [initialRoomCode, initialLibraryRoom]);
 
   // Supabase Realtime private room synchronization during Wait & Live stages
   useEffect(() => {
@@ -152,6 +165,7 @@ export default function FocusDuel({ initialRoomCode }: FocusDuelProps) {
   }, [stage, matchMode, roomCode]);
 
   const beginLiveCountdown = (mins: number) => {
+    matchSettledRef.current = false;
     setTimeLeft(mins * 60);
     setPlayerHearts(3);
     setRivalHearts(3);
@@ -162,6 +176,8 @@ export default function FocusDuel({ initialRoomCode }: FocusDuelProps) {
   };
 
   const finalizeMatch = async (result: 'win' | 'loss', reasonText?: string) => {
+    if (matchSettledRef.current) return;
+    matchSettledRef.current = true;
     setStage('ended');
     setDuelResult(result);
 
@@ -316,45 +332,88 @@ export default function FocusDuel({ initialRoomCode }: FocusDuelProps) {
         />
       )}
 
-      {/* Header + 3-Stage Stepper */}
+      {/* Header + Mode Switcher */}
       <header className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pr-11 md:pr-0">
         <div>
-          <p className="section-eyebrow">Focus Duel Arena</p>
-          <h1 className="page-title mt-1">1v1 Deep-Work Sprints</h1>
+          <p className="section-eyebrow">Live Co-Focus &amp; Arena</p>
+          <h1 className="page-title mt-1">
+            {arenaTab === 'library' ? 'Virtual Study Library' : '1v1 Deep-Work Sprints'}
+          </h1>
           <p className="page-subtitle">
-            Stay locked in with a private classmate room or solo study pacer.
+            {arenaTab === 'library'
+              ? 'Study alongside friends in real time with Streak Pact accountability.'
+              : 'Stay locked in with a private classmate room or solo study pacer.'}
           </p>
         </div>
 
-        {/* Stage Indicator */}
-        <div
-          className="inline-flex items-center gap-1.5 p-1.5 rounded-full border self-start"
-          style={{ background: 'var(--surface-2)', borderColor: 'var(--border-default)' }}
-        >
-          {[
-            { num: 1, label: 'Configure' },
-            { num: 2, label: 'Wait' },
-            { num: 3, label: 'Live Match' },
-          ].map((step) => {
-            const active = currentStageIndex === step.num;
-            const done = currentStageIndex > step.num;
-            return (
-              <div
-                key={step.num}
-                className="flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold transition-colors"
-                style={{
-                  background: active ? 'var(--accent)' : done ? 'var(--accent-subtle)' : 'transparent',
-                  color: active ? '#FFFFFF' : done ? 'var(--accent)' : 'var(--text-3)',
-                }}
-              >
-                <span>{step.num}.</span>
-                <span>{step.label}</span>
-              </div>
-            );
-          })}
+        <div className="flex flex-wrap items-center gap-2 self-start sm:self-end">
+          {/* Library vs 1v1 Duel Toggle */}
+          <div
+            className="inline-flex items-center p-1 rounded-full border"
+            style={{ background: 'var(--surface-2)', borderColor: 'var(--border-default)' }}
+          >
+            <button
+              type="button"
+              onClick={() => setArenaTab('library')}
+              className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-bold transition-colors"
+              style={{
+                background: arenaTab === 'library' ? 'var(--accent)' : 'transparent',
+                color: arenaTab === 'library' ? '#FFFFFF' : 'var(--text-3)',
+              }}
+            >
+              <Users size={13} />
+              Study Rooms
+            </button>
+            <button
+              type="button"
+              onClick={() => setArenaTab('duel')}
+              className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-bold transition-colors"
+              style={{
+                background: arenaTab === 'duel' ? 'var(--accent)' : 'transparent',
+                color: arenaTab === 'duel' ? '#FFFFFF' : 'var(--text-3)',
+              }}
+            >
+              <Swords size={13} />
+              1v1 Duel
+            </button>
+          </div>
+
+          {/* 1v1 Stage Indicator */}
+          {arenaTab === 'duel' && (
+            <div
+              className="inline-flex items-center gap-1.5 p-1.5 rounded-full border"
+              style={{ background: 'var(--surface-2)', borderColor: 'var(--border-default)' }}
+            >
+              {[
+                { num: 1, label: 'Configure' },
+                { num: 2, label: 'Wait' },
+                { num: 3, label: 'Live Match' },
+              ].map((step) => {
+                const active = currentStageIndex === step.num;
+                const done = currentStageIndex > step.num;
+                return (
+                  <div
+                    key={step.num}
+                    className="flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold transition-colors"
+                    style={{
+                      background: active ? 'var(--accent)' : done ? 'var(--accent-subtle)' : 'transparent',
+                      color: active ? '#FFFFFF' : done ? 'var(--accent)' : 'var(--text-3)',
+                    }}
+                  >
+                    <span>{step.num}.</span>
+                    <span>{step.label}</span>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
       </header>
 
+      {arenaTab === 'library' ? (
+        <StudyLibraryRoom initialRoomCode={initialLibraryRoom} />
+      ) : (
+        <>
       {/* STAGE 1: CONFIGURE */}
       {stage === 'configure' && (
         <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="space-y-5">
@@ -779,6 +838,8 @@ export default function FocusDuel({ initialRoomCode }: FocusDuelProps) {
             </button>
           </div>
         </motion.div>
+      )}
+        </>
       )}
     </div>
   );

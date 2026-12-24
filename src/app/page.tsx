@@ -52,6 +52,7 @@ export default function Home() {
   const [onboarded, setOnboarded] = useState<boolean | null>(null);
   const [isPasswordRecovery, setIsPasswordRecovery] = useState(false);
   const [urlDuelCode, setUrlDuelCode] = useState<string | null>(null);
+  const [urlLibraryRoom, setUrlLibraryRoom] = useState<string | null>(null);
   const activeUserIdRef = useRef<string | null>(null);
   const inFlightProfileRef = useRef<{ userId: string; promise: Promise<void> } | null>(null);
   
@@ -103,9 +104,34 @@ export default function Home() {
     if (typeof window === 'undefined') return;
     const params = new URLSearchParams(window.location.search);
     const duel = params.get('duel');
-    if (duel) {
-      setUrlDuelCode(duel);
-      setCurrentPage('duel');
+    const room = params.get('room');
+    try {
+      if (room) {
+        sessionStorage.setItem('workflow_pending_room', room);
+        sessionStorage.removeItem('workflow_pending_duel');
+      } else if (duel) {
+        sessionStorage.setItem('workflow_pending_duel', duel);
+        sessionStorage.removeItem('workflow_pending_room');
+      }
+
+      const activeRoom = room || sessionStorage.getItem('workflow_pending_room');
+      const activeDuel = duel || sessionStorage.getItem('workflow_pending_duel');
+
+      if (activeRoom) {
+        setUrlLibraryRoom(activeRoom);
+        setCurrentPage('duel');
+      } else if (activeDuel) {
+        setUrlDuelCode(activeDuel);
+        setCurrentPage('duel');
+      }
+    } catch {
+      if (room) {
+        setUrlLibraryRoom(room);
+        setCurrentPage('duel');
+      } else if (duel) {
+        setUrlDuelCode(duel);
+        setCurrentPage('duel');
+      }
     }
 
     const code = params.get('code');
@@ -335,7 +361,7 @@ export default function Home() {
       case 'timer':
         return <StudyTimer setCurrentPage={setCurrentPage} />;
       case 'duel':
-        return <FocusDuel initialRoomCode={urlDuelCode} />;
+        return <FocusDuel initialRoomCode={urlDuelCode} initialLibraryRoom={urlLibraryRoom} />;
       case 'planner':
         return <AiPlanner setCurrentPage={setCurrentPage} />;
       case 'journal':
