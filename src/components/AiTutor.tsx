@@ -1,13 +1,22 @@
 'use client';
 
 import { useState, useRef, useEffect, useCallback } from 'react';
+import dynamic from 'next/dynamic';
 import { motion } from 'framer-motion';
-import { Send, Sparkles, Bot, User, Heart, BookOpen, BookMarked, X, Coins, ThumbsUp, ThumbsDown, AlertTriangle } from 'lucide-react';
+import { Send, Sparkles, Bot, User, Heart, BookOpen, BookMarked, X, Coins, ThumbsUp, ThumbsDown, AlertTriangle, Mic, MessageSquare } from 'lucide-react';
+import type { PageId } from '@/components/Sidebar';
 import { supabase } from '@/lib/supabase';
 import { getAuthedJsonHeaders } from '@/lib/auth-headers';
 import { useTimerStore } from '@/store/useTimerStore';
 import { useMistakeStore, type MistakeLog } from '@/store/useMistakeStore';
 import { useCreditsStore } from '@/store/useCreditsStore';
+
+const NovaLiveVoice = dynamic(() => import('@/components/StudyFlowYaar'), { ssr: false });
+
+interface AiTutorProps {
+  initialInteractionMode?: 'chat' | 'voice';
+  setCurrentPage?: (page: PageId) => void;
+}
 
 interface Message {
   id: string;
@@ -146,11 +155,12 @@ function FormattedTutorText({ content }: { content: string }) {
   );
 }
 
-export default function AiTutor() {
+export default function AiTutor({ initialInteractionMode = 'chat', setCurrentPage }: AiTutorProps) {
   const { user, tutorMistakeDraft, openTutorWithMistake, showNotification } = useTimerStore();
   const { mistakes, fetchMistakes } = useMistakeStore();
   const { wallet, costs, applyCreditBalance, refreshWallet } = useCreditsStore();
 
+  const [interactionMode, setInteractionMode] = useState<'chat' | 'voice'>(initialInteractionMode);
   const [academicMessages, setAcademicMessages] = useState<Message[]>([]);
   const [counselorMessages, setCounselorMessages] = useState<Message[]>([]);
   const [input, setInput] = useState('');
@@ -158,6 +168,10 @@ export default function AiTutor() {
   const [mode, setMode] = useState<AiMode>('academic');
   const [activeMistake, setActiveMistake] = useState<MistakeLog | null>(null);
   const [ratedMessages, setRatedMessages] = useState<Record<string, string>>({});
+
+  useEffect(() => {
+    setInteractionMode(initialInteractionMode);
+  }, [initialInteractionMode]);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -261,11 +275,12 @@ export default function AiTutor() {
     [academicMessages, counselorMessages, user]
   );
 
-  // Auto-explain handoff from Mistake Vault -> AI Tutor
+  // Auto-explain handoff from Mistake Vault -> Nova Chat
   useEffect(() => {
     if (!tutorMistakeDraft) return;
     const draft = tutorMistakeDraft;
     openTutorWithMistake(null);
+    setInteractionMode('chat');
     setMode('academic');
     setActiveMistake(draft);
     const prompt = `Explain this ${draft.subject} (${draft.chapter}) mistake step by step:\n"${draft.question_text}"`;
@@ -330,14 +345,28 @@ export default function AiTutor() {
 
   const currentSuggestions = mode === 'academic' ? academicSuggestions : counselorSuggestions;
   const isCounselor = mode === 'counselor';
+  const isVoice = interactionMode === 'voice';
   const replyCost = costs[isCounselor ? 'chat_counselor' : 'chat_tutor']?.credits ?? 2;
 
   return (
-    <div className="page-shell h-[calc(100dvh-72px)] md:h-[100dvh] flex flex-col !pb-4">
-      {/* Header */}
-      <header className="mb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 pr-11 md:pr-0">
+    <div
+      className={
+        isVoice
+          ? 'page-shell space-y-6'
+          : 'page-shell h-[calc(100dvh-72px)] md:h-[100dvh] flex flex-col !pb-4'
+      }
+    >
+      {/* Unified Nova Header */}
+      <header className="mb-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3 pr-11 md:pr-0">
         <div className="flex items-center gap-3">
-          {isCounselor ? (
+          {isVoice ? (
+            <div
+              className="w-10 h-10 rounded-xl flex items-center justify-center text-white shrink-0"
+              style={{ background: 'var(--accent)' }}
+            >
+              <Mic size={19} />
+            </div>
+          ) : isCounselor ? (
             <div
               className="w-10 h-10 rounded-xl flex items-center justify-center text-white shrink-0"
               style={{ background: 'var(--color-success)' }}
@@ -347,60 +376,108 @@ export default function AiTutor() {
           ) : (
             <img
               src="/logo.png"
-              alt="Study Flow AI"
+              alt="Nova AI"
               className="w-10 h-10 rounded-xl object-cover shrink-0 shadow-sm"
             />
           )}
           <div>
-            <h1 className="text-lg sm:text-xl font-bold" style={{ color: 'var(--text-1)' }}>
-              {isCounselor ? 'Study Flow Counselor' : 'Study Flow AI Tutor'}
-            </h1>
+            <div className="flex items-center gap-2">
+              <h1 className="text-lg sm:text-xl font-bold" style={{ color: 'var(--text-1)' }}>
+                {isVoice ? 'Nova · Live Voice' : isCounselor ? 'Nova · Counselor' : 'Nova'}
+              </h1>
+              <span
+                className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full"
+                style={{ background: 'var(--accent-subtle)', color: 'var(--accent)' }}
+              >
+                Study Flow AI
+              </span>
+            </div>
             <p className="text-xs sm:text-sm" style={{ color: 'var(--text-2)' }}>
-              {isCounselor
+              {isVoice
+                ? 'Talk naturally in English, Hindi or Hinglish — interrupt anytime.'
+                : isCounselor
                 ? 'Calm support for stress, overwhelm, and exam pressure.'
-                : 'Concept clarity and step-by-step explanations from your Mistake Vault.'}
+                : 'Concept clarity, Mistake Vault breakdowns, or tap Live Voice to talk.'}
             </p>
           </div>
         </div>
 
-        {/* Mode Toggle + Flow Credits Pill */}
+        {/* Mode Switcher (Chat vs Live Voice) + Chat Persona + Credits */}
         <div className="flex flex-wrap items-center gap-2 shrink-0">
           <span
             className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-[11px] font-bold tabular-nums"
             style={{ background: 'var(--surface-2)', borderColor: 'var(--border-default)', color: 'var(--text-2)' }}
-            title="Estimated Flow Credit cost per AI reply"
+            title={isVoice ? 'Flow Credits balance' : 'Estimated Flow Credit cost per AI reply'}
           >
             <Coins size={13} style={{ color: 'var(--color-warning)' }} />
-            {wallet?.creditsRemaining ?? 60} FC · ~{replyCost} FC/msg
+            {wallet?.creditsRemaining ?? 60} FC{!isVoice ? ` · ~${replyCost} FC/msg` : ''}
           </span>
 
-        <div
-          className="flex items-center p-1 rounded-xl border w-fit shrink-0"
-          style={{ background: 'var(--surface-2)', borderColor: 'var(--border-default)' }}
-        >
-          <button
-            onClick={() => setMode('academic')}
-            className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-bold transition-colors"
-            style={{
-              background: !isCounselor ? 'var(--accent)' : 'transparent',
-              color: !isCounselor ? '#ffffff' : 'var(--text-2)',
-            }}
+          {/* Primary Chat / Live Voice Switch */}
+          <div
+            className="flex items-center p-1 rounded-xl border w-fit shrink-0"
+            style={{ background: 'var(--surface-2)', borderColor: 'var(--border-default)' }}
           >
-            <BookOpen size={14} /> Academic
-          </button>
-          <button
-            onClick={() => setMode('counselor')}
-            className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-bold transition-colors"
-            style={{
-              background: isCounselor ? 'var(--color-success)' : 'transparent',
-              color: isCounselor ? '#ffffff' : 'var(--text-2)',
-            }}
-          >
-            <Heart size={14} /> Counselor
-          </button>
-        </div>
+            <button
+              type="button"
+              onClick={() => setInteractionMode('chat')}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors"
+              style={{
+                background: !isVoice ? 'var(--text-1)' : 'transparent',
+                color: !isVoice ? 'var(--surface-0)' : 'var(--text-2)',
+              }}
+            >
+              <MessageSquare size={13} /> Chat
+            </button>
+            <button
+              type="button"
+              onClick={() => setInteractionMode('voice')}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors"
+              style={{
+                background: isVoice ? 'var(--accent)' : 'transparent',
+                color: isVoice ? '#ffffff' : 'var(--text-2)',
+              }}
+            >
+              <Mic size={13} /> Live Voice
+            </button>
+          </div>
+
+          {!isVoice && (
+            <div
+              className="flex items-center p-1 rounded-xl border w-fit shrink-0"
+              style={{ background: 'var(--surface-2)', borderColor: 'var(--border-default)' }}
+            >
+              <button
+                type="button"
+                onClick={() => setMode('academic')}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors"
+                style={{
+                  background: !isCounselor ? 'var(--accent)' : 'transparent',
+                  color: !isCounselor ? '#ffffff' : 'var(--text-2)',
+                }}
+              >
+                <BookOpen size={13} /> Academic
+              </button>
+              <button
+                type="button"
+                onClick={() => setMode('counselor')}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors"
+                style={{
+                  background: isCounselor ? 'var(--color-success)' : 'transparent',
+                  color: isCounselor ? '#ffffff' : 'var(--text-2)',
+                }}
+              >
+                <Heart size={13} /> Counselor
+              </button>
+            </div>
+          )}
         </div>
       </header>
+
+      {isVoice ? (
+        <NovaLiveVoice embedded setCurrentPage={setCurrentPage} />
+      ) : (
+        <>
 
       {/* Mistake Vault Picker Bar (Academic Mode) */}
       {!isCounselor && mistakes.length > 0 && (
@@ -598,11 +675,25 @@ export default function AiTutor() {
               ? `Ask follow-up on ${activeMistake.subject} (${activeMistake.chapter})...`
               : isCounselor
               ? "Share what's on your mind..."
-              : 'Ask anything or tap a mistake above...'
+              : 'Ask Nova anything or tap the mic to talk live...'
           }
           className="flex-1 bg-transparent border-none outline-none px-3 text-base sm:text-sm"
           style={{ color: 'var(--text-1)' }}
         />
+        <button
+          type="button"
+          onClick={() => setInteractionMode('voice')}
+          title="Talk live with Nova (voice)"
+          className="h-10 px-3 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 shrink-0 transition-colors"
+          style={{
+            background: 'var(--surface-3)',
+            borderColor: 'var(--border-default)',
+            color: 'var(--accent)',
+          }}
+        >
+          <Mic size={15} />
+          <span className="hidden sm:inline">Talk Live</span>
+        </button>
         <button
           onClick={handleSend}
           disabled={!input.trim() || isTyping}
@@ -611,6 +702,8 @@ export default function AiTutor() {
           <Send size={15} />
         </button>
       </div>
+        </>
+      )}
     </div>
   );
 }

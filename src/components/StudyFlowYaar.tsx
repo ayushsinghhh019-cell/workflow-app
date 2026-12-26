@@ -31,6 +31,7 @@ import type { PageId } from '@/components/Sidebar';
 
 interface StudyFlowYaarProps {
   setCurrentPage?: (page: PageId) => void;
+  embedded?: boolean;
 }
 
 type IntentMode = 'doubt' | 'viva' | 'mentor' | 'support';
@@ -44,7 +45,7 @@ interface CaptionLine {
 
 const INTENT_OPTIONS: { id: IntentMode; label: string; desc: string; icon: React.ElementType }[] = [
   { id: 'doubt', label: 'Clear a Doubt', desc: 'Step-by-step intuitive friend breakdown', icon: BookOpen },
-  { id: 'viva', label: 'Feynman Viva', desc: 'Teach back out loud; Yaar catches bluffs', icon: Brain },
+  { id: 'viva', label: 'Feynman Viva', desc: 'Teach back out loud; Nova catches bluffs', icon: Brain },
   { id: 'mentor', label: 'Quick Mentor', desc: 'Discipline check & smart target pacing', icon: Zap },
   { id: 'support', label: 'Vent / Stress', desc: 'Calm listener when pressure feels heavy', icon: Heart },
 ];
@@ -56,7 +57,7 @@ function formatMmSs(totalSec: number): string {
   return `${mins}:${secs.toString().padStart(2, '0')}`;
 }
 
-export default function StudyFlowYaar({ setCurrentPage }: StudyFlowYaarProps) {
+export default function StudyFlowYaar({ setCurrentPage, embedded = false }: StudyFlowYaarProps) {
   const {
     user,
     sessions,
@@ -165,7 +166,7 @@ export default function StudyFlowYaar({ setCurrentPage }: StudyFlowYaarProps) {
       setMicMuted(false);
       setCallState(showFeedbackAfter ? 'ended' : 'idle');
       if (reason) {
-        showNotification('StudyFlow Yaar', reason, 'warning');
+        showNotification('Nova Live', reason, 'warning');
       }
       cleaningUpRef.current = false;
     },
@@ -214,7 +215,7 @@ export default function StudyFlowYaar({ setCurrentPage }: StudyFlowYaarProps) {
         if (name === 'start_focus_timer') {
           const subject = String(argsRaw?.subject || 'Physics');
           const mins = Math.min(90, Math.max(15, Number(argsRaw?.minutes) || 25));
-          const topic = String(argsRaw?.topic || `Yaar Sprint · ${subject}`);
+          const topic = String(argsRaw?.topic || `Nova Sprint · ${subject}`);
           launchFocusTask({ title: topic, subject, minutes: mins });
           setActionLog((prev) => [`⏱ Queued ${mins}m ${subject} focus sprint (${topic})`, ...prev]);
           result = { status: 'queued', subject, minutes: mins, topic };
@@ -242,7 +243,7 @@ export default function StudyFlowYaar({ setCurrentPage }: StudyFlowYaarProps) {
           await addMistake(user.id, {
             subject: String(argsRaw?.subject || 'Physics'),
             chapter: String(argsRaw?.chapter || 'Concept Note'),
-            question_text: String(argsRaw?.question_summary || 'Logged from StudyFlow Yaar'),
+            question_text: String(argsRaw?.question_summary || 'Logged from Nova Live'),
             error_reason: reason,
             ai_takeaway: String(argsRaw?.takeaway || ''),
           });
@@ -324,7 +325,7 @@ export default function StudyFlowYaar({ setCurrentPage }: StudyFlowYaarProps) {
         if (Number.isFinite(payload?.creditsRemaining)) {
           applyCreditBalance(Number(payload.creditsRemaining));
         }
-        throw new Error(payload?.error || 'Could not start StudyFlow Yaar call.');
+        throw new Error(payload?.error || 'Could not start Nova Live call.');
       }
 
       if (Number.isFinite(payload?.creditsRemaining)) {
@@ -504,7 +505,7 @@ export default function StudyFlowYaar({ setCurrentPage }: StudyFlowYaarProps) {
       showNotification(
         nextConsent ? 'Anonymized Eval Opt-In Enabled' : 'Eval Opt-In Paused',
         nextConsent
-          ? 'Only stripped, consented quality snippets can help refine StudyFlow Yaar.'
+          ? 'Only stripped, consented quality snippets can help refine Nova.'
           : 'No conversation text will be stored for dataset evaluation.',
         'success',
       );
@@ -549,36 +550,48 @@ export default function StudyFlowYaar({ setCurrentPage }: StudyFlowYaarProps) {
   const balance = wallet?.creditsRemaining ?? 60;
 
   return (
-    <div className="page-shell space-y-6">
+    <div className={embedded ? 'space-y-5' : 'page-shell space-y-6'}>
       <audio ref={audioElRef} autoPlay playsInline className="hidden" />
 
-      {/* Header */}
-      <header className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pr-11 md:pr-0">
-        <div>
-          <p className="section-eyebrow">StudyFlow Live · Zero-Lag Voice</p>
-          <h1 className="page-title mt-1">StudyFlow Yaar</h1>
-          <p className="page-subtitle">
-            Your bilingual study buddy, step-by-step teacher, mentor &amp; stress listener.
-          </p>
-        </div>
+      {/* Header (Standalone only; embedded uses Nova unified header) */}
+      {!embedded ? (
+        <header className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pr-11 md:pr-0">
+          <div>
+            <p className="section-eyebrow">Nova · Zero-Lag Voice</p>
+            <h1 className="page-title mt-1">Nova Live</h1>
+            <p className="page-subtitle">
+              Your bilingual study buddy, step-by-step teacher, mentor &amp; stress listener.
+            </p>
+          </div>
 
+          <div className="flex flex-wrap items-center gap-2">
+            <span
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold border tabular-nums"
+              style={{ background: 'var(--surface-2)', borderColor: 'var(--border-default)', color: 'var(--text-1)' }}
+            >
+              <Coins size={14} style={{ color: 'var(--color-warning)' }} />
+              {balance} FC left
+            </span>
+            <span
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold border tabular-nums"
+              style={{ background: 'var(--surface-2)', borderColor: 'var(--border-default)', color: 'var(--text-2)' }}
+            >
+              <Clock size={13} style={{ color: 'var(--accent)' }} />
+              Today: {callsToday}/{dailyLimit} calls ({maxMins}m max)
+            </span>
+          </div>
+        </header>
+      ) : (
         <div className="flex flex-wrap items-center gap-2">
-          <span
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold border tabular-nums"
-            style={{ background: 'var(--surface-2)', borderColor: 'var(--border-default)', color: 'var(--text-1)' }}
-          >
-            <Coins size={14} style={{ color: 'var(--color-warning)' }} />
-            {balance} FC left
-          </span>
           <span
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold border tabular-nums"
             style={{ background: 'var(--surface-2)', borderColor: 'var(--border-default)', color: 'var(--text-2)' }}
           >
             <Clock size={13} style={{ color: 'var(--accent)' }} />
-            Today: {callsToday}/{dailyLimit} calls ({maxMins}m max)
+            Today: {callsToday}/{dailyLimit} live calls ({maxMins}m max)
           </span>
         </div>
-      </header>
+      )}
 
       {errorMsg && (
         <div
@@ -658,7 +671,7 @@ export default function StudyFlowYaar({ setCurrentPage }: StudyFlowYaarProps) {
                   ? 'Daily Limit Reached'
                   : balance < startCost
                   ? 'Need More Flow Credits'
-                  : 'Talk to StudyFlow Yaar'}
+                  : 'Start Live Voice Call'}
               </button>
             </div>
           </div>
@@ -699,7 +712,7 @@ export default function StudyFlowYaar({ setCurrentPage }: StudyFlowYaarProps) {
             <Mic size={22} />
           </div>
           <h2 className="text-lg font-bold" style={{ color: 'var(--text-1)' }}>
-            Connecting to StudyFlow Yaar...
+            Connecting to Nova Live...
           </h2>
           <p className="text-xs" style={{ color: 'var(--text-3)' }}>
             Allow microphone access when prompted. Starting secure voice stream.
@@ -715,7 +728,7 @@ export default function StudyFlowYaar({ setCurrentPage }: StudyFlowYaarProps) {
               <div className="flex items-center gap-2.5">
                 <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse" />
                 <span className="text-sm font-bold" style={{ color: 'var(--text-1)' }}>
-                  StudyFlow Yaar Live · Speak Naturally (Interrupt Anytime)
+                  Nova Live · Speak Naturally (Interrupt Anytime)
                 </span>
               </div>
               <span className="text-sm font-black tabular-nums px-3 py-1 rounded-full" style={{ background: 'var(--surface-3)', color: 'var(--accent)' }}>
@@ -736,7 +749,7 @@ export default function StudyFlowYaar({ setCurrentPage }: StudyFlowYaarProps) {
             >
               {captions.length === 0 ? (
                 <p className="text-xs text-center pt-20" style={{ color: 'var(--text-3)' }}>
-                  Say &ldquo;Hey Yaar, explain Rotational Motion&rdquo; or ask in Hindi / Hinglish...
+                  Say &ldquo;Hey Nova, explain Rotational Motion&rdquo; or ask in Hindi / Hinglish...
                 </p>
               ) : (
                 captions.map((c) => (
@@ -751,7 +764,7 @@ export default function StudyFlowYaar({ setCurrentPage }: StudyFlowYaarProps) {
                     }}
                   >
                     <span className="text-[10px] font-bold uppercase opacity-70 block mb-0.5">
-                      {c.source === 'user' ? 'You' : 'StudyFlow Yaar'}
+                      {c.source === 'user' ? 'You' : 'Nova'}
                     </span>
                     {c.text}
                   </div>
@@ -780,7 +793,7 @@ export default function StudyFlowYaar({ setCurrentPage }: StudyFlowYaarProps) {
                 type="text"
                 value={textNudge}
                 onChange={(e) => setTextNudge(e.target.value)}
-                placeholder="Type a quick formula or interrupt Yaar silently..."
+                placeholder="Type a quick formula or interrupt Nova silently..."
                 className="input-premium flex-1 min-w-[200px] text-sm"
                 style={{ height: 42 }}
               />
@@ -836,7 +849,7 @@ export default function StudyFlowYaar({ setCurrentPage }: StudyFlowYaarProps) {
                 Call Ended ({formatMmSs(elapsedSec)})
               </h2>
               <p className="text-xs" style={{ color: 'var(--text-2)' }}>
-                1-tap feedback helps StudyFlow Yaar teach better every week.
+                1-tap feedback helps Nova teach better every week.
               </p>
             </div>
           </div>
@@ -896,7 +909,7 @@ export default function StudyFlowYaar({ setCurrentPage }: StudyFlowYaarProps) {
               onClick={() => setCallState('idle')}
               className="btn-primary flex-1 h-10 text-xs"
             >
-              Back to StudyFlow Yaar
+              Ready for Another Call
             </button>
           </div>
         </div>

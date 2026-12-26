@@ -321,7 +321,7 @@ export default function Dashboard({ setCurrentPage }: { setCurrentPage: (p: Page
         </div>
       </motion.section>
 
-      {/* ── STUDYFLOW YAAR ON-DEMAND LAUNCHER (ZERO BACKGROUND LOAD) ── */}
+      {/* ── NOVA AI UNIFIED LAUNCHER (CHAT + ON-DEMAND LIVE VOICE) ── */}
       <motion.section
         variants={item}
         className="card p-4 sm:p-5 border flex flex-col sm:flex-row sm:items-center justify-between gap-4"
@@ -332,33 +332,42 @@ export default function Dashboard({ setCurrentPage }: { setCurrentPage: (p: Page
             className="w-11 h-11 rounded-2xl flex items-center justify-center shrink-0 text-white"
             style={{ background: 'var(--accent)' }}
           >
-            <Mic size={20} />
+            <Sparkles size={20} />
           </div>
           <div>
             <div className="flex items-center gap-2 flex-wrap">
               <h2 className="text-sm sm:text-base font-bold" style={{ color: 'var(--text-1)' }}>
-                StudyFlow Yaar Live
+                Nova · Your AI Study Partner
               </h2>
               <span
                 className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full"
                 style={{ background: 'var(--accent-subtle)', color: 'var(--accent)' }}
               >
-                {wallet?.yaarCallsToday ?? 0}/{wallet?.yaarDailyLimit ?? 3} calls today · {wallet?.yaarMaxMinutes ?? 5}m max
+                {wallet?.yaarCallsToday ?? 0}/{wallet?.yaarDailyLimit ?? 3} voice calls today · {wallet?.yaarMaxMinutes ?? 5}m max
               </span>
             </div>
             <p className="text-xs mt-0.5" style={{ color: 'var(--text-2)' }}>
-              Talk live in English or Hinglish with your AI study buddy, step-by-step teacher &amp; stress listener.
+              Chat step-by-step from your Mistake Vault or tap Talk Live for a bilingual English &amp; Hinglish voice call.
             </p>
           </div>
         </div>
-        <button
-          type="button"
-          onClick={() => setCurrentPage('yaar')}
-          className="btn-secondary h-10 px-4 text-xs font-bold shrink-0 inline-flex items-center gap-1.5"
-        >
-          <Sparkles size={14} style={{ color: 'var(--accent)' }} />
-          Talk to StudyFlow Yaar →
-        </button>
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => setCurrentPage('tutor')}
+            className="btn-secondary h-10 px-4 text-xs font-bold inline-flex items-center gap-1.5"
+          >
+            Chat with Nova
+          </button>
+          <button
+            type="button"
+            onClick={() => setCurrentPage('yaar')}
+            className="btn-primary h-10 px-4 text-xs font-bold inline-flex items-center gap-1.5"
+          >
+            <Mic size={14} />
+            Talk Live
+          </button>
+        </div>
       </motion.section>
 
       {/* ── PILOT QUICK-START CHECKLIST ── */}
@@ -694,7 +703,7 @@ export default function Dashboard({ setCurrentPage }: { setCurrentPage: (p: Page
                       monthly_credits: 60,
                       yaar_daily_sessions: 3,
                       yaar_max_minutes: 5,
-                      features: ['60 Flow Credits / month', '3 StudyFlow Yaar calls/day (5m max)', 'Focus Timer & Basic Planner'],
+                      features: ['60 Flow Credits / month', '3 Nova Live voice calls/day (5m max)', 'Focus Timer & Basic Planner'],
                     },
                     {
                       id: 'plus',
@@ -703,7 +712,7 @@ export default function Dashboard({ setCurrentPage }: { setCurrentPage: (p: Page
                       monthly_credits: 400,
                       yaar_daily_sessions: 8,
                       yaar_max_minutes: 10,
-                      features: ['400 Flow Credits / month', '8 Yaar calls/day (10m max)', 'Detailed Explanations & AI Planner'],
+                      features: ['400 Flow Credits / month', '8 Nova Live calls/day (10m max)', 'Detailed Explanations & AI Planner'],
                     },
                     {
                       id: 'pro',
@@ -712,7 +721,7 @@ export default function Dashboard({ setCurrentPage }: { setCurrentPage: (p: Page
                       monthly_credits: 1200,
                       yaar_daily_sessions: 15,
                       yaar_max_minutes: 15,
-                      features: ['1,200 Flow Credits / month', '15 Yaar calls/day (15m max)', 'Extended Analytics & Priority AI'],
+                      features: ['1,200 Flow Credits / month', '15 Nova Live calls/day (15m max)', 'Extended Analytics & Priority AI'],
                     },
                   ]
               ).map((t) => {
@@ -769,10 +778,10 @@ export default function Dashboard({ setCurrentPage }: { setCurrentPage: (p: Page
                 Transparent Flow Credit Costs (Subject to Fair-Use Limits)
               </div>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
-                <span>Tutor / Counselor: <strong>{costs.chat_tutor?.credits ?? 2} FC</strong></span>
+                <span>Nova Chat: <strong>{costs.chat_tutor?.credits ?? 2} FC</strong></span>
                 <span>AI Day Plan: <strong>{costs.generate_plan?.credits ?? 4} FC</strong></span>
                 <span>OCR Mistake Scan: <strong>{costs.scan_mistake?.credits ?? 6} FC</strong></span>
-                <span>Yaar Call: <strong>{costs.yaar_start?.credits ?? 5} FC + {costs.yaar_minute?.credits ?? 2} FC/m</strong></span>
+                <span>Nova Live: <strong>{costs.yaar_start?.credits ?? 5} FC + {costs.yaar_minute?.credits ?? 2} FC/m</strong></span>
               </div>
             </div>
           </div>

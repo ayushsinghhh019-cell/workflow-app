@@ -1,7 +1,6 @@
 'use client';
 
 import { useState, useEffect, useRef } from 'react';
-import dynamic from 'next/dynamic';
 import { motion, AnimatePresence } from 'framer-motion';
 import { CheckCircle2, AlertTriangle, XCircle, Bell, BellOff, X, Lock, Eye, EyeOff } from 'lucide-react';
 
@@ -25,8 +24,6 @@ import { supabase } from '@/lib/supabase';
 import { useTimerStore } from '@/store/useTimerStore';
 import { useCreditsStore } from '@/store/useCreditsStore';
 import { useNotifications } from '@/hooks/useNotifications';
-
-const StudyFlowYaar = dynamic(() => import('@/components/StudyFlowYaar'), { ssr: false });
 import { soundscapeEngine, SoundscapeId } from '@/lib/soundscape';
 import { hasPendingSpotifyCallback, exchangeSpotifyCode } from '@/lib/spotify';
 
@@ -370,7 +367,7 @@ export default function Home() {
       case 'duel':
         return <FocusDuel initialRoomCode={urlDuelCode} initialLibraryRoom={urlLibraryRoom} />;
       case 'yaar':
-        return <StudyFlowYaar setCurrentPage={setCurrentPage} />;
+        return <AiTutor initialInteractionMode="voice" setCurrentPage={setCurrentPage} />;
       case 'planner':
         return <AiPlanner setCurrentPage={setCurrentPage} />;
       case 'journal':
@@ -378,7 +375,7 @@ export default function Home() {
       case 'insights':
         return <AiInsights />;
       case 'tutor':
-        return <AiTutor />;
+        return <AiTutor initialInteractionMode="chat" setCurrentPage={setCurrentPage} />;
       case 'focus':
         return <FocusMode setCurrentPage={setCurrentPage} />;
       case 'leaderboard':

@@ -491,7 +491,7 @@ export default function MistakeNotebook({
                           color: 'var(--accent)',
                         }}
                       >
-                        <MessageSquare size={13} /> Explain with AI Tutor
+                        <MessageSquare size={13} /> Explain with Nova
                       </button>
                     </div>
                   </div>
@@ -558,7 +558,7 @@ export default function MistakeNotebook({
                           className="text-xs font-semibold px-3 py-2 inline-flex items-center gap-1.5"
                           style={{ color: 'var(--accent)' }}
                         >
-                          <MessageSquare size={13} /> Stuck? Ask AI Tutor
+                          <MessageSquare size={13} /> Stuck? Ask Nova
                         </button>
                       </div>
                     ) : (
@@ -589,7 +589,7 @@ export default function MistakeNotebook({
                             className="text-xs font-semibold inline-flex items-center gap-1.5"
                             style={{ color: 'var(--accent)' }}
                           >
-                            <MessageSquare size={13} /> Deep-Dive in AI Tutor
+                            <MessageSquare size={13} /> Deep-Dive in Nova
                           </button>
 
                           <div className="flex gap-2">

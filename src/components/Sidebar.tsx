@@ -2,8 +2,8 @@
 
 import { motion } from 'framer-motion';
 import {
-  LayoutDashboard, Timer, Calendar, BarChart3, MessageSquare,
-  Target, User, Trophy, CalendarCheck, BookMarked, Swords, Sun, Moon, Zap, Feather, Mic,
+  LayoutDashboard, Timer, Calendar, BarChart3, Sparkles,
+  Target, User, Trophy, CalendarCheck, BookMarked, Swords, Sun, Moon, Feather,
 } from 'lucide-react';
 import { useTimerStore } from '@/store/useTimerStore';
 import { useThemeStore } from '@/store/useThemeStore';
@@ -22,14 +22,13 @@ const NAV_ITEMS: { id: PageId; icon: React.ElementType; label: string }[] = [
   { id: 'dashboard',    icon: LayoutDashboard, label: 'Dashboard'   },
   { id: 'timer',        icon: Timer,           label: 'Focus Studio'},
   { id: 'duel',         icon: Swords,          label: 'Study Rooms' },
-  { id: 'yaar',         icon: Mic,             label: 'StudyFlow Yaar' },
+  { id: 'tutor',        icon: Sparkles,        label: 'Nova'        },
   { id: 'planner',      icon: Calendar,        label: 'Planner'     },
   { id: 'journal',      icon: Feather,         label: 'Journal'     },
   { id: 'mistake_book', icon: BookMarked,      label: 'Mistake Vault'},
   { id: 'leaderboard',  icon: Trophy,          label: 'Leaderboard' },
   { id: 'attendance',   icon: CalendarCheck,   label: 'Attendance'  },
   { id: 'insights',     icon: BarChart3,       label: 'Insights'    },
-  { id: 'tutor',        icon: MessageSquare,   label: 'AI Tutor'    },
   { id: 'focus',        icon: Target,          label: 'Zen Lock'    },
   { id: 'profile',      icon: User,            label: 'Profile'     },
 ];
@@ -85,7 +84,8 @@ export default function Sidebar({ currentPage, setCurrentPage }: SidebarProps) {
       {/* ── Nav Items ── */}
       <nav className="flex-1 flex flex-row md:flex-col justify-start gap-0.5 w-full px-2 md:px-2 overflow-x-auto md:overflow-visible no-scrollbar">
         {NAV_ITEMS.map((item) => {
-          const isActive2 = currentPage === item.id;
+          const activePage = currentPage === 'yaar' ? 'tutor' : currentPage;
+          const isActive2 = activePage === item.id;
           return (
             <div key={item.id} className="relative group flex justify-center">
               <motion.button
