@@ -281,7 +281,12 @@ export default function Auth({
         animate={{ opacity: 1, x: 0 }}
         transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
         className="hidden lg:flex flex-col justify-between w-[46%] p-12 relative overflow-hidden"
-        style={{ background: 'var(--surface-1)', borderRight: '1px solid var(--border-default)' }}
+        style={{
+          backgroundColor: 'var(--surface-1)',
+          backgroundImage: 'radial-gradient(circle at 85% 15%, var(--accent-subtle), transparent 55%), radial-gradient(circle, var(--border-subtle) 1px, transparent 1px)',
+          backgroundSize: '100% 100%, 24px 24px',
+          borderRight: '1px solid var(--border-default)',
+        }}
       >
         <div
           className="absolute top-0 right-0 w-96 h-96 rounded-full pointer-events-none"
@@ -320,7 +325,7 @@ export default function Auth({
         <div className="relative z-10 space-y-6">
           <div>
             <h2
-              className="text-4xl font-bold leading-[1.15]"
+              className="font-display text-4xl xl:text-[2.65rem] font-bold leading-[1.12]"
               style={{ color: 'var(--text-1)' }}
             >
               Your cognitive<br />
@@ -336,22 +341,27 @@ export default function Auth({
                 operating system.
               </span>
             </h2>
-            <p className="mt-4 text-base leading-relaxed" style={{ color: 'var(--text-3)' }}>
+            <p className="mt-4 text-base leading-relaxed" style={{ color: 'var(--text-2)' }}>
               Built for JEE, NEET, CBSE &amp; UPSC aspirants who refuse to be average.
             </p>
           </div>
 
-          <ul className="space-y-3">
+          <ul className="space-y-2.5">
             {FEATURES.map((f, i) => (
               <motion.li
                 key={f}
                 initial={{ opacity: 0, x: -12 }}
                 animate={{ opacity: 1, x: 0 }}
                 transition={{ delay: 0.25 + i * 0.07, duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
-                className="flex items-center gap-3 text-sm font-medium"
-                style={{ color: 'var(--text-2)' }}
+                className="flex items-center gap-3 text-sm font-medium px-3.5 py-2 rounded-xl border w-fit"
+                style={{
+                  background: 'var(--surface-2)',
+                  borderColor: 'var(--border-subtle)',
+                  color: 'var(--text-1)',
+                  boxShadow: 'var(--shadow-sm)',
+                }}
               >
-                <CheckCircle2 size={16} style={{ color: 'var(--color-success)', flexShrink: 0 }} />
+                <CheckCircle2 size={15} style={{ color: 'var(--color-success)', flexShrink: 0 }} />
                 {f}
               </motion.li>
             ))}
@@ -409,7 +419,7 @@ export default function Auth({
 
           {/* Title */}
           <div className="mb-6">
-            <h1 className="text-2xl sm:text-[26px] font-bold" style={{ color: 'var(--text-1)' }}>
+            <h1 className="font-display text-3xl font-bold" style={{ color: 'var(--text-1)' }}>
               {title}
             </h1>
             <p className="text-sm mt-1.5" style={{ color: 'var(--text-3)' }}>

@@ -357,42 +357,47 @@ export default function AiTutor({ initialInteractionMode = 'chat', setCurrentPag
       }
     >
       {/* Unified Nova Header */}
-      <header className="mb-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3 pr-11 md:pr-0">
-        <div className="flex items-center gap-3">
+      <header className="card px-4 py-3.5 sm:px-5 mb-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3 pr-11 md:pr-5">
+        <div className="flex items-center gap-3.5">
           {isVoice ? (
             <div
-              className="w-10 h-10 rounded-xl flex items-center justify-center text-white shrink-0"
-              style={{ background: 'var(--accent)' }}
+              className="w-11 h-11 rounded-2xl flex items-center justify-center text-white shrink-0 shadow-sm"
+              style={{ background: 'var(--accent-grad)' }}
             >
               <Mic size={19} />
             </div>
           ) : isCounselor ? (
             <div
-              className="w-10 h-10 rounded-xl flex items-center justify-center text-white shrink-0"
+              className="w-11 h-11 rounded-2xl flex items-center justify-center text-white shrink-0 shadow-sm"
               style={{ background: 'var(--color-success)' }}
             >
               <Heart size={19} />
             </div>
           ) : (
-            <img
-              src="/logo.png"
-              alt="Nova AI"
-              className="w-10 h-10 rounded-xl object-cover shrink-0 shadow-sm"
-            />
+            <div
+              className="w-11 h-11 rounded-2xl p-0.5 shrink-0 shadow-sm"
+              style={{ background: 'var(--accent-grad)' }}
+            >
+              <img
+                src="/logo.png"
+                alt="Nova AI"
+                className="w-full h-full rounded-[14px] object-cover"
+              />
+            </div>
           )}
           <div>
             <div className="flex items-center gap-2">
-              <h1 className="text-lg sm:text-xl font-bold" style={{ color: 'var(--text-1)' }}>
+              <h1 className="font-display text-xl sm:text-2xl font-bold" style={{ color: 'var(--text-1)' }}>
                 {isVoice ? 'Nova · Live Voice' : isCounselor ? 'Nova · Counselor' : 'Nova'}
               </h1>
               <span
-                className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full"
-                style={{ background: 'var(--accent-subtle)', color: 'var(--accent)' }}
+                className="text-[10px] font-bold uppercase tracking-widest px-2 py-0.5 rounded-full border"
+                style={{ background: 'var(--surface-1)', borderColor: 'var(--border-default)', color: 'var(--accent)' }}
               >
                 Study Flow AI
               </span>
             </div>
-            <p className="text-xs sm:text-sm" style={{ color: 'var(--text-2)' }}>
+            <p className="text-xs sm:text-sm mt-0.5" style={{ color: 'var(--text-2)' }}>
               {isVoice
                 ? 'Talk naturally in English, Hindi or Hinglish — interrupt anytime.'
                 : isCounselor
@@ -405,8 +410,8 @@ export default function AiTutor({ initialInteractionMode = 'chat', setCurrentPag
         {/* Mode Switcher (Chat vs Live Voice) + Chat Persona + Credits */}
         <div className="flex flex-wrap items-center gap-2 shrink-0">
           <span
-            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-[11px] font-bold tabular-nums"
-            style={{ background: 'var(--surface-2)', borderColor: 'var(--border-default)', color: 'var(--text-2)' }}
+            className="font-mono-stat inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-[11px] font-bold"
+            style={{ background: 'var(--surface-1)', borderColor: 'var(--border-default)', color: 'var(--text-2)' }}
             title={isVoice ? 'Flow Credits balance' : 'Estimated Flow Credit cost per AI reply'}
           >
             <Coins size={13} style={{ color: 'var(--color-warning)' }} />
@@ -528,21 +533,27 @@ export default function AiTutor({ initialInteractionMode = 'chat', setCurrentPag
         {messages.length === 0 ? (
           <div className="h-full flex flex-col items-center justify-center text-center px-4 py-8">
             <div
-              className="w-12 h-12 rounded-2xl flex items-center justify-center mb-3"
+              className="w-16 h-16 rounded-3xl p-1 mb-4 shadow-md"
               style={{
-                background: isCounselor ? 'rgba(5,150,105,0.12)' : 'var(--accent-subtle)',
-                color: isCounselor ? 'var(--color-success)' : 'var(--accent)',
+                background: isCounselor
+                  ? 'linear-gradient(135deg, #059669 0%, #10b981 100%)'
+                  : 'var(--accent-grad)',
               }}
             >
-              <Sparkles size={22} />
+              <div
+                className="w-full h-full rounded-[20px] flex items-center justify-center"
+                style={{ background: 'var(--surface-2)', color: isCounselor ? 'var(--color-success)' : 'var(--accent)' }}
+              >
+                <Sparkles size={24} />
+              </div>
             </div>
-            <h2 className="text-xl font-bold mb-1.5" style={{ color: 'var(--text-1)' }}>
+            <h2 className="font-display text-2xl font-bold mb-1.5" style={{ color: 'var(--text-1)' }}>
               {isCounselor ? 'How are you feeling today?' : 'What would you like clarified?'}
             </h2>
             <p className="text-xs sm:text-sm mb-6 max-w-md" style={{ color: 'var(--text-2)' }}>
               {isCounselor
                 ? 'Share stress, burnout, or pacing worries — judgment-free support anytime.'
-                : 'Select any mistake from your Mistake Vault above or ask a concept question below.'}
+                : 'Select any mistake from your Mistake Vault above, type a concept below, or tap Talk Live.'}
             </p>
 
             <div className="flex flex-col gap-2.5 w-full max-w-md">
@@ -550,14 +561,11 @@ export default function AiTutor({ initialInteractionMode = 'chat', setCurrentPag
                 <button
                   key={i}
                   onClick={() => setInput(suggestion)}
-                  className="p-3 rounded-xl border text-xs sm:text-sm text-left font-medium transition-colors hover:border-[var(--accent)]"
-                  style={{
-                    background: 'var(--surface-2)',
-                    borderColor: 'var(--border-default)',
-                    color: 'var(--text-1)',
-                  }}
+                  className="card-hover p-3.5 rounded-2xl text-xs sm:text-sm text-left font-medium flex items-center justify-between gap-2 group"
+                  style={{ color: 'var(--text-1)' }}
                 >
-                  {suggestion}
+                  <span>{suggestion}</span>
+                  <span className="opacity-40 group-hover:opacity-100 transition-opacity" style={{ color: 'var(--accent)' }}>→</span>
                 </button>
               ))}
             </div>
@@ -662,8 +670,8 @@ export default function AiTutor({ initialInteractionMode = 'chat', setCurrentPag
 
       {/* Input Area */}
       <div
-        className="p-2 rounded-2xl border flex items-center gap-2"
-        style={{ background: 'var(--surface-2)', borderColor: 'var(--border-default)', boxShadow: 'var(--shadow-sm)' }}
+        className="card p-2.5 rounded-2xl flex items-center gap-2 focus-within:border-[var(--accent)]"
+        style={{ boxShadow: 'var(--card-sheen), var(--shadow-md)' }}
       >
         <input
           type="text"

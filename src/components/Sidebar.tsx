@@ -18,15 +18,15 @@ interface SidebarProps {
   setCurrentPage: (page: PageId) => void;
 }
 
-const NAV_ITEMS: { id: PageId; icon: React.ElementType; label: string }[] = [
+const NAV_ITEMS: { id: PageId; icon: React.ElementType; label: string; groupStart?: boolean }[] = [
   { id: 'dashboard',    icon: LayoutDashboard, label: 'Dashboard'   },
   { id: 'timer',        icon: Timer,           label: 'Focus Studio'},
   { id: 'duel',         icon: Swords,          label: 'Study Rooms' },
   { id: 'tutor',        icon: Sparkles,        label: 'Nova'        },
-  { id: 'planner',      icon: Calendar,        label: 'Planner'     },
+  { id: 'planner',      icon: Calendar,        label: 'Planner',      groupStart: true },
   { id: 'journal',      icon: Feather,         label: 'Journal'     },
   { id: 'mistake_book', icon: BookMarked,      label: 'Mistake Vault'},
-  { id: 'leaderboard',  icon: Trophy,          label: 'Leaderboard' },
+  { id: 'leaderboard',  icon: Trophy,          label: 'Leaderboard',  groupStart: true },
   { id: 'attendance',   icon: CalendarCheck,   label: 'Attendance'  },
   { id: 'insights',     icon: BarChart3,       label: 'Insights'    },
   { id: 'focus',        icon: Target,          label: 'Zen Lock'    },
@@ -48,10 +48,11 @@ export default function Sidebar({ currentPage, setCurrentPage }: SidebarProps) {
 
   return (
     <div
-      className="fixed bottom-0 left-0 w-full min-h-[64px] md:top-0 md:h-full md:w-[68px] flex flex-row md:flex-col items-center py-1.5 md:py-5 z-50 justify-between md:justify-start border-t md:border-t-0 md:border-r"
+      className="fixed bottom-0 left-0 w-full min-h-[66px] md:top-0 md:h-full md:w-[74px] flex flex-row md:flex-col items-center py-1.5 md:py-5 z-50 justify-between md:justify-start border-t md:border-t-0 md:border-r"
       style={{
         background: 'var(--surface-1)',
         borderColor: 'var(--border-default)',
+        boxShadow: 'var(--shadow-sm)',
         paddingBottom: 'max(6px, env(safe-area-inset-bottom))',
       }}
     >
@@ -61,8 +62,8 @@ export default function Sidebar({ currentPage, setCurrentPage }: SidebarProps) {
         whileTap={{ scale: 0.95 }}
         onClick={() => setCurrentPage('dashboard')}
         title="Study Flow AI"
-        className="hidden md:flex relative w-9 h-9 rounded-xl items-center justify-center mb-6 shadow-sm flex-shrink-0 cursor-pointer overflow-hidden"
-        style={{ background: '#13161E' }}
+        className="hidden md:flex relative w-10 h-10 rounded-2xl items-center justify-center mb-5 shadow-md flex-shrink-0 cursor-pointer overflow-hidden border"
+        style={{ background: '#13161E', borderColor: 'var(--border-default)' }}
       >
         <img
           src="/logo.png"
@@ -82,45 +83,56 @@ export default function Sidebar({ currentPage, setCurrentPage }: SidebarProps) {
       </motion.div>
 
       {/* ── Nav Items ── */}
-      <nav className="flex-1 flex flex-row md:flex-col justify-start gap-0.5 w-full px-2 md:px-2 overflow-x-auto md:overflow-visible no-scrollbar">
+      <nav className="flex-1 flex flex-row md:flex-col justify-start gap-0.5 md:gap-1 w-full px-2 md:px-2.5 overflow-x-auto md:overflow-visible no-scrollbar">
         {NAV_ITEMS.map((item) => {
           const activePage = currentPage === 'yaar' ? 'tutor' : currentPage;
           const isActive2 = activePage === item.id;
           return (
-            <div key={item.id} className="relative group flex justify-center">
+            <div key={item.id} className="relative group flex flex-col items-center">
+              {item.groupStart && (
+                <div
+                  className="hidden md:block w-6 h-px my-1.5"
+                  style={{ background: 'var(--border-default)' }}
+                />
+              )}
               <motion.button
                 onClick={() => setCurrentPage(item.id)}
                 whileTap={{ scale: 0.9 }}
                 className="relative p-2.5 md:p-2.5 rounded-xl transition-colors duration-150 flex items-center justify-center"
-                style={{ color: isActive2 ? 'var(--text-1)' : 'var(--text-3)' }}
+                style={{ color: isActive2 ? 'var(--accent)' : 'var(--text-3)' }}
               >
                 {isActive2 && (
                   <motion.div
                     layoutId="active-nav-pill"
                     className="absolute inset-0 rounded-xl"
                     style={{
-                      background: 'var(--surface-3)',
+                      background: 'var(--accent-subtle)',
                       border: '1px solid var(--border-default)',
                     }}
                     transition={{ type: 'spring', stiffness: 400, damping: 32 }}
                   />
                 )}
+                {isActive2 && (
+                  <span
+                    className="hidden md:block absolute -left-2.5 top-2 bottom-2 w-[3px] rounded-r-full"
+                    style={{ background: 'var(--accent)' }}
+                  />
+                )}
                 <item.icon
                   size={19}
-                  strokeWidth={isActive2 ? 2.5 : 1.75}
+                  strokeWidth={isActive2 ? 2.3 : 1.75}
                   className="relative z-10"
                 />
               </motion.button>
 
               {/* Tooltip — desktop only */}
               <div
-                className="hidden md:block absolute left-14 text-xs font-semibold px-2.5 py-1.5 rounded-xl opacity-0 group-hover:opacity-100 pointer-events-none whitespace-nowrap transition-all duration-150 border z-50 shadow-md"
+                className="hidden md:block absolute left-14 top-1/2 -translate-y-1/2 text-xs font-semibold px-3 py-1.5 rounded-xl opacity-0 group-hover:opacity-100 pointer-events-none whitespace-nowrap transition-all duration-150 border z-50"
                 style={{
                   background: 'var(--surface-2)',
                   color: 'var(--text-1)',
                   borderColor: 'var(--border-default)',
                   boxShadow: 'var(--shadow-md)',
-                  transform: 'translateX(4px)',
                 }}
               >
                 {item.label}

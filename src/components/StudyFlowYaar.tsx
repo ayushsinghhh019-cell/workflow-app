@@ -615,7 +615,7 @@ export default function StudyFlowYaar({ setCurrentPage, embedded = false }: Stud
               <span className="text-xs font-bold uppercase tracking-wider" style={{ color: 'var(--text-3)' }}>
                 Pick Your Vibe for This Call
               </span>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 mt-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 mt-3">
                 {INTENT_OPTIONS.map((opt) => {
                   const active = intent === opt.id;
                   return (
@@ -623,17 +623,28 @@ export default function StudyFlowYaar({ setCurrentPage, embedded = false }: Stud
                       key={opt.id}
                       type="button"
                       onClick={() => setIntent(opt.id)}
-                      className="p-4 rounded-2xl border text-left transition-colors"
+                      className="relative p-4 rounded-2xl border text-left transition-all hover:-translate-y-0.5"
                       style={{
-                        background: active ? 'var(--accent-subtle)' : 'var(--surface-3)',
+                        background: active ? 'var(--accent-subtle)' : 'var(--surface-1)',
                         borderColor: active ? 'var(--accent)' : 'var(--border-default)',
+                        boxShadow: active ? 'var(--shadow-sm)' : 'none',
                       }}
                     >
-                      <opt.icon
-                        size={18}
-                        style={{ color: active ? 'var(--accent)' : 'var(--text-2)' }}
-                        className="mb-2"
-                      />
+                      {active && (
+                        <span
+                          className="absolute top-3.5 right-3.5 w-2 h-2 rounded-full"
+                          style={{ background: 'var(--accent)' }}
+                        />
+                      )}
+                      <div
+                        className="w-9 h-9 rounded-xl flex items-center justify-center mb-2.5"
+                        style={{
+                          background: active ? 'var(--accent)' : 'var(--surface-3)',
+                          color: active ? '#fff' : 'var(--text-2)',
+                        }}
+                      >
+                        <opt.icon size={17} />
+                      </div>
                       <div className="text-sm font-bold" style={{ color: 'var(--text-1)' }}>
                         {opt.label}
                       </div>
@@ -723,15 +734,19 @@ export default function StudyFlowYaar({ setCurrentPage, embedded = false }: Stud
       {/* LIVE CALL VIEW */}
       {callState === 'live' && (
         <div className="space-y-4">
-          <div className="card p-5 sm:p-6 space-y-5">
+          <div className="card-hero p-5 sm:p-6 space-y-5">
             <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b" style={{ borderColor: 'var(--border-subtle)' }}>
-              <div className="flex items-center gap-2.5">
-                <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse" />
+              <div className="flex items-center gap-3">
+                <div className="flex items-end gap-0.5 h-4 px-1.5" aria-hidden="true">
+                  <span className="w-1 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                  <span className="w-1 h-4 rounded-full bg-emerald-500 animate-pulse" />
+                  <span className="w-1 h-2.5 rounded-full bg-emerald-500 animate-pulse" />
+                </div>
                 <span className="text-sm font-bold" style={{ color: 'var(--text-1)' }}>
                   Nova Live · Speak Naturally (Interrupt Anytime)
                 </span>
               </div>
-              <span className="text-sm font-black tabular-nums px-3 py-1 rounded-full" style={{ background: 'var(--surface-3)', color: 'var(--accent)' }}>
+              <span className="font-mono-stat text-sm font-bold px-3.5 py-1 rounded-full border" style={{ background: 'var(--surface-1)', borderColor: 'var(--border-default)', color: 'var(--accent)' }}>
                 {formatMmSs(timeLeftSec)} left
               </span>
             </div>

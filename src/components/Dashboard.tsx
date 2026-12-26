@@ -207,45 +207,48 @@ export default function Dashboard({ setCurrentPage }: { setCurrentPage: (p: Page
           <p className="page-subtitle">{fmtDate()}</p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={() => setShowPlansModal(true)}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold border transition-colors hover:border-[var(--accent)]"
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-bold border transition-all hover:border-[var(--accent)] hover:-translate-y-0.5"
             style={{
               background: 'var(--surface-2)',
               borderColor: 'var(--border-default)',
               color: 'var(--text-1)',
+              boxShadow: 'var(--card-sheen), var(--shadow-sm)',
             }}
             title="View Flow Credits & StudyFlow Premium plans"
           >
             <Coins size={14} style={{ color: 'var(--color-warning)' }} />
-            <span>{wallet?.creditsRemaining ?? 60} FC</span>
+            <span className="font-mono-stat">{wallet?.creditsRemaining ?? 60} FC</span>
             <span className="opacity-60 font-semibold">· {wallet?.tierName ?? 'Free'}</span>
           </button>
           {currentStreak > 0 && (
             <div
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold border"
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold border font-mono-stat"
               style={{
                 background: 'var(--surface-2)',
                 borderColor: 'var(--border-default)',
                 color: 'var(--text-1)',
+                boxShadow: 'var(--card-sheen), var(--shadow-sm)',
               }}
             >
               <Flame size={14} style={{ color: 'var(--color-warning)' }} />
-              {currentStreak}-day streak
+              {currentStreak}d streak
             </div>
           )}
           <div
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold border"
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold border font-mono-stat"
             style={{
               background: 'var(--surface-2)',
               borderColor: 'var(--border-default)',
               color: 'var(--text-2)',
+              boxShadow: 'var(--card-sheen), var(--shadow-sm)',
             }}
           >
             <Clock size={13} style={{ color: 'var(--accent)' }} />
-            {focusGarden.length} session{focusGarden.length === 1 ? '' : 's'} grown
+            {focusGarden.length} session{focusGarden.length === 1 ? '' : 's'}
           </div>
         </div>
       </motion.header>
@@ -253,22 +256,18 @@ export default function Dashboard({ setCurrentPage }: { setCurrentPage: (p: Page
       {/* ── ONE CLEAR PRIMARY ACTION + TODAY'S PROGRESS ── */}
       <motion.section
         variants={item}
-        className="card p-6 sm:p-8 border"
-        style={{
-          background: 'var(--surface-2)',
-          borderColor: 'var(--border-default)',
-          boxShadow: 'var(--shadow-md)',
-        }}
+        className="card-hero p-6 sm:p-8"
       >
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
-          <div className="space-y-2 max-w-xl">
+          <div className="space-y-2.5 max-w-xl">
             <span
-              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold uppercase tracking-wider"
-              style={{ background: 'var(--accent-subtle)', color: 'var(--accent)' }}
+              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10.5px] font-bold uppercase tracking-widest border"
+              style={{ background: 'var(--surface-1)', borderColor: 'var(--border-default)', color: 'var(--accent)' }}
             >
+              <span className="w-1.5 h-1.5 rounded-full animate-pulse" style={{ background: 'var(--accent)' }} />
               Today’s Next Step
             </span>
-            <h2 className="text-xl sm:text-2xl font-bold tracking-tight" style={{ color: 'var(--text-1)' }}>
+            <h2 className="font-display text-2xl sm:text-[1.7rem] font-bold tracking-tight" style={{ color: 'var(--text-1)' }}>
               {nextTask
                 ? `Focus on: ${nextTask.title}`
                 : topic.trim()
@@ -289,7 +288,7 @@ export default function Dashboard({ setCurrentPage }: { setCurrentPage: (p: Page
             </button>
             <button
               onClick={() => setCurrentPage('planner')}
-              className="text-xs font-semibold px-3 py-1.5 rounded-lg transition-colors"
+              className="text-xs font-semibold px-3 py-1.5 rounded-lg transition-colors hover:underline underline-offset-4"
               style={{ color: 'var(--text-2)' }}
             >
               {todayTasks.length > 0 ? 'Switch task in Planner →' : 'Plan today’s tasks →'}
@@ -299,20 +298,23 @@ export default function Dashboard({ setCurrentPage }: { setCurrentPage: (p: Page
 
         {/* Today's Progress Bar */}
         <div className="mt-6 pt-5 border-t" style={{ borderColor: 'var(--border-subtle)' }}>
-          <div className="flex items-center justify-between text-xs font-semibold mb-2">
+          <div className="flex items-center justify-between text-xs font-semibold mb-2.5">
             <span style={{ color: 'var(--text-2)' }}>
               Today’s Progress ·{' '}
-              <strong style={{ color: 'var(--text-1)' }}>{fmtMinutes(todayMinutes)}</strong> of{' '}
-              {fmtMinutes(dailyGoalMins)} goal
+              <strong className="font-mono-stat" style={{ color: 'var(--text-1)' }}>{fmtMinutes(todayMinutes)}</strong> of{' '}
+              <span className="font-mono-stat">{fmtMinutes(dailyGoalMins)}</span> goal
             </span>
-            <span className="tabular-nums font-bold" style={{ color: 'var(--accent)' }}>
+            <span
+              className="font-mono-stat text-xs font-bold px-2 py-0.5 rounded-full"
+              style={{ background: 'var(--accent-subtle)', color: 'var(--accent)' }}
+            >
               {goalPct}%
             </span>
           </div>
-          <div className="h-2 rounded-full overflow-hidden" style={{ background: 'var(--surface-3)' }}>
+          <div className="h-2.5 rounded-full overflow-hidden p-[2px]" style={{ background: 'var(--surface-3)' }}>
             <motion.div
               className="h-full rounded-full"
-              style={{ background: 'var(--accent)' }}
+              style={{ background: 'var(--accent-grad)' }}
               initial={{ width: 0 }}
               animate={{ width: `${goalPct}%` }}
               transition={{ duration: 0.7, ease: [0.22, 1, 0.36, 1] }}
@@ -324,34 +326,43 @@ export default function Dashboard({ setCurrentPage }: { setCurrentPage: (p: Page
       {/* ── NOVA AI UNIFIED LAUNCHER (CHAT + ON-DEMAND LIVE VOICE) ── */}
       <motion.section
         variants={item}
-        className="card p-4 sm:p-5 border flex flex-col sm:flex-row sm:items-center justify-between gap-4"
-        style={{ background: 'var(--surface-2)', borderColor: 'var(--border-default)' }}
+        className="card p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+        style={{
+          backgroundImage: 'radial-gradient(circle at 4% 50%, var(--accent-subtle), transparent 42%)',
+        }}
       >
         <div className="flex items-start sm:items-center gap-3.5">
-          <div
-            className="w-11 h-11 rounded-2xl flex items-center justify-center shrink-0 text-white"
-            style={{ background: 'var(--accent)' }}
-          >
-            <Sparkles size={20} />
+          <div className="relative shrink-0">
+            <div
+              className="w-12 h-12 rounded-2xl p-0.5 shadow-sm flex items-center justify-center"
+              style={{ background: 'var(--accent-grad)' }}
+            >
+              <img src="/logo.png" alt="Nova AI" className="w-full h-full rounded-[14px] object-cover" />
+            </div>
+            <span
+              className="absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full border-2"
+              style={{ background: 'var(--color-success)', borderColor: 'var(--surface-2)' }}
+              title="Nova Live Ready"
+            />
           </div>
           <div>
             <div className="flex items-center gap-2 flex-wrap">
-              <h2 className="text-sm sm:text-base font-bold" style={{ color: 'var(--text-1)' }}>
+              <h2 className="font-display text-base sm:text-lg font-bold" style={{ color: 'var(--text-1)' }}>
                 Nova · Your AI Study Partner
               </h2>
               <span
-                className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full"
-                style={{ background: 'var(--accent-subtle)', color: 'var(--accent)' }}
+                className="font-mono-stat text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full border"
+                style={{ background: 'var(--surface-1)', borderColor: 'var(--border-default)', color: 'var(--accent)' }}
               >
-                {wallet?.yaarCallsToday ?? 0}/{wallet?.yaarDailyLimit ?? 3} voice calls today · {wallet?.yaarMaxMinutes ?? 5}m max
+                {wallet?.yaarCallsToday ?? 0}/{wallet?.yaarDailyLimit ?? 3} voice calls · {wallet?.yaarMaxMinutes ?? 5}m
               </span>
             </div>
-            <p className="text-xs mt-0.5" style={{ color: 'var(--text-2)' }}>
+            <p className="text-xs mt-1" style={{ color: 'var(--text-2)' }}>
               Chat step-by-step from your Mistake Vault or tap Talk Live for a bilingual English &amp; Hinglish voice call.
             </p>
           </div>
         </div>
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-2.5 shrink-0">
           <button
             type="button"
             onClick={() => setCurrentPage('tutor')}
@@ -521,20 +532,21 @@ export default function Dashboard({ setCurrentPage }: { setCurrentPage: (p: Page
           </button>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           {/* Planner Card */}
           <button
             onClick={() => setCurrentPage('planner')}
-            className="card-hover p-5 text-left flex flex-col justify-between gap-4"
+            className="card-hover group p-5 text-left flex flex-col justify-between gap-4 border-t-2"
+            style={{ borderTopColor: 'var(--accent)' }}
           >
             <div className="flex items-center justify-between">
               <div
-                className="w-9 h-9 rounded-xl flex items-center justify-center"
+                className="w-10 h-10 rounded-xl flex items-center justify-center"
                 style={{ background: 'var(--accent-subtle)', color: 'var(--accent)' }}
               >
-                <Calendar size={18} />
+                <Calendar size={19} />
               </div>
-              <ArrowRight size={15} style={{ color: 'var(--text-3)' }} />
+              <ArrowRight size={15} className="transition-transform group-hover:translate-x-0.5" style={{ color: 'var(--text-3)' }} />
             </div>
             <div>
               <div className="text-sm font-bold" style={{ color: 'var(--text-1)' }}>
@@ -551,16 +563,17 @@ export default function Dashboard({ setCurrentPage }: { setCurrentPage: (p: Page
           {/* Mistake Vault Card */}
           <button
             onClick={() => setCurrentPage('mistake_book')}
-            className="card-hover p-5 text-left flex flex-col justify-between gap-4"
+            className="card-hover group p-5 text-left flex flex-col justify-between gap-4 border-t-2"
+            style={{ borderTopColor: 'var(--color-warning)' }}
           >
             <div className="flex items-center justify-between">
               <div
-                className="w-9 h-9 rounded-xl flex items-center justify-center"
-                style={{ background: 'rgba(217,119,6,0.10)', color: 'var(--color-warning)' }}
+                className="w-10 h-10 rounded-xl flex items-center justify-center"
+                style={{ background: 'rgba(217,119,6,0.12)', color: 'var(--color-warning)' }}
               >
-                <BookMarked size={18} />
+                <BookMarked size={19} />
               </div>
-              <ArrowRight size={15} style={{ color: 'var(--text-3)' }} />
+              <ArrowRight size={15} className="transition-transform group-hover:translate-x-0.5" style={{ color: 'var(--text-3)' }} />
             </div>
             <div>
               <div className="text-sm font-bold" style={{ color: 'var(--text-1)' }}>
@@ -577,16 +590,17 @@ export default function Dashboard({ setCurrentPage }: { setCurrentPage: (p: Page
           {/* Attendance Card */}
           <button
             onClick={() => setCurrentPage('attendance')}
-            className="card-hover p-5 text-left flex flex-col justify-between gap-4"
+            className="card-hover group p-5 text-left flex flex-col justify-between gap-4 border-t-2"
+            style={{ borderTopColor: 'var(--color-success)' }}
           >
             <div className="flex items-center justify-between">
               <div
-                className="w-9 h-9 rounded-xl flex items-center justify-center"
-                style={{ background: 'rgba(5,150,105,0.10)', color: 'var(--color-success)' }}
+                className="w-10 h-10 rounded-xl flex items-center justify-center"
+                style={{ background: 'rgba(5,150,105,0.12)', color: 'var(--color-success)' }}
               >
-                <CalendarCheck size={18} />
+                <CalendarCheck size={19} />
               </div>
-              <ArrowRight size={15} style={{ color: 'var(--text-3)' }} />
+              <ArrowRight size={15} className="transition-transform group-hover:translate-x-0.5" style={{ color: 'var(--text-3)' }} />
             </div>
             <div>
               <div className="text-sm font-bold" style={{ color: 'var(--text-1)' }}>

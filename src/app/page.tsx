@@ -559,7 +559,7 @@ export default function Home() {
         </>
       )}
 
-      <div className={`flex-1 relative z-10 transition-all duration-300 ${currentPage !== 'focus' ? 'pb-[calc(68px+env(safe-area-inset-bottom))] md:pb-0 md:ml-[68px]' : ''} h-[100dvh] overflow-y-auto custom-scrollbar`}>
+      <div className={`flex-1 relative z-10 transition-all duration-300 ${currentPage !== 'focus' ? 'pb-[calc(70px+env(safe-area-inset-bottom))] md:pb-0 md:ml-[74px]' : ''} h-[100dvh] overflow-y-auto custom-scrollbar`}>
         <AnimatePresence mode="wait">
           <motion.div
             key={currentPage}
