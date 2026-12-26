@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, useRef } from 'react';
+import dynamic from 'next/dynamic';
 import { motion, AnimatePresence } from 'framer-motion';
 import { CheckCircle2, AlertTriangle, XCircle, Bell, BellOff, X, Lock, Eye, EyeOff } from 'lucide-react';
 
@@ -22,7 +23,10 @@ import Auth from '@/components/Auth';
 import Onboarding from '@/components/Onboarding';
 import { supabase } from '@/lib/supabase';
 import { useTimerStore } from '@/store/useTimerStore';
+import { useCreditsStore } from '@/store/useCreditsStore';
 import { useNotifications } from '@/hooks/useNotifications';
+
+const StudyFlowYaar = dynamic(() => import('@/components/StudyFlowYaar'), { ssr: false });
 import { soundscapeEngine, SoundscapeId } from '@/lib/soundscape';
 import { hasPendingSpotifyCallback, exchangeSpotifyCode } from '@/lib/spotify';
 
@@ -317,6 +321,7 @@ export default function Home() {
         if (supaSession) {
           setSession(supaSession);
           useTimerStore.getState().setUser(supaSession.user || null);
+          void useCreditsStore.getState().refreshWallet();
           await initProfile(supaSession.user);
         }
       } catch (e) {
@@ -338,6 +343,7 @@ export default function Home() {
         setSession(newSession);
         useTimerStore.getState().setUser(newSession.user || null);
         if (event === 'SIGNED_IN' || event === 'USER_UPDATED' || event === 'PASSWORD_RECOVERY') {
+          void useCreditsStore.getState().refreshWallet();
           await initProfile(newSession.user);
         }
       } else if (event === 'SIGNED_OUT') {
@@ -347,6 +353,7 @@ export default function Home() {
         setSession(null);
         setOnboarded(null);
         useTimerStore.getState().setUser(null);
+        useCreditsStore.getState().resetWallet();
         clearActiveProfileCache();
       }
     });
@@ -362,6 +369,8 @@ export default function Home() {
         return <StudyTimer setCurrentPage={setCurrentPage} />;
       case 'duel':
         return <FocusDuel initialRoomCode={urlDuelCode} initialLibraryRoom={urlLibraryRoom} />;
+      case 'yaar':
+        return <StudyFlowYaar setCurrentPage={setCurrentPage} />;
       case 'planner':
         return <AiPlanner setCurrentPage={setCurrentPage} />;
       case 'journal':

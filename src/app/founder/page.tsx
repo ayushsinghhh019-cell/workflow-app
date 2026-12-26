@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback } from 'react';
 import { supabase } from '@/lib/supabase';
+import FounderAiDashboard from '@/components/FounderAiDashboard';
 import {
   Users,
   RefreshCw,
@@ -116,6 +117,7 @@ export default function FounderPrivateConsole() {
   const [users, setUsers] = useState<AdminUserRow[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [stageFilter, setStageFilter] = useState<'all' | 'active' | 'followup'>('all');
+  const [consoleTab, setConsoleTab] = useState<'users' | 'ai'>('users');
 
   const loadBackendStats = useCallback(async (accessToken: string) => {
     setLoading(true);
@@ -419,6 +421,30 @@ export default function FounderPrivateConsole() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex items-center p-1 rounded-xl border" style={{ background: 'var(--surface-2)', borderColor: 'var(--border-default)' }}>
+              <button
+                type="button"
+                onClick={() => setConsoleTab('users')}
+                className="px-3 py-1 rounded-lg text-xs font-bold"
+                style={{
+                  background: consoleTab === 'users' ? 'var(--accent)' : 'transparent',
+                  color: consoleTab === 'users' ? '#fff' : 'var(--text-2)',
+                }}
+              >
+                Pilot Users
+              </button>
+              <button
+                type="button"
+                onClick={() => setConsoleTab('ai')}
+                className="px-3 py-1 rounded-lg text-xs font-bold"
+                style={{
+                  background: consoleTab === 'ai' ? 'var(--accent)' : 'transparent',
+                  color: consoleTab === 'ai' ? '#fff' : 'var(--text-2)',
+                }}
+              >
+                AI Quality &amp; Credits
+              </button>
+            </div>
             <a
               href="https://supabase.com/dashboard/project/xzdqsyxhyrecawtddcmz/auth/users"
               target="_blank"
@@ -489,6 +515,10 @@ export default function FounderPrivateConsole() {
           </div>
         )}
 
+        {consoleTab === 'ai' && !error ? (
+          <FounderAiDashboard accessToken={session.access_token} />
+        ) : (
+        <>
         {/* KPI Cards */}
         {summary && (
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-3">
@@ -727,6 +757,8 @@ export default function FounderPrivateConsole() {
               </div>
             ))}
           </div>
+        )}
+        </>
         )}
       </div>
     </div>

@@ -1,6 +1,8 @@
+import crypto from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { GoogleGenAI } from '@google/genai';
 import { checkRateLimit, isRetryableGeminiError, requireSupabaseUser, sleep } from '@/lib/api-security';
+import { consumeFlowCredits } from '@/lib/flow-credits-server';
 
 export const maxDuration = 30;
 
@@ -32,6 +34,21 @@ export async function POST(req: Request) {
 
     if (rawMessages.length === 0) {
       return NextResponse.json({ error: 'Messages array is required.' }, { status: 400 });
+    }
+
+    const requestId = req.headers.get('x-request-id')?.trim() || crypto.randomUUID();
+    const featureKey = mode === 'counselor' ? 'chat_counselor' : 'chat_tutor';
+    const charge = await consumeFlowCredits({
+      userId: auth.user.id,
+      requestId,
+      feature: featureKey,
+      modelUsed: 'gemini-3.5-flash-lite',
+    });
+    if (!charge.ok) {
+      return NextResponse.json(
+        { error: charge.error, creditsRemaining: charge.creditsRemaining },
+        { status: charge.status },
+      );
     }
 
     const apiKey = process.env.GEMINI_API_KEY;
@@ -98,7 +115,14 @@ Break down: (1) Why this ${safeReason} slip happens, (2) clear step-by-step reas
         });
 
         const aiResponse = response.text || "I'm not sure how to respond to that. Could you try rephrasing?";
-        return NextResponse.json({ message: { role: 'ai', content: aiResponse } });
+        const latencyMs = Date.now() - startedAt;
+        return NextResponse.json({
+          message: { role: 'ai', content: aiResponse },
+          creditsRemaining: charge.creditsRemaining,
+          creditsSpent: charge.creditsSpent,
+          latencyMs,
+          modelUsed: model,
+        });
       } catch (err: any) {
         console.warn(`Gemini chat error on ${model}:`, err?.status || err?.message || err);
         if (isRetryableGeminiError(err) && i < MODELS_TO_TRY.length - 1) {

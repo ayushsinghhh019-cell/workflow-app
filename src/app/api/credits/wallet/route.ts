@@ -1,0 +1,43 @@
+import { NextResponse } from 'next/server';
+import { requireSupabaseUser } from '@/lib/api-security';
+import {
+  getCreditsConfig,
+  getUserWalletSnapshot,
+  setWalletPrivacyPrefs,
+} from '@/lib/flow-credits-server';
+
+export const dynamic = 'force-dynamic';
+
+export async function GET(req: Request) {
+  const auth = await requireSupabaseUser(req);
+  if ('error' in auth) {
+    return NextResponse.json({ error: auth.error }, { status: auth.status });
+  }
+
+  const [wallet, config] = await Promise.all([
+    getUserWalletSnapshot(auth.user.id),
+    getCreditsConfig(),
+  ]);
+
+  return NextResponse.json({
+    wallet,
+    tiers: config.tiers,
+    costs: config.costs,
+    paymentsEnabled: false,
+  });
+}
+
+export async function POST(req: Request) {
+  const auth = await requireSupabaseUser(req);
+  if ('error' in auth) {
+    return NextResponse.json({ error: auth.error }, { status: auth.status });
+  }
+
+  const body = await req.json().catch(() => ({}));
+  const consent = Boolean(body?.aiImprovementConsent);
+  const underageSafe = body?.isUnderageSafe !== false;
+
+  await setWalletPrivacyPrefs(auth.user.id, consent, underageSafe);
+  const wallet = await getUserWalletSnapshot(auth.user.id);
+  return NextResponse.json({ ok: true, wallet });
+}

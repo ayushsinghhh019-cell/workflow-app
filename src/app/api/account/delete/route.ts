@@ -13,6 +13,9 @@ const USER_TABLES = [
   'ai_chat_logs',
   'journal_entries',
   'push_subscriptions',
+  'credit_ledger',
+  'user_credit_wallets',
+  'ai_feedback_logs',
 ] as const;
 
 export async function POST(req: Request) {

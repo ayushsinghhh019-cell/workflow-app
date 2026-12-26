@@ -1,6 +1,8 @@
+import crypto from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { GoogleGenAI, Type } from '@google/genai';
 import { checkRateLimit, requireSupabaseUser } from '@/lib/api-security';
+import { consumeFlowCredits } from '@/lib/flow-credits-server';
 
 export const maxDuration = 45; // Allow ample time for vision processing
 
@@ -34,6 +36,22 @@ export async function POST(req: Request) {
     // Clean base64 string if it contains data URI header
     const cleanBase64 = imageBase64.replace(/^data:image\/[a-zA-Z+]+;base64,/, '');
     const cleanMimeType = ALLOWED_IMAGE_MIME.has(mimeType) ? mimeType : 'image/jpeg';
+
+    const requestId = req.headers.get('x-request-id')?.trim() || crypto.randomUUID();
+    const charge = await consumeFlowCredits({
+      userId: auth.user.id,
+      requestId,
+      feature: 'scan_mistake',
+      modelUsed: 'gemini-3.8-flash',
+    });
+    if (!charge.ok) {
+      return NextResponse.json(
+        { error: charge.error, creditsRemaining: charge.creditsRemaining },
+        { status: charge.status },
+      );
+    }
+
+    const startedAt = Date.now();
 
     const apiKey = process.env.GEMINI_API_KEY;
     if (!apiKey) {
@@ -145,7 +163,12 @@ Return the result strictly as a valid JSON object matching the requested schema.
       extractedData.subject = 'Physics';
     }
 
-    return NextResponse.json({ data: extractedData });
+    return NextResponse.json({
+      data: extractedData,
+      creditsRemaining: charge.creditsRemaining,
+      creditsSpent: charge.creditsSpent,
+      latencyMs: Date.now() - startedAt,
+    });
   } catch (error: any) {
     console.error("Scan Mistake API Error:", error?.message || error);
     return NextResponse.json(

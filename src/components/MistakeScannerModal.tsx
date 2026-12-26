@@ -2,9 +2,10 @@
 
 import { useState, useRef, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Camera, Upload, Sparkles, X, CheckCircle2, ArrowRight, RefreshCw, Brain, Zap } from 'lucide-react';
+import { Camera, Upload, Sparkles, X, CheckCircle2, ArrowRight, RefreshCw, Brain, Zap, Coins } from 'lucide-react';
 import { useMistakeStore, ERROR_REASON_MAP } from '@/store/useMistakeStore';
 import { useTimerStore } from '@/store/useTimerStore';
+import { useCreditsStore } from '@/store/useCreditsStore';
 import { getAuthedJsonHeaders } from '@/lib/auth-headers';
 
 interface MistakeScannerModalProps {
@@ -16,6 +17,7 @@ interface MistakeScannerModalProps {
 export default function MistakeScannerModal({ isOpen, onClose, onApplyToForm }: MistakeScannerModalProps) {
   const { user, showNotification, updateXP } = useTimerStore();
   const { addMistake } = useMistakeStore();
+  const { wallet, costs, applyCreditBalance } = useCreditsStore();
 
   const [imagePreview, setImagePreview] = useState<string | null>(null);
   const [isScanning, setIsScanning] = useState(false);
@@ -109,7 +111,8 @@ export default function MistakeScannerModal({ isOpen, onClose, onApplyToForm }: 
     }, 900);
 
     try {
-      const headers = await getAuthedJsonHeaders();
+      const reqId = typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : String(Date.now());
+      const headers = await getAuthedJsonHeaders(reqId);
       const res = await fetch('/api/scan-mistake', {
         method: 'POST',
         headers,
@@ -118,6 +121,9 @@ export default function MistakeScannerModal({ isOpen, onClose, onApplyToForm }: 
 
       const json = await res.json();
       clearInterval(interval);
+      if (Number.isFinite(json?.creditsRemaining)) {
+        applyCreditBalance(Number(json.creditsRemaining));
+      }
 
       if (json.data) {
         setExtractedResult(json.data);
@@ -304,6 +310,10 @@ export default function MistakeScannerModal({ isOpen, onClose, onApplyToForm }: 
                   <ul className="list-disc list-inside space-y-1" style={{ color: 'var(--text-3)' }}>
                     <li>Include the full question and your rough work if possible.</li>
                     <li>Keep notebook pages flat and well-lit.</li>
+                    <li className="font-semibold" style={{ color: 'var(--text-2)' }}>
+                      <Coins size={11} className="inline mr-1" style={{ color: 'var(--color-warning)' }} />
+                      Estimated cost: {costs.scan_mistake?.credits ?? 6} FC ({wallet?.creditsRemaining ?? 60} FC left)
+                    </li>
                   </ul>
                 </div>
               </div>

@@ -14,6 +14,9 @@ import {
   Shield,
   Bell,
   X,
+  Coins,
+  Mic,
+  Sparkles,
 } from 'lucide-react';
 import { PageId } from '@/components/Sidebar';
 import { useState, useEffect, useMemo } from 'react';
@@ -22,6 +25,7 @@ import { useTimerStore, getLocalDateStr } from '@/store/useTimerStore';
 import { useStreakStore } from '@/store/useStreakStore';
 import { useMistakeStore } from '@/store/useMistakeStore';
 import { useAttendanceStore } from '@/store/useAttendanceStore';
+import { useCreditsStore } from '@/store/useCreditsStore';
 import { useNotifications } from '@/hooks/useNotifications';
 
 const greeting = () => {
@@ -84,6 +88,14 @@ export default function Dashboard({ setCurrentPage }: { setCurrentPage: (p: Page
   const { currentStreak: localStreak } = useStreakStore();
   const { mistakes, fetchMistakes } = useMistakeStore();
   const { subjects, fetchSubjects } = useAttendanceStore();
+  const { wallet, tiers, costs, refreshWallet } = useCreditsStore();
+  const [showPlansModal, setShowPlansModal] = useState(false);
+
+  useEffect(() => {
+    if (user && !wallet) {
+      void refreshWallet();
+    }
+  }, [user, wallet, refreshWallet]);
 
   const currentStreak = Math.max(backendStreak || 0, localStreak || 0);
   const todayStr = getLocalDateStr();
@@ -195,7 +207,22 @@ export default function Dashboard({ setCurrentPage }: { setCurrentPage: (p: Page
           <p className="page-subtitle">{fmtDate()}</p>
         </div>
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            onClick={() => setShowPlansModal(true)}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold border transition-colors hover:border-[var(--accent)]"
+            style={{
+              background: 'var(--surface-2)',
+              borderColor: 'var(--border-default)',
+              color: 'var(--text-1)',
+            }}
+            title="View Flow Credits & StudyFlow Premium plans"
+          >
+            <Coins size={14} style={{ color: 'var(--color-warning)' }} />
+            <span>{wallet?.creditsRemaining ?? 60} FC</span>
+            <span className="opacity-60 font-semibold">· {wallet?.tierName ?? 'Free'}</span>
+          </button>
           {currentStreak > 0 && (
             <div
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold border"
@@ -292,6 +319,46 @@ export default function Dashboard({ setCurrentPage }: { setCurrentPage: (p: Page
             />
           </div>
         </div>
+      </motion.section>
+
+      {/* ── STUDYFLOW YAAR ON-DEMAND LAUNCHER (ZERO BACKGROUND LOAD) ── */}
+      <motion.section
+        variants={item}
+        className="card p-4 sm:p-5 border flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+        style={{ background: 'var(--surface-2)', borderColor: 'var(--border-default)' }}
+      >
+        <div className="flex items-start sm:items-center gap-3.5">
+          <div
+            className="w-11 h-11 rounded-2xl flex items-center justify-center shrink-0 text-white"
+            style={{ background: 'var(--accent)' }}
+          >
+            <Mic size={20} />
+          </div>
+          <div>
+            <div className="flex items-center gap-2 flex-wrap">
+              <h2 className="text-sm sm:text-base font-bold" style={{ color: 'var(--text-1)' }}>
+                StudyFlow Yaar Live
+              </h2>
+              <span
+                className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full"
+                style={{ background: 'var(--accent-subtle)', color: 'var(--accent)' }}
+              >
+                {wallet?.yaarCallsToday ?? 0}/{wallet?.yaarDailyLimit ?? 3} calls today · {wallet?.yaarMaxMinutes ?? 5}m max
+              </span>
+            </div>
+            <p className="text-xs mt-0.5" style={{ color: 'var(--text-2)' }}>
+              Talk live in English or Hinglish with your AI study buddy, step-by-step teacher &amp; stress listener.
+            </p>
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={() => setCurrentPage('yaar')}
+          className="btn-secondary h-10 px-4 text-xs font-bold shrink-0 inline-flex items-center gap-1.5"
+        >
+          <Sparkles size={14} style={{ color: 'var(--accent)' }} />
+          Talk to StudyFlow Yaar →
+        </button>
       </motion.section>
 
       {/* ── PILOT QUICK-START CHECKLIST ── */}
@@ -585,6 +652,131 @@ export default function Dashboard({ setCurrentPage }: { setCurrentPage: (p: Page
             })}
           </div>
         </motion.section>
+      )}
+
+      {/* ── FLOW CREDITS & STUDYFLOW PREMIUM MODAL (CLOSED BETA PREVIEW) ── */}
+      {showPlansModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ background: 'rgba(10, 12, 20, 0.6)' }}>
+          <div
+            className="w-full max-w-3xl max-h-[90dvh] overflow-y-auto rounded-3xl border p-6 space-y-5"
+            style={{ background: 'var(--surface-1)', borderColor: 'var(--border-default)', boxShadow: 'var(--shadow-xl)' }}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className="text-xs font-bold uppercase tracking-wider" style={{ color: 'var(--accent)' }}>
+                  Flow Credits Wallet · {wallet?.creditsRemaining ?? 60} / {wallet?.creditsAllowance ?? 60} FC Remaining
+                </p>
+                <h2 className="text-xl font-bold mt-1" style={{ color: 'var(--text-1)' }}>
+                  StudyFlow Premium Plans
+                </h2>
+                <p className="text-xs mt-1" style={{ color: 'var(--text-2)' }}>
+                  Core timer, Planner, Journal, and Focus Shield stay ad-free. Flow Credits power heavy AI tutoring and live voice sessions.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowPlansModal(false)}
+                className="p-2 rounded-xl"
+                style={{ background: 'var(--surface-3)', color: 'var(--text-2)' }}
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
+              {(tiers.length > 0
+                ? tiers
+                : [
+                    {
+                      id: 'free',
+                      name: 'Free',
+                      price_inr: 0,
+                      monthly_credits: 60,
+                      yaar_daily_sessions: 3,
+                      yaar_max_minutes: 5,
+                      features: ['60 Flow Credits / month', '3 StudyFlow Yaar calls/day (5m max)', 'Focus Timer & Basic Planner'],
+                    },
+                    {
+                      id: 'plus',
+                      name: 'Flow Plus',
+                      price_inr: 99,
+                      monthly_credits: 400,
+                      yaar_daily_sessions: 8,
+                      yaar_max_minutes: 10,
+                      features: ['400 Flow Credits / month', '8 Yaar calls/day (10m max)', 'Detailed Explanations & AI Planner'],
+                    },
+                    {
+                      id: 'pro',
+                      name: 'Flow Pro',
+                      price_inr: 199,
+                      monthly_credits: 1200,
+                      yaar_daily_sessions: 15,
+                      yaar_max_minutes: 15,
+                      features: ['1,200 Flow Credits / month', '15 Yaar calls/day (15m max)', 'Extended Analytics & Priority AI'],
+                    },
+                  ]
+              ).map((t) => {
+                const isCurrent = (wallet?.tierId || 'free') === t.id;
+                return (
+                  <div
+                    key={t.id}
+                    className="p-4 rounded-2xl border flex flex-col justify-between gap-3"
+                    style={{
+                      background: isCurrent ? 'var(--accent-subtle)' : 'var(--surface-2)',
+                      borderColor: isCurrent ? 'var(--accent)' : 'var(--border-default)',
+                    }}
+                  >
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between">
+                        <span className="font-bold text-sm" style={{ color: 'var(--text-1)' }}>
+                          {t.name}
+                        </span>
+                        {isCurrent && (
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full" style={{ background: 'var(--accent)', color: '#fff' }}>
+                            Active
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-2xl font-black" style={{ color: 'var(--text-1)' }}>
+                        ₹{t.price_inr}
+                        <span className="text-xs font-normal opacity-60">/mo</span>
+                      </div>
+                      <ul className="space-y-1.5 text-xs pt-1" style={{ color: 'var(--text-2)' }}>
+                        {t.features.map((f, i) => (
+                          <li key={i} className="flex items-start gap-1.5">
+                            <CheckCircle2 size={13} className="shrink-0 mt-0.5" style={{ color: 'var(--color-success)' }} />
+                            <span>{f}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+
+                    <button
+                      type="button"
+                      disabled
+                      className="w-full py-2 rounded-xl text-xs font-semibold border opacity-75"
+                      style={{ background: 'var(--surface-3)', borderColor: 'var(--border-default)', color: 'var(--text-2)' }}
+                    >
+                      {isCurrent ? 'Current Plan' : 'Billing Launches in Phase 2'}
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="p-3.5 rounded-2xl border text-xs space-y-1.5" style={{ background: 'var(--surface-2)', borderColor: 'var(--border-subtle)', color: 'var(--text-2)' }}>
+              <div className="font-bold" style={{ color: 'var(--text-1)' }}>
+                Transparent Flow Credit Costs (Subject to Fair-Use Limits)
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
+                <span>Tutor / Counselor: <strong>{costs.chat_tutor?.credits ?? 2} FC</strong></span>
+                <span>AI Day Plan: <strong>{costs.generate_plan?.credits ?? 4} FC</strong></span>
+                <span>OCR Mistake Scan: <strong>{costs.scan_mistake?.credits ?? 6} FC</strong></span>
+                <span>Yaar Call: <strong>{costs.yaar_start?.credits ?? 5} FC + {costs.yaar_minute?.credits ?? 2} FC/m</strong></span>
+              </div>
+            </div>
+          </div>
+        </div>
       )}
     </motion.div>
   );

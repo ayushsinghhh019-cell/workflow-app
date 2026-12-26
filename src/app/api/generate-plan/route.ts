@@ -1,6 +1,8 @@
+import crypto from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { GoogleGenAI, Type } from '@google/genai';
 import { checkRateLimit, isRetryableGeminiError, requireSupabaseUser, sleep } from '@/lib/api-security';
+import { consumeFlowCredits } from '@/lib/flow-credits-server';
 
 // Smart offline schedule fallback when Gemini is overloaded
 const generateFallbackSchedule = (goal: string) => [
@@ -31,6 +33,22 @@ export async function POST(req: Request) {
 
     const body = await req.json();
     const goal = String(body?.goal || '').trim().slice(0, 300);
+
+    const requestId = req.headers.get('x-request-id')?.trim() || crypto.randomUUID();
+    const charge = await consumeFlowCredits({
+      userId: auth.user.id,
+      requestId,
+      feature: 'generate_plan',
+      modelUsed: 'gemini-3.5-flash',
+    });
+    if (!charge.ok) {
+      return NextResponse.json(
+        { error: charge.error, creditsRemaining: charge.creditsRemaining },
+        { status: charge.status },
+      );
+    }
+
+    const startedAt = Date.now();
 
     const apiKey = process.env.GEMINI_API_KEY;
     if (!apiKey) {
@@ -68,7 +86,12 @@ export async function POST(req: Request) {
         if (response.text) {
           try { schedule = JSON.parse(response.text); } catch (e) { console.error('Parse error:', e); }
         }
-        return NextResponse.json({ schedule: schedule.length > 0 ? schedule : generateFallbackSchedule(goal) });
+        return NextResponse.json({
+          schedule: schedule.length > 0 ? schedule : generateFallbackSchedule(goal),
+          creditsRemaining: charge.creditsRemaining,
+          creditsSpent: charge.creditsSpent,
+          latencyMs: Date.now() - startedAt,
+        });
 
       } catch (err: any) {
         if (isRetryableGeminiError(err) && attempt < MAX_RETRIES - 1) {

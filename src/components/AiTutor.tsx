@@ -2,11 +2,12 @@
 
 import { useState, useRef, useEffect, useCallback } from 'react';
 import { motion } from 'framer-motion';
-import { Send, Sparkles, Bot, User, Heart, BookOpen, BookMarked, X } from 'lucide-react';
+import { Send, Sparkles, Bot, User, Heart, BookOpen, BookMarked, X, Coins, ThumbsUp, ThumbsDown, AlertTriangle } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { getAuthedJsonHeaders } from '@/lib/auth-headers';
 import { useTimerStore } from '@/store/useTimerStore';
 import { useMistakeStore, type MistakeLog } from '@/store/useMistakeStore';
+import { useCreditsStore } from '@/store/useCreditsStore';
 
 interface Message {
   id: string;
@@ -146,8 +147,9 @@ function FormattedTutorText({ content }: { content: string }) {
 }
 
 export default function AiTutor() {
-  const { user, tutorMistakeDraft, openTutorWithMistake } = useTimerStore();
+  const { user, tutorMistakeDraft, openTutorWithMistake, showNotification } = useTimerStore();
   const { mistakes, fetchMistakes } = useMistakeStore();
+  const { wallet, costs, applyCreditBalance, refreshWallet } = useCreditsStore();
 
   const [academicMessages, setAcademicMessages] = useState<Message[]>([]);
   const [counselorMessages, setCounselorMessages] = useState<Message[]>([]);
@@ -155,7 +157,14 @@ export default function AiTutor() {
   const [isTyping, setIsTyping] = useState(false);
   const [mode, setMode] = useState<AiMode>('academic');
   const [activeMistake, setActiveMistake] = useState<MistakeLog | null>(null);
+  const [ratedMessages, setRatedMessages] = useState<Record<string, string>>({});
   const messagesEndRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (user && !wallet) {
+      void refreshWallet();
+    }
+  }, [user, wallet, refreshWallet]);
 
   const messages = mode === 'academic' ? academicMessages : counselorMessages;
   const setMessages = mode === 'academic' ? setAcademicMessages : setCounselorMessages;
@@ -181,7 +190,8 @@ export default function AiTutor() {
       setIsTyping(true);
 
       try {
-        const headers = await getAuthedJsonHeaders();
+        const reqId = typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : String(Date.now());
+        const headers = await getAuthedJsonHeaders(reqId);
         const response = await fetch('/api/chat', {
           method: 'POST',
           headers,
@@ -192,6 +202,9 @@ export default function AiTutor() {
           }),
         });
         const data = await response.json().catch(() => ({}));
+        if (Number.isFinite(data?.creditsRemaining)) {
+          applyCreditBalance(Number(data.creditsRemaining));
+        }
 
         if (!response.ok) {
           const errAiMsg: Message = {
@@ -289,8 +302,35 @@ export default function AiTutor() {
     'Help me reset my study anxiety calmly.',
   ];
 
+  const handleRateMessage = async (
+    msg: Message,
+    rating: 'up' | 'down' | 'inaccurate',
+  ) => {
+    setRatedMessages((prev) => ({ ...prev, [msg.id]: rating }));
+    try {
+      const headers = await getAuthedJsonHeaders();
+      const idx = messages.findIndex((m) => m.id === msg.id);
+      const prevPrompt = idx > 0 ? messages[idx - 1]?.content : '';
+      await fetch('/api/ai/feedback', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          feature: mode === 'counselor' ? 'chat_counselor' : 'chat_tutor',
+          rating,
+          issueCategory: rating === 'inaccurate' ? 'accuracy' : rating === 'down' ? 'clarity' : 'general',
+          topic: activeMistake?.subject || mode,
+          promptSnippet: prevPrompt,
+          responseSnippet: msg.content,
+          consentedForEval: Boolean(wallet?.aiImprovementConsent),
+        }),
+      });
+      showNotification('Feedback Saved', 'Thanks for helping improve Study Flow AI.', 'success');
+    } catch {}
+  };
+
   const currentSuggestions = mode === 'academic' ? academicSuggestions : counselorSuggestions;
   const isCounselor = mode === 'counselor';
+  const replyCost = costs[isCounselor ? 'chat_counselor' : 'chat_tutor']?.credits ?? 2;
 
   return (
     <div className="page-shell h-[calc(100dvh-72px)] md:h-[100dvh] flex flex-col !pb-4">
@@ -323,7 +363,17 @@ export default function AiTutor() {
           </div>
         </div>
 
-        {/* Mode Toggle */}
+        {/* Mode Toggle + Flow Credits Pill */}
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <span
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-[11px] font-bold tabular-nums"
+            style={{ background: 'var(--surface-2)', borderColor: 'var(--border-default)', color: 'var(--text-2)' }}
+            title="Estimated Flow Credit cost per AI reply"
+          >
+            <Coins size={13} style={{ color: 'var(--color-warning)' }} />
+            {wallet?.creditsRemaining ?? 60} FC · ~{replyCost} FC/msg
+          </span>
+
         <div
           className="flex items-center p-1 rounded-xl border w-fit shrink-0"
           style={{ background: 'var(--surface-2)', borderColor: 'var(--border-default)' }}
@@ -348,6 +398,7 @@ export default function AiTutor() {
           >
             <Heart size={14} /> Counselor
           </button>
+        </div>
         </div>
       </header>
 
@@ -464,7 +515,45 @@ export default function AiTutor() {
                 }}
               >
                 {msg.role === 'ai' ? (
-                  <FormattedTutorText content={msg.content} />
+                  <>
+                    <FormattedTutorText content={msg.content} />
+                    <div className="mt-2.5 pt-2 border-t flex items-center gap-2 text-[11px]" style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-3)' }}>
+                      <span>Was this clear?</span>
+                      <button
+                        type="button"
+                        onClick={() => void handleRateMessage(msg, 'up')}
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border"
+                        style={{
+                          borderColor: ratedMessages[msg.id] === 'up' ? 'var(--color-success)' : 'var(--border-default)',
+                          color: ratedMessages[msg.id] === 'up' ? 'var(--color-success)' : 'var(--text-2)',
+                        }}
+                      >
+                        <ThumbsUp size={11} /> Helpful
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void handleRateMessage(msg, 'down')}
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border"
+                        style={{
+                          borderColor: ratedMessages[msg.id] === 'down' ? 'var(--color-warning)' : 'var(--border-default)',
+                          color: ratedMessages[msg.id] === 'down' ? 'var(--color-warning)' : 'var(--text-2)',
+                        }}
+                      >
+                        <ThumbsDown size={11} /> Confusing
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void handleRateMessage(msg, 'inaccurate')}
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border"
+                        style={{
+                          borderColor: ratedMessages[msg.id] === 'inaccurate' ? 'var(--color-danger)' : 'var(--border-default)',
+                          color: ratedMessages[msg.id] === 'inaccurate' ? 'var(--color-danger)' : 'var(--text-2)',
+                        }}
+                      >
+                        <AlertTriangle size={11} /> Incorrect
+                      </button>
+                    </div>
+                  </>
                 ) : (
                   <span className="whitespace-pre-wrap">{msg.content}</span>
                 )}
