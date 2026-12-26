@@ -8,17 +8,19 @@ import {
   BookMarked,
   CalendarCheck,
   Flame,
-  Clock,
   CheckCircle2,
   Swords,
-  Shield,
   Bell,
   X,
   Coins,
   Mic,
   Sparkles,
+  BarChart3,
+  Circle,
+  Trophy,
 } from 'lucide-react';
 import { PageId } from '@/components/Sidebar';
+import { ProgressRing, getSubjectColor } from '@/components/VisualRing';
 import { useState, useEffect, useMemo } from 'react';
 import { supabase } from '@/lib/supabase';
 import { useTimerStore, getLocalDateStr } from '@/store/useTimerStore';
@@ -76,6 +78,8 @@ export default function Dashboard({ setCurrentPage }: { setCurrentPage: (p: Page
 
   const {
     user,
+    xp,
+    level,
     sessions,
     sessionsLoaded,
     fetchSessions,
@@ -150,530 +154,454 @@ export default function Dashboard({ setCurrentPage }: { setCurrentPage: (p: Page
     })();
   }, [user, todayStr, sessionsLoaded, fetchSessions, mistakes.length, fetchMistakes, subjects.length, fetchSubjects]);
 
-  const { todayMinutes, todaySessionCount, recentList } = useMemo(() => {
+  const { todayMinutes, todaySessionCount, weeklyMinutes, recentList } = useMemo(() => {
     let mins = 0;
     let count = 0;
+    let wkMins = 0;
+    const sevenDaysAgo = new Date();
+    sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
+    const cutoffStr = getLocalDateStr(sevenDaysAgo);
+
     for (const s of sessions) {
-      if (getLocalDateStr(new Date(s.created_at)) === todayStr) {
+      const dStr = getLocalDateStr(new Date(s.created_at));
+      if (dStr === todayStr) {
         mins += s.duration_minutes || 0;
         count += 1;
+      }
+      if (dStr >= cutoffStr) {
+        wkMins += s.duration_minutes || 0;
       }
     }
     return {
       todayMinutes: mins,
       todaySessionCount: count,
-      recentList: sessions.slice(0, 4),
+      weeklyMinutes: wkMins,
+      recentList: sessions.slice(0, 3),
     };
   }, [sessions, todayStr]);
 
   const goalPct = Math.min(100, Math.round((todayMinutes / dailyGoalMins) * 100));
   const nextTask = todayTasks.find((t) => !t.completed) || null;
   const dueMistakesCount = mistakes.filter((m) => new Date(m.next_review_at) <= new Date()).length;
-  const lowAttendanceSubjects = subjects.filter(
+  const masteredMistakesCount = mistakes.filter((m) => m.review_stage >= 3).length;
+  const masteryPct = mistakes.length > 0 ? Math.round((masteredMistakesCount / mistakes.length) * 100) : 100;
+
+  const trackedSubjects = subjects.filter((s) => s.subject_name !== 'School Attendance (CBSE)');
+  const lowAttendanceSubjects = trackedSubjects.filter(
     (s) => s.classes_conducted > 0 && (s.classes_attended / s.classes_conducted) * 100 < s.target_percentage
   ).length;
+  const avgAttendancePct = useMemo(() => {
+    const withClasses = trackedSubjects.filter((s) => s.classes_conducted > 0);
+    if (withClasses.length === 0) return null;
+    const attended = withClasses.reduce((a, s) => a + s.classes_attended, 0);
+    const conducted = withClasses.reduce((a, s) => a + s.classes_conducted, 0);
+    return conducted > 0 ? Math.round((attended / conducted) * 100) : null;
+  }, [trackedSubjects]);
 
-  const handlePrimaryStart = () => {
-    if (nextTask) {
-      launchFocusTask({ title: nextTask.title, subject: selectedSubject, minutes: 25 });
-    }
+  const startPresetFocus = (mins: number, customTitle?: string) => {
+    launchFocusTask({
+      title: customTitle || nextTask?.title || topic.trim() || `${selectedSubject} Deep Work`,
+      subject: selectedSubject,
+      minutes: mins,
+    });
     setCurrentPage('timer');
   };
 
+  const handlePrimaryStart = () => startPresetFocus(25, nextTask?.title);
+
   const hasFirstFocus = sessions.length > 0 || focusGarden.length > 0;
   const hasPlannedOrLogged = todayTasks.length > 0 || mistakes.length > 0;
-  const hasFocusShieldSync = sessions.some((s) => s.session_type?.startsWith('Focus Shield'));
   const pilotCompletedCount =
     (hasFirstFocus ? 1 : 0) + (isNotifGranted ? 1 : 0) + (hasPlannedOrLogged ? 1 : 0);
   const showPilotChecklist = !pilotDismissed && pilotCompletedCount < 3;
 
   return (
-    <motion.div variants={container} initial="hidden" animate="show" className="page-shell space-y-6">
-      {/* ── SIMPLE WELCOME ── */}
+    <motion.div variants={container} initial="hidden" animate="show" className="page-shell space-y-5">
+      {/* ── COMPACT GREETING & GAMIFICATION BAR ── */}
       <motion.header variants={item} className="flex flex-wrap items-end justify-between gap-4 pr-11 md:pr-0">
         <div>
-          <div className="flex items-center gap-2">
-            <img
-              src="/logo.png"
-              alt="Study Flow AI"
-              className="w-6 h-6 rounded-lg object-cover shrink-0 shadow-sm"
-            />
-            <p className="section-eyebrow">Study Flow AI</p>
-          </div>
+          <p className="section-eyebrow">{fmtDate()}</p>
           <h1 className="page-title mt-1">
             {greeting()}
             {userName ? `, ${userName}` : ''}
           </h1>
-          <p className="page-subtitle">{fmtDate()}</p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <div
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold border font-mono-stat"
+            style={{
+              background: currentStreak > 0 ? 'rgba(217,119,6,0.10)' : 'var(--surface-2)',
+              borderColor: currentStreak > 0 ? 'rgba(217,119,6,0.28)' : 'var(--border-default)',
+              color: currentStreak > 0 ? 'var(--color-warning)' : 'var(--text-2)',
+            }}
+            title="Daily study streak"
+          >
+            <Flame size={14} />
+            {currentStreak}d
+          </div>
+
           <button
             type="button"
-            onClick={() => setShowPlansModal(true)}
-            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-bold border transition-all hover:border-[var(--accent)] hover:-translate-y-0.5"
+            onClick={() => setCurrentPage('profile')}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold border font-mono-stat transition-colors hover:border-[var(--accent)]"
             style={{
               background: 'var(--surface-2)',
               borderColor: 'var(--border-default)',
               color: 'var(--text-1)',
-              boxShadow: 'var(--card-sheen), var(--shadow-sm)',
             }}
-            title="View Flow Credits & StudyFlow Premium plans"
+            title="XP & Level progress"
           >
-            <Coins size={14} style={{ color: 'var(--color-warning)' }} />
-            <span className="font-mono-stat">{wallet?.creditsRemaining ?? 60} FC</span>
-            <span className="opacity-60 font-semibold">· {wallet?.tierName ?? 'Free'}</span>
+            <Trophy size={13} style={{ color: 'var(--accent)' }} />
+            L{level || 1} · {xp || 0} XP
           </button>
-          {currentStreak > 0 && (
-            <div
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold border font-mono-stat"
-              style={{
-                background: 'var(--surface-2)',
-                borderColor: 'var(--border-default)',
-                color: 'var(--text-1)',
-                boxShadow: 'var(--card-sheen), var(--shadow-sm)',
-              }}
-            >
-              <Flame size={14} style={{ color: 'var(--color-warning)' }} />
-              {currentStreak}d streak
-            </div>
-          )}
-          <div
-            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold border font-mono-stat"
+
+          <button
+            type="button"
+            onClick={() => setShowPlansModal(true)}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold border transition-all hover:border-[var(--accent)]"
             style={{
               background: 'var(--surface-2)',
               borderColor: 'var(--border-default)',
-              color: 'var(--text-2)',
-              boxShadow: 'var(--card-sheen), var(--shadow-sm)',
+              color: 'var(--text-1)',
             }}
+            title="Flow Credits & Plan"
           >
-            <Clock size={13} style={{ color: 'var(--accent)' }} />
-            {focusGarden.length} session{focusGarden.length === 1 ? '' : 's'}
-          </div>
+            <Coins size={13} style={{ color: 'var(--color-warning)' }} />
+            <span className="font-mono-stat">{wallet?.creditsRemaining ?? 60} FC</span>
+          </button>
         </div>
       </motion.header>
 
-      {/* ── ONE CLEAR PRIMARY ACTION + TODAY'S PROGRESS ── */}
-      <motion.section
-        variants={item}
-        className="card-hero p-6 sm:p-8"
-      >
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
-          <div className="space-y-2.5 max-w-xl">
-            <span
-              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10.5px] font-bold uppercase tracking-widest border"
-              style={{ background: 'var(--surface-1)', borderColor: 'var(--border-default)', color: 'var(--accent)' }}
-            >
-              <span className="w-1.5 h-1.5 rounded-full animate-pulse" style={{ background: 'var(--accent)' }} />
-              Today’s Next Step
-            </span>
-            <h2 className="font-display text-2xl sm:text-[1.7rem] font-bold tracking-tight" style={{ color: 'var(--text-1)' }}>
-              {nextTask
-                ? `Focus on: ${nextTask.title}`
-                : topic.trim()
-                ? `Resume ${selectedSubject}: ${topic}`
-                : `Start a 25-minute ${selectedSubject} block`}
-            </h2>
-            <p className="text-sm" style={{ color: 'var(--text-2)' }}>
-              {todaySessionCount > 0
-                ? `You’ve completed ${todaySessionCount} focus block${todaySessionCount > 1 ? 's' : ''} (${fmtMinutes(todayMinutes)}) today.`
-                : 'One calm, distraction-free block is enough to build momentum for today.'}
-            </p>
-          </div>
-
-          <div className="flex flex-col sm:flex-row md:flex-col items-stretch sm:items-center md:items-end gap-2.5 shrink-0">
-            <button onClick={handlePrimaryStart} className="btn-primary h-12 px-6 text-sm">
-              <Play size={16} fill="currentColor" />
-              {nextTask ? 'Focus on This Task' : 'Begin Focus Session'}
-            </button>
-            <button
-              onClick={() => setCurrentPage('planner')}
-              className="text-xs font-semibold px-3 py-1.5 rounded-lg transition-colors hover:underline underline-offset-4"
-              style={{ color: 'var(--text-2)' }}
-            >
-              {todayTasks.length > 0 ? 'Switch task in Planner →' : 'Plan today’s tasks →'}
-            </button>
-          </div>
-        </div>
-
-        {/* Today's Progress Bar */}
-        <div className="mt-6 pt-5 border-t" style={{ borderColor: 'var(--border-subtle)' }}>
-          <div className="flex items-center justify-between text-xs font-semibold mb-2.5">
-            <span style={{ color: 'var(--text-2)' }}>
-              Today’s Progress ·{' '}
-              <strong className="font-mono-stat" style={{ color: 'var(--text-1)' }}>{fmtMinutes(todayMinutes)}</strong> of{' '}
-              <span className="font-mono-stat">{fmtMinutes(dailyGoalMins)}</span> goal
-            </span>
-            <span
-              className="font-mono-stat text-xs font-bold px-2 py-0.5 rounded-full"
-              style={{ background: 'var(--accent-subtle)', color: 'var(--accent)' }}
-            >
-              {goalPct}%
-            </span>
-          </div>
-          <div className="h-2.5 rounded-full overflow-hidden p-[2px]" style={{ background: 'var(--surface-3)' }}>
-            <motion.div
-              className="h-full rounded-full"
-              style={{ background: 'var(--accent-grad)' }}
-              initial={{ width: 0 }}
-              animate={{ width: `${goalPct}%` }}
-              transition={{ duration: 0.7, ease: [0.22, 1, 0.36, 1] }}
+      {/* ── PRIMARY WORKSPACE BENTO (CONTINUE STUDYING + NOVA + UPCOMING TASKS) ── */}
+      <motion.section variants={item} className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+        {/* LEFT 7 COLS: Continue Studying Hero + Focus Shortcut */}
+        <div className="lg:col-span-7 card-hero p-6 sm:p-7 flex flex-col justify-between gap-6">
+          <div className="flex flex-col sm:flex-row sm:items-center gap-5">
+            <ProgressRing
+              value={goalPct}
+              size={98}
+              strokeWidth={8}
+              color="var(--accent-light)"
+              label={`${goalPct}%`}
+              sublabel="Today"
             />
-          </div>
-        </div>
-      </motion.section>
-
-      {/* ── NOVA AI UNIFIED LAUNCHER (CHAT + ON-DEMAND LIVE VOICE) ── */}
-      <motion.section
-        variants={item}
-        className="card p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
-        style={{
-          backgroundImage: 'radial-gradient(circle at 4% 50%, var(--accent-subtle), transparent 42%)',
-        }}
-      >
-        <div className="flex items-start sm:items-center gap-3.5">
-          <div className="relative shrink-0">
-            <div
-              className="w-12 h-12 rounded-2xl p-0.5 shadow-sm flex items-center justify-center"
-              style={{ background: 'var(--accent-grad)' }}
-            >
-              <img src="/logo.png" alt="Nova AI" className="w-full h-full rounded-[14px] object-cover" />
-            </div>
-            <span
-              className="absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full border-2"
-              style={{ background: 'var(--color-success)', borderColor: 'var(--surface-2)' }}
-              title="Nova Live Ready"
-            />
-          </div>
-          <div>
-            <div className="flex items-center gap-2 flex-wrap">
-              <h2 className="font-display text-base sm:text-lg font-bold" style={{ color: 'var(--text-1)' }}>
-                Nova · Your AI Study Partner
-              </h2>
+            <div className="min-w-0 flex-1 space-y-1.5">
               <span
-                className="font-mono-stat text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full border"
-                style={{ background: 'var(--surface-1)', borderColor: 'var(--border-default)', color: 'var(--accent)' }}
+                className="inline-flex items-center gap-1.5 text-[10.5px] font-bold uppercase tracking-widest"
+                style={{ color: 'var(--accent)' }}
               >
-                {wallet?.yaarCallsToday ?? 0}/{wallet?.yaarDailyLimit ?? 3} voice calls · {wallet?.yaarMaxMinutes ?? 5}m
+                <span className="w-1.5 h-1.5 rounded-full animate-pulse" style={{ background: 'var(--accent)' }} />
+                Continue Studying
               </span>
+              <h2 className="font-display text-xl sm:text-2xl font-bold leading-snug line-clamp-2" style={{ color: 'var(--text-1)' }}>
+                {nextTask
+                  ? nextTask.title
+                  : topic.trim()
+                  ? `${selectedSubject}: ${topic}`
+                  : `${selectedSubject} Focus Block`}
+              </h2>
+              <p className="text-xs font-medium font-mono-stat" style={{ color: 'var(--text-2)' }}>
+                {fmtMinutes(todayMinutes)} / {fmtMinutes(dailyGoalMins)} goal · {todaySessionCount} block{todaySessionCount === 1 ? '' : 's'} today
+              </p>
             </div>
-            <p className="text-xs mt-1" style={{ color: 'var(--text-2)' }}>
-              Chat step-by-step from your Mistake Vault or tap Talk Live for a bilingual English &amp; Hinglish voice call.
-            </p>
+          </div>
+
+          {/* Focus Timer Shortcut Bar */}
+          <div className="pt-5 border-t flex flex-wrap items-center justify-between gap-3" style={{ borderColor: 'var(--border-subtle)' }}>
+            <div className="flex flex-wrap items-center gap-2">
+              <button onClick={handlePrimaryStart} className="btn-primary h-11 px-5 text-xs sm:text-sm">
+                <Play size={15} fill="currentColor" />
+                Start Focus
+              </button>
+              <div className="flex items-center gap-1.5">
+                {[25, 45, 60].map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    onClick={() => startPresetFocus(m)}
+                    className="font-mono-stat h-9 px-3 rounded-xl border text-xs font-bold transition-colors hover:border-[var(--accent)]"
+                    style={{ background: 'var(--surface-1)', borderColor: 'var(--border-default)', color: 'var(--text-2)' }}
+                    title={`Launch ${m}-minute focus block`}
+                  >
+                    {m}m
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {recentList.length > 0 && (
+              <div className="flex items-center gap-1.5">
+                {recentList.slice(0, 2).map((s) => (
+                  <span
+                    key={s.id}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold border"
+                    style={{ background: 'var(--surface-1)', borderColor: 'var(--border-subtle)', color: 'var(--text-2)' }}
+                  >
+                    <span className="w-1.5 h-1.5 rounded-full" style={{ background: getSubjectColor(s.subject) }} />
+                    {s.subject} · <span className="font-mono-stat">{s.duration_minutes}m</span>
+                  </span>
+                ))}
+              </div>
+            )}
           </div>
         </div>
-        <div className="flex items-center gap-2.5 shrink-0">
+
+        {/* RIGHT 5 COLS: Compact Nova AI Entry + Upcoming Tasks */}
+        <div className="lg:col-span-5 flex flex-col gap-4">
+          {/* Compact Nova AI Entry Card */}
+          <div
+            className="card p-5 flex items-center justify-between gap-3.5"
+            style={{ backgroundImage: 'radial-gradient(circle at 8% 50%, var(--accent-subtle), transparent 48%)' }}
+          >
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="relative shrink-0">
+                <div className="w-11 h-11 rounded-2xl p-0.5" style={{ background: 'var(--accent-grad)' }}>
+                  <img src="/logo.png" alt="Nova AI" className="w-full h-full rounded-[14px] object-cover" />
+                </div>
+                <span
+                  className="absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2"
+                  style={{ background: 'var(--color-success)', borderColor: 'var(--surface-2)' }}
+                />
+              </div>
+              <div className="min-w-0">
+                <div className="font-display text-base font-bold truncate" style={{ color: 'var(--text-1)' }}>
+                  Nova AI
+                </div>
+                <div className="text-[11px] font-mono-stat truncate" style={{ color: 'var(--text-2)' }}>
+                  Doubts &amp; bilingual voice · {wallet?.yaarCallsToday ?? 0}/{wallet?.yaarDailyLimit ?? 3} calls
+                </div>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => setCurrentPage('tutor')}
+                className="btn-secondary h-9 px-3 text-xs font-bold"
+              >
+                <Sparkles size={13} style={{ color: 'var(--accent)' }} />
+                Chat
+              </button>
+              <button
+                type="button"
+                onClick={() => setCurrentPage('yaar')}
+                className="btn-primary h-9 px-3 text-xs font-bold"
+                title="Talk live with Nova"
+              >
+                <Mic size={13} />
+                Voice
+              </button>
+            </div>
+          </div>
+
+          {/* Upcoming Tasks Card */}
+          <div className="card p-5 flex-1 flex flex-col justify-between gap-3">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Calendar size={15} style={{ color: 'var(--accent)' }} />
+                <span className="text-xs font-bold uppercase tracking-wider" style={{ color: 'var(--text-1)' }}>
+                  Up Next
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setCurrentPage('planner')}
+                className="text-xs font-semibold inline-flex items-center gap-1"
+                style={{ color: 'var(--accent)' }}
+              >
+                Planner <ArrowRight size={12} />
+              </button>
+            </div>
+
+            {todayTasks.length === 0 ? (
+              <button
+                type="button"
+                onClick={() => setCurrentPage('planner')}
+                className="flex-1 rounded-xl border border-dashed p-3.5 text-left flex items-center justify-between transition-colors hover:border-[var(--accent)]"
+                style={{ borderColor: 'var(--border-default)', color: 'var(--text-2)' }}
+              >
+                <span className="text-xs font-medium">Plan today&apos;s top study blocks</span>
+                <ArrowRight size={14} style={{ color: 'var(--accent)' }} />
+              </button>
+            ) : (
+              <div className="space-y-2">
+                {todayTasks.slice(0, 3).map((t) => (
+                  <div
+                    key={t.id}
+                    className="px-3 py-2 rounded-xl border flex items-center justify-between gap-2"
+                    style={{
+                      background: 'var(--surface-1)',
+                      borderColor: 'var(--border-subtle)',
+                      opacity: t.completed ? 0.55 : 1,
+                    }}
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      {t.completed ? (
+                        <CheckCircle2 size={14} style={{ color: 'var(--color-success)' }} className="shrink-0" />
+                      ) : (
+                        <Circle size={14} style={{ color: 'var(--text-3)' }} className="shrink-0" />
+                      )}
+                      <span
+                        className={`text-xs font-semibold truncate ${t.completed ? 'line-through' : ''}`}
+                        style={{ color: 'var(--text-1)' }}
+                      >
+                        {t.title}
+                      </span>
+                    </div>
+                    {!t.completed && (
+                      <button
+                        type="button"
+                        onClick={() => startPresetFocus(25, t.title)}
+                        className="text-[11px] font-bold px-2 py-0.5 rounded-lg shrink-0"
+                        style={{ background: 'var(--accent-subtle)', color: 'var(--accent)' }}
+                      >
+                        Focus
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      </motion.section>
+
+      {/* ── VISUAL TOOL TILES (3 COMPACT SCANNABLE CARDS) ── */}
+      <motion.section variants={item} className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        {/* Mistake Vault Visual Card */}
+        <button
+          onClick={() => setCurrentPage('mistake_book')}
+          className="card-hover group p-4 sm:p-5 flex items-center justify-between gap-3 text-left"
+        >
+          <div className="space-y-1 min-w-0">
+            <div className="flex items-center gap-1.5 text-xs font-bold" style={{ color: 'var(--color-warning)' }}>
+              <BookMarked size={14} /> Mistake Vault
+            </div>
+            <div className="text-base font-bold truncate" style={{ color: 'var(--text-1)' }}>
+              {dueMistakesCount > 0 ? `${dueMistakesCount} due now` : `${mistakes.length} logged`}
+            </div>
+            <div className="text-[11px]" style={{ color: 'var(--text-3)' }}>
+              {mistakes.length > 0 ? `${masteredMistakesCount} mastered` : 'Tap to capture gaps'}
+            </div>
+          </div>
+          <ProgressRing
+            value={masteryPct}
+            size={52}
+            strokeWidth={5}
+            color="var(--color-warning)"
+            label={`${masteryPct}%`}
+          />
+        </button>
+
+        {/* Bunk Meter Visual Card */}
+        <button
+          onClick={() => setCurrentPage('attendance')}
+          className="card-hover group p-4 sm:p-5 flex items-center justify-between gap-3 text-left"
+        >
+          <div className="space-y-1 min-w-0">
+            <div className="flex items-center gap-1.5 text-xs font-bold" style={{ color: 'var(--color-success)' }}>
+              <CalendarCheck size={14} /> Bunk Meter
+            </div>
+            <div className="text-base font-bold truncate" style={{ color: 'var(--text-1)' }}>
+              {lowAttendanceSubjects > 0
+                ? `${lowAttendanceSubjects} below target`
+                : trackedSubjects.length > 0
+                ? `${trackedSubjects.length} on track`
+                : 'Simulate skips'}
+            </div>
+            <div className="text-[11px]" style={{ color: 'var(--text-3)' }}>
+              75% safety threshold
+            </div>
+          </div>
+          <ProgressRing
+            value={avgAttendancePct ?? 75}
+            size={52}
+            strokeWidth={5}
+            color={lowAttendanceSubjects > 0 ? 'var(--color-danger)' : 'var(--color-success)'}
+            label={avgAttendancePct !== null ? `${avgAttendancePct}%` : '—'}
+          />
+        </button>
+
+        {/* Weekly Insights & Study Rooms Card */}
+        <div className="card p-4 sm:p-5 flex items-center justify-between gap-3">
           <button
             type="button"
-            onClick={() => setCurrentPage('tutor')}
-            className="btn-secondary h-10 px-4 text-xs font-bold inline-flex items-center gap-1.5"
+            onClick={() => setCurrentPage('insights')}
+            className="text-left min-w-0 flex-1 space-y-1 group"
           >
-            Chat with Nova
+            <div className="flex items-center gap-1.5 text-xs font-bold" style={{ color: 'var(--accent)' }}>
+              <BarChart3 size={14} /> 7-Day Focus
+            </div>
+            <div className="font-mono-stat text-base font-bold" style={{ color: 'var(--text-1)' }}>
+              {fmtMinutes(weeklyMinutes)}
+            </div>
+            <div className="text-[11px] group-hover:underline" style={{ color: 'var(--text-3)' }}>
+              View charts →
+            </div>
           </button>
           <button
             type="button"
-            onClick={() => setCurrentPage('yaar')}
-            className="btn-primary h-10 px-4 text-xs font-bold inline-flex items-center gap-1.5"
+            onClick={() => setCurrentPage('duel')}
+            className="h-9 px-3 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 shrink-0 transition-colors hover:border-[var(--accent)]"
+            style={{ background: 'var(--surface-1)', borderColor: 'var(--border-default)', color: 'var(--text-1)' }}
+            title="Start 1v1 Focus Duel or Study Room"
           >
-            <Mic size={14} />
-            Talk Live
+            <Swords size={13} style={{ color: 'var(--accent)' }} />
+            Duel
           </button>
         </div>
       </motion.section>
 
-      {/* ── PILOT QUICK-START CHECKLIST ── */}
+      {/* ── SLIM OPTIONAL SETUP STRIP (ONLY UNTIL 3 STEPS DONE) ── */}
       {showPilotChecklist && (
         <motion.section
           variants={item}
-          className="card p-5 border"
-          style={{ background: 'var(--surface-2)', borderColor: 'var(--border-default)' }}
+          className="card px-4 py-3 flex flex-wrap items-center justify-between gap-3"
         >
-          <div className="flex items-start justify-between gap-3 mb-3.5">
-            <div>
-              <div className="flex items-center gap-2">
-                <span
-                  className="text-[11px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full"
-                  style={{ background: 'var(--accent-subtle)', color: 'var(--accent)' }}
-                >
-                  Quick Start · {pilotCompletedCount}/3
-                </span>
-                <span className="text-xs font-medium" style={{ color: 'var(--text-3)' }}>
-                  Day-1 Pilot Setup
-                </span>
-              </div>
-              <h2 className="text-sm sm:text-base font-bold mt-1" style={{ color: 'var(--text-1)' }}>
-                Build your first focus loop in under 3 minutes
-              </h2>
-            </div>
-            <button
-              onClick={() => {
-                setPilotDismissed(true);
-                try {
-                  localStorage.setItem('workflow_pilot_dismissed', '1');
-                } catch {}
-              }}
-              className="p-1.5 rounded-lg transition-colors"
-              style={{ color: 'var(--text-3)' }}
-              aria-label="Dismiss quick start"
+          <div className="flex flex-wrap items-center gap-3 text-xs">
+            <span
+              className="font-mono-stat text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full"
+              style={{ background: 'var(--accent-subtle)', color: 'var(--accent)' }}
             >
-              <X size={15} />
-            </button>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
-            <button
-              onClick={handlePrimaryStart}
-              className="p-3.5 rounded-xl border text-left flex items-center gap-3 transition-colors"
-              style={{
-                background: hasFirstFocus ? 'rgba(5,150,105,0.06)' : 'var(--surface-1)',
-                borderColor: hasFirstFocus ? 'rgba(5,150,105,0.28)' : 'var(--border-subtle)',
-              }}
-            >
-              <CheckCircle2
-                size={18}
-                className="shrink-0"
-                style={{ color: hasFirstFocus ? 'var(--color-success)' : 'var(--text-3)' }}
-              />
-              <div className="min-w-0">
-                <div className="text-xs font-bold" style={{ color: 'var(--text-1)' }}>
-                  1. Complete 1 Focus Block
-                </div>
-                <div className="text-[11px]" style={{ color: 'var(--text-3)' }}>
-                  {hasFirstFocus ? 'Session logged' : `Start ${selectedSubject} timer →`}
-                </div>
-              </div>
-            </button>
-
-            <button
-              onClick={async () => {
-                if (!isNotifGranted && !isNotifDenied) {
-                  await askNotifPermission();
-                } else {
-                  setCurrentPage('profile');
-                }
-              }}
-              className="p-3.5 rounded-xl border text-left flex items-center gap-3 transition-colors"
-              style={{
-                background: isNotifGranted ? 'rgba(5,150,105,0.06)' : 'var(--surface-1)',
-                borderColor: isNotifGranted ? 'rgba(5,150,105,0.28)' : 'var(--border-subtle)',
-              }}
-            >
-              <Bell
-                size={18}
-                className="shrink-0"
-                style={{ color: isNotifGranted ? 'var(--color-success)' : 'var(--accent)' }}
-              />
-              <div className="min-w-0">
-                <div className="text-xs font-bold" style={{ color: 'var(--text-1)' }}>
-                  2. Study Reminders
-                </div>
-                <div className="text-[11px]" style={{ color: 'var(--text-3)' }}>
-                  {isNotifGranted
-                    ? webPushState === 'active'
-                      ? 'Background push active'
-                      : 'Browser alerts active'
-                    : isNotifDenied
-                    ? 'Blocked — open Profile →'
-                    : 'Enable background push →'}
-                </div>
-              </div>
-            </button>
-
-            <button
-              onClick={() => setCurrentPage('planner')}
-              className="p-3.5 rounded-xl border text-left flex items-center gap-3 transition-colors"
-              style={{
-                background: hasPlannedOrLogged ? 'rgba(5,150,105,0.06)' : 'var(--surface-1)',
-                borderColor: hasPlannedOrLogged ? 'rgba(5,150,105,0.28)' : 'var(--border-subtle)',
-              }}
-            >
-              <Calendar
-                size={18}
-                className="shrink-0"
-                style={{ color: hasPlannedOrLogged ? 'var(--color-success)' : 'var(--accent)' }}
-              />
-              <div className="min-w-0">
-                <div className="text-xs font-bold" style={{ color: 'var(--text-1)' }}>
-                  3. Plan Task or Log Mistake
-                </div>
-                <div className="text-[11px]" style={{ color: 'var(--text-3)' }}>
-                  {hasPlannedOrLogged ? 'Workspace populated' : 'Open AI Planner →'}
-                </div>
-              </div>
-            </button>
-          </div>
-
-          <div
-            className="mt-3 pt-2.5 border-t flex flex-wrap items-center justify-between gap-2 text-[11px]"
-            style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-3)' }}
-          >
-            <span className="inline-flex items-center gap-1.5">
-              <Shield size={12} style={{ color: 'var(--accent)' }} />
-              {hasFocusShieldSync
-                ? 'Android Focus Shield companion synced cleanly.'
-                : 'Using Android? Sessions from Focus Shield sync here automatically with your account.'}
+              Setup {pilotCompletedCount}/3
             </span>
-          </div>
-        </motion.section>
-      )}
-
-      {/* ── CONTINUE YOUR JOURNEY ── */}
-      <motion.section variants={item} className="space-y-3">
-        <div className="flex items-center justify-between">
-          <h2 className="text-sm font-bold tracking-tight" style={{ color: 'var(--text-1)' }}>
-            Continue Your Journey
-          </h2>
-          <button
-            onClick={() => setCurrentPage('duel')}
-            className="text-xs font-semibold inline-flex items-center gap-1"
-            style={{ color: 'var(--accent)' }}
-          >
-            <Swords size={13} /> Challenge a Friend
-          </button>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          {/* Planner Card */}
-          <button
-            onClick={() => setCurrentPage('planner')}
-            className="card-hover group p-5 text-left flex flex-col justify-between gap-4 border-t-2"
-            style={{ borderTopColor: 'var(--accent)' }}
-          >
-            <div className="flex items-center justify-between">
-              <div
-                className="w-10 h-10 rounded-xl flex items-center justify-center"
-                style={{ background: 'var(--accent-subtle)', color: 'var(--accent)' }}
+            {!hasFirstFocus && (
+              <button type="button" onClick={handlePrimaryStart} className="font-semibold hover:underline" style={{ color: 'var(--text-1)' }}>
+                1. Complete 1 focus block
+              </button>
+            )}
+            {!isNotifGranted && (
+              <button
+                type="button"
+                onClick={async () => {
+                  if (!isNotifDenied) await askNotifPermission();
+                  else setCurrentPage('profile');
+                }}
+                className="font-semibold inline-flex items-center gap-1 hover:underline"
+                style={{ color: 'var(--text-1)' }}
               >
-                <Calendar size={19} />
-              </div>
-              <ArrowRight size={15} className="transition-transform group-hover:translate-x-0.5" style={{ color: 'var(--text-3)' }} />
-            </div>
-            <div>
-              <div className="text-sm font-bold" style={{ color: 'var(--text-1)' }}>
-                Daily Planner
-              </div>
-              <p className="text-xs mt-1" style={{ color: 'var(--text-2)' }}>
-                {todayTasks.length === 0
-                  ? 'Set your tasks and launch them into the timer'
-                  : `${todayTasks.filter((t) => !t.completed).length} remaining of ${todayTasks.length} today`}
-              </p>
-            </div>
-          </button>
-
-          {/* Mistake Vault Card */}
-          <button
-            onClick={() => setCurrentPage('mistake_book')}
-            className="card-hover group p-5 text-left flex flex-col justify-between gap-4 border-t-2"
-            style={{ borderTopColor: 'var(--color-warning)' }}
-          >
-            <div className="flex items-center justify-between">
-              <div
-                className="w-10 h-10 rounded-xl flex items-center justify-center"
-                style={{ background: 'rgba(217,119,6,0.12)', color: 'var(--color-warning)' }}
-              >
-                <BookMarked size={19} />
-              </div>
-              <ArrowRight size={15} className="transition-transform group-hover:translate-x-0.5" style={{ color: 'var(--text-3)' }} />
-            </div>
-            <div>
-              <div className="text-sm font-bold" style={{ color: 'var(--text-1)' }}>
-                Mistake Vault
-              </div>
-              <p className="text-xs mt-1" style={{ color: 'var(--text-2)' }}>
-                {dueMistakesCount > 0
-                  ? `${dueMistakesCount} mistake${dueMistakesCount > 1 ? 's' : ''} due for revision`
-                  : `${mistakes.length} logged · revision queue clear`}
-              </p>
-            </div>
-          </button>
-
-          {/* Attendance Card */}
-          <button
-            onClick={() => setCurrentPage('attendance')}
-            className="card-hover group p-5 text-left flex flex-col justify-between gap-4 border-t-2"
-            style={{ borderTopColor: 'var(--color-success)' }}
-          >
-            <div className="flex items-center justify-between">
-              <div
-                className="w-10 h-10 rounded-xl flex items-center justify-center"
-                style={{ background: 'rgba(5,150,105,0.12)', color: 'var(--color-success)' }}
-              >
-                <CalendarCheck size={19} />
-              </div>
-              <ArrowRight size={15} className="transition-transform group-hover:translate-x-0.5" style={{ color: 'var(--text-3)' }} />
-            </div>
-            <div>
-              <div className="text-sm font-bold" style={{ color: 'var(--text-1)' }}>
-                Attendance Intelligence
-              </div>
-              <p className="text-xs mt-1" style={{ color: 'var(--text-2)' }}>
-                {lowAttendanceSubjects > 0
-                  ? `${lowAttendanceSubjects} subject${lowAttendanceSubjects > 1 ? 's' : ''} below target`
-                  : subjects.length > 0
-                  ? `${subjects.length} subjects tracked · simulate what-if`
-                  : 'Track classes & simulate what-if margins'}
-              </p>
-            </div>
-          </button>
-        </div>
-      </motion.section>
-
-      {/* ── RECENT STUDY LOG (CALM & COMPACT) ── */}
-      {recentList.length > 0 && (
-        <motion.section variants={item} className="card p-5">
-          <div className="flex items-center justify-between mb-3.5">
-            <h3 className="text-sm font-bold" style={{ color: 'var(--text-1)' }}>
-              Recent Focus Blocks
-            </h3>
-            <button
-              onClick={() => setCurrentPage('insights')}
-              className="text-xs font-semibold inline-flex items-center gap-1"
-              style={{ color: 'var(--accent)' }}
-            >
-              View Analytics <ArrowRight size={12} />
-            </button>
+                <Bell size={12} style={{ color: 'var(--accent)' }} /> Enable reminders
+              </button>
+            )}
+            {!hasPlannedOrLogged && (
+              <button type="button" onClick={() => setCurrentPage('planner')} className="font-semibold hover:underline" style={{ color: 'var(--text-1)' }}>
+                Add a task
+              </button>
+            )}
           </div>
-          <div className="divide-y" style={{ borderColor: 'var(--border-subtle)' }}>
-            {recentList.map((s) => {
-              const isFocusShield = Boolean(s.session_type?.startsWith('Focus Shield'));
-              return (
-              <div key={s.id} className="py-2.5 flex items-center justify-between gap-3">
-                <div className="flex items-center gap-2.5 min-w-0">
-                  {isFocusShield ? (
-                    <Shield size={15} style={{ color: 'var(--accent)' }} className="shrink-0" />
-                  ) : (
-                    <CheckCircle2 size={15} style={{ color: 'var(--color-success)' }} className="shrink-0" />
-                  )}
-                  <div className="min-w-0">
-                    <div className="text-sm font-semibold truncate flex items-center gap-2" style={{ color: 'var(--text-1)' }}>
-                      <span className="truncate">
-                        {s.subject}
-                        {s.session_type && s.session_type.includes('·')
-                          ? ` — ${s.session_type.split('·').slice(1).join('·').trim()}`
-                          : ''}
-                      </span>
-                      {isFocusShield && (
-                        <span
-                          className="text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0"
-                          style={{ background: 'var(--accent-soft, rgba(49,46,129,0.1))', color: 'var(--accent)' }}
-                        >
-                          Focus Shield
-                        </span>
-                      )}
-                    </div>
-                    <div className="text-xs" style={{ color: 'var(--text-3)' }}>
-                      {new Date(s.created_at).toLocaleDateString([], { month: 'short', day: 'numeric' })} ·{' '}
-                      {new Date(s.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                    </div>
-                  </div>
-                </div>
-                <span className="text-xs font-bold tabular-nums px-2.5 py-1 rounded-full shrink-0" style={{ background: 'var(--surface-3)', color: 'var(--accent)' }}>
-                  {s.duration_minutes}m
-                </span>
-              </div>
-              );
-            })}
-          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setPilotDismissed(true);
+              try { localStorage.setItem('workflow_pilot_dismissed', '1'); } catch {}
+            }}
+            className="p-1 rounded-lg"
+            style={{ color: 'var(--text-3)' }}
+            aria-label="Dismiss setup strip"
+          >
+            <X size={14} />
+          </button>
         </motion.section>
       )}
 

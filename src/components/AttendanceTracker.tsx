@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useAttendanceStore } from '@/store/useAttendanceStore';
 import { useTimerStore } from '@/store/useTimerStore';
+import { ProgressRing } from '@/components/VisualRing';
 import {
   CalendarCheck,
   Plus,
@@ -24,6 +25,7 @@ export default function AttendanceTracker() {
   const { subjects, loading, fetchSubjects, addSubject, updateAttendance, deleteSubject } = useAttendanceStore();
 
   const [isAdding, setIsAdding] = useState(false);
+  const [activeTab, setActiveTab] = useState<'subjects' | 'simulator' | 'planner'>('subjects');
   const [newSubName, setNewSubName] = useState('');
   const [newSubTarget, setNewSubTarget] = useState(75);
 
@@ -110,15 +112,56 @@ export default function AttendanceTracker() {
       {/* Header */}
       <header className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pr-11 md:pr-0">
         <div>
-          <p className="section-eyebrow">Attendance Intelligence</p>
-          <h1 className="page-title mt-1">Attendance &amp; Margin Planner</h1>
+          <p className="section-eyebrow">Bunk Meter</p>
+          <h1 className="page-title mt-1">Attendance Intelligence</h1>
           <p className="page-subtitle">
-            Monitor subject thresholds, simulate upcoming skips, and stay safely above target.
+            Safe margins at a glance — see exactly how many classes you can skip or must attend.
           </p>
         </div>
+        <button
+          onClick={() => {
+            setActiveTab('subjects');
+            setIsAdding((prev) => !prev);
+          }}
+          className="btn-primary h-10 px-4 text-xs sm:text-sm shrink-0 self-start sm:self-auto"
+        >
+          <Plus size={15} />
+          <span>Add Subject</span>
+        </button>
       </header>
 
-      {/* SECTION 1: INSTANT CALCULATOR */}
+      {/* Clean View Switcher */}
+      <div
+        className="flex flex-wrap gap-1.5 p-1.5 rounded-2xl border w-fit"
+        style={{ background: 'var(--surface-2)', borderColor: 'var(--border-default)' }}
+      >
+        {[
+          { id: 'subjects' as const, label: `My Subjects (${displaySubjects.length})`, icon: CalendarCheck },
+          { id: 'simulator' as const, label: 'Calculator & What-If', icon: Calculator },
+          { id: 'planner' as const, label: 'Term Planner', icon: Calendar },
+        ].map((tab) => {
+          const active = activeTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setActiveTab(tab.id)}
+              className="flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all"
+              style={{
+                background: active ? 'var(--accent)' : 'transparent',
+                color: active ? '#fff' : 'var(--text-2)',
+              }}
+            >
+              <tab.icon size={14} />
+              <span>{tab.label}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* SECTION 1: INSTANT CALCULATOR & WHAT-IF */}
+      {activeTab === 'simulator' && (
+      <div className="space-y-5">
       <section className="card p-5 sm:p-6">
         <div className="flex flex-col lg:flex-row gap-6">
           <div className="flex-1">
@@ -292,30 +335,15 @@ export default function AttendanceTracker() {
           </div>
         </div>
       </section>
+      </div>
+      )}
 
       {/* SECTION 1.5: SMART SESSION PLANNER */}
-      <SmartSessionPlanner />
+      {activeTab === 'planner' && <SmartSessionPlanner />}
 
       {/* SECTION 2: SAVED SUBJECT TRACKER */}
+      {activeTab === 'subjects' && (
       <section className="space-y-4">
-        <div className="flex items-center justify-between gap-3">
-          <div>
-            <h2 className="text-base sm:text-lg font-bold" style={{ color: 'var(--text-1)' }}>
-              Subject Tracker
-            </h2>
-            <p className="text-xs sm:text-sm" style={{ color: 'var(--text-3)' }}>
-              Save and update individual classes with one tap.
-            </p>
-          </div>
-          <button
-            onClick={() => setIsAdding((prev) => !prev)}
-            className="btn-primary text-xs sm:text-sm shrink-0"
-            style={{ height: 40, padding: '0 16px' }}
-          >
-            <Plus size={16} />
-            <span>Add Subject</span>
-          </button>
-        </div>
 
         <AnimatePresence>
           {isAdding && (
@@ -418,40 +446,24 @@ export default function AttendanceTracker() {
                     </button>
                   </div>
 
-                  <div className="flex items-end justify-between mb-3">
-                    <div>
-                      <div
-                        className="text-3xl font-extrabold leading-none tabular-nums"
-                        style={{ color: isDanger ? 'var(--color-danger)' : 'var(--color-success)' }}
-                      >
-                        {currentPercent}%
-                      </div>
-                      <div className="text-xs mt-1.5 font-medium flex items-center gap-1" style={{ color: 'var(--text-3)' }}>
-                        <Target size={12} /> Target: {sub.target_percentage}%
-                      </div>
-                    </div>
-                    <div className="text-right">
-                      <div className="text-sm font-bold tabular-nums" style={{ color: 'var(--text-1)' }}>
-                        {sub.classes_attended} / {sub.classes_conducted}
-                      </div>
-                      <div className="text-[10px] uppercase tracking-wider font-semibold" style={{ color: 'var(--text-3)' }}>
-                        Attended
+                  <div className="flex items-center justify-between gap-3 mb-3.5">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <ProgressRing
+                        value={currentPercent}
+                        size={60}
+                        strokeWidth={6}
+                        color={isDanger ? 'var(--color-danger)' : 'var(--color-success)'}
+                        label={`${currentPercent}%`}
+                      />
+                      <div className="min-w-0">
+                        <div className="font-mono-stat text-sm font-bold" style={{ color: 'var(--text-1)' }}>
+                          {sub.classes_attended} / {sub.classes_conducted}
+                        </div>
+                        <div className="text-[11px] font-medium flex items-center gap-1 mt-0.5" style={{ color: 'var(--text-3)' }}>
+                          <Target size={11} /> Target {sub.target_percentage}%
+                        </div>
                       </div>
                     </div>
-                  </div>
-
-                  {/* Progress bar with target marker */}
-                  <div className="h-2 w-full rounded-full overflow-hidden mb-3.5 relative" style={{ background: 'var(--surface-4)' }}>
-                    <motion.div
-                      initial={{ width: 0 }}
-                      animate={{ width: `${currentPercent}%` }}
-                      className="h-full rounded-full"
-                      style={{ background: isDanger ? 'var(--color-danger)' : 'var(--color-success)' }}
-                    />
-                    <div
-                      className="absolute top-0 bottom-0 w-0.5 z-10"
-                      style={{ left: `${sub.target_percentage}%`, background: 'var(--text-2)' }}
-                    />
                   </div>
 
                   <div
@@ -505,6 +517,7 @@ export default function AttendanceTracker() {
           </div>
         )}
       </section>
+      )}
     </div>
   );
 }

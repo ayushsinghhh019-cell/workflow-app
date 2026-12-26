@@ -13,6 +13,7 @@ import {
 import { useTimerStore, getLocalDateStr } from '@/store/useTimerStore';
 import { useStreakStore } from '@/store/useStreakStore';
 import { useMistakeStore } from '@/store/useMistakeStore';
+import { ProgressRing, getSubjectColor } from '@/components/VisualRing';
 
 const stagger = {
   hidden: { opacity: 0 },
@@ -44,11 +45,22 @@ export default function AiInsights() {
     }
   }, [user, sessionsLoaded, fetchSessions, mistakes.length, fetchMistakes]);
 
-  const { weeklySessions, weeklyTotal, subjectData } = useMemo(() => {
-    const sevenDaysAgo = new Date();
-    sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
-    const cutoffStr = getLocalDateStr(sevenDaysAgo);
+  const { weeklySessions, weeklyTotal, subjectData, dailyBars, maxDayMins } = useMemo(() => {
+    const days: { dateStr: string; label: string; minutes: number }[] = [];
+    const dayMap: Record<string, number> = {};
+    for (let i = 6; i >= 0; i--) {
+      const d = new Date();
+      d.setDate(d.getDate() - i);
+      const ds = getLocalDateStr(d);
+      dayMap[ds] = 0;
+      days.push({
+        dateStr: ds,
+        label: d.toLocaleDateString('en-US', { weekday: 'short' }),
+        minutes: 0,
+      });
+    }
 
+    const cutoffStr = days[0].dateStr;
     const recent = sessions
       .filter((s) => getLocalDateStr(new Date(s.created_at)) >= cutoffStr)
       .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
@@ -58,7 +70,14 @@ export default function AiInsights() {
     const subjectMap: Record<string, number> = {};
     recent.forEach((session) => {
       subjectMap[session.subject] = (subjectMap[session.subject] || 0) + (session.duration_minutes || 0);
+      const ds = getLocalDateStr(new Date(session.created_at));
+      if (dayMap[ds] !== undefined) {
+        dayMap[ds] += session.duration_minutes || 0;
+      }
     });
+
+    const bars = days.map((d) => ({ ...d, minutes: dayMap[d.dateStr] || 0 }));
+    const maxM = Math.max(60, ...bars.map((b) => b.minutes));
 
     const sortedSubjects = Object.entries(subjectMap)
       .map(([subject, minutes]) => ({ subject, minutes }))
@@ -68,6 +87,8 @@ export default function AiInsights() {
       weeklySessions: recent,
       weeklyTotal: total,
       subjectData: sortedSubjects,
+      dailyBars: bars,
+      maxDayMins: maxM,
     };
   }, [sessions]);
 
@@ -167,18 +188,70 @@ export default function AiInsights() {
         ))}
       </motion.div>
 
-      {/* Insight Summary */}
-      <motion.div variants={fadeUp} className="card p-5 flex items-start gap-4">
-        <div className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0" style={{ background: 'var(--accent-subtle)', color: 'var(--accent)' }}>
-          <Brain size={20} />
+      {/* Weekly Activity Bar Chart + Insight */}
+      <motion.div variants={fadeUp} className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+        <div className="lg:col-span-2 card p-5 sm:p-6 flex flex-col justify-between gap-4">
+          <div className="flex items-center justify-between">
+            <span className="text-sm font-bold" style={{ color: 'var(--text-1)' }}>
+              7-Day Focus Rhythm
+            </span>
+            <span className="font-mono-stat text-xs font-semibold" style={{ color: 'var(--text-3)' }}>
+              {formatHours(weeklyTotal)} total
+            </span>
+          </div>
+          <div className="grid grid-cols-7 gap-2.5 items-end h-32 pt-4">
+            {dailyBars.map((bar, idx) => {
+              const hPct = bar.minutes > 0 ? Math.max(12, Math.round((bar.minutes / maxDayMins) * 100)) : 6;
+              const isToday = idx === dailyBars.length - 1;
+              return (
+                <div key={bar.dateStr} className="flex flex-col items-center gap-1.5 h-full justify-end">
+                  <span className="font-mono-stat text-[10px] font-semibold" style={{ color: bar.minutes > 0 ? 'var(--text-2)' : 'var(--text-3)' }}>
+                    {bar.minutes > 0 ? `${bar.minutes}m` : '·'}
+                  </span>
+                  <motion.div
+                    initial={{ height: 0 }}
+                    animate={{ height: `${hPct}%` }}
+                    transition={{ duration: 0.55, delay: idx * 0.04 }}
+                    className="w-full max-w-[32px] rounded-t-lg"
+                    style={{
+                      background: bar.minutes > 0 ? (isToday ? 'var(--accent-grad)' : 'var(--accent-subtle)') : 'var(--surface-3)',
+                      border: bar.minutes > 0 && !isToday ? '1px solid var(--border-default)' : 'none',
+                    }}
+                    title={`${bar.label}: ${bar.minutes}m`}
+                  />
+                  <span className={`text-[11px] font-semibold ${isToday ? 'font-bold' : ''}`} style={{ color: isToday ? 'var(--accent)' : 'var(--text-3)' }}>
+                    {bar.label}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
         </div>
-        <div>
-          <span className="text-[11px] font-bold uppercase tracking-wider" style={{ color: 'var(--accent)' }}>
-            Study Balance Insight
-          </span>
-          <p className="text-sm font-medium mt-1 leading-relaxed" style={{ color: 'var(--text-1)' }}>
-            {generateSummaryInsight()}
-          </p>
+
+        <div className="card-hero p-5 sm:p-6 flex flex-col justify-between gap-4">
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <span className="text-[11px] font-bold uppercase tracking-wider" style={{ color: 'var(--accent)' }}>
+                Mastery Balance
+              </span>
+              <p className="text-sm font-medium mt-1.5 leading-relaxed" style={{ color: 'var(--text-1)' }}>
+                {generateSummaryInsight()}
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-3 pt-2 border-t" style={{ borderColor: 'var(--border-subtle)' }}>
+            <ProgressRing
+              value={mistakes.length > 0 ? Math.round((masteredMistakes / mistakes.length) * 100) : 100}
+              size={54}
+              strokeWidth={5}
+              color="var(--color-success)"
+              label={mistakes.length > 0 ? `${Math.round((masteredMistakes / mistakes.length) * 100)}%` : '100%'}
+            />
+            <div className="text-xs">
+              <div className="font-bold" style={{ color: 'var(--text-1)' }}>Mistake Mastery</div>
+              <div style={{ color: 'var(--text-3)' }}>{masteredMistakes} of {mistakes.length} cleared</div>
+            </div>
+          </div>
         </div>
       </motion.div>
 

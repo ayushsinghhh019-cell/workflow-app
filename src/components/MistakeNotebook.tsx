@@ -5,6 +5,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { useMistakeStore, ERROR_REASON_MAP, generateAiGoldenRule, type MistakeLog } from '@/store/useMistakeStore';
 import { useTimerStore } from '@/store/useTimerStore';
 import type { PageId } from '@/components/Sidebar';
+import { ProgressRing } from '@/components/VisualRing';
 import {
   BookMarked,
   Plus,
@@ -183,12 +184,22 @@ export default function MistakeNotebook({
     <div className="page-shell space-y-6">
       {/* Header */}
       <header className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pr-11 md:pr-0">
-        <div>
-          <p className="section-eyebrow">Mistake Vault</p>
-          <h1 className="page-title mt-1">Turn Errors into Mastery</h1>
-          <p className="page-subtitle">
-            Log mock-test mistakes once — automatic spaced repetition schedules every revision (`1d → 3d → 7d → 14d → 30d`).
-          </p>
+        <div className="flex items-center gap-4">
+          <ProgressRing
+            value={totalMistakes > 0 ? Math.round((masteredCount / totalMistakes) * 100) : 100}
+            size={62}
+            strokeWidth={6}
+            color="var(--color-success)"
+            label={totalMistakes > 0 ? `${Math.round((masteredCount / totalMistakes) * 100)}%` : '0%'}
+            sublabel="Mastery"
+          />
+          <div>
+            <p className="section-eyebrow">Mistake Vault</p>
+            <h1 className="page-title mt-1">Turn Errors into Mastery</h1>
+            <p className="page-subtitle font-mono-stat text-xs">
+              {totalMistakes} logged · {revisionQueue.length} due today · Spaced repetition
+            </p>
+          </div>
         </div>
 
         <div className="flex items-center gap-2 shrink-0">

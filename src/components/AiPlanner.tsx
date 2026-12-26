@@ -16,6 +16,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { useTimerStore } from '@/store/useTimerStore';
+import { getSubjectColor } from '@/components/VisualRing';
 import { supabase } from '@/lib/supabase';
 import type { PageId } from '@/components/Sidebar';
 
@@ -342,9 +343,10 @@ export default function AiPlanner({
                 onClick={() => setSelectedDate(date)}
                 className="flex flex-col items-center justify-center w-14 h-16 rounded-xl shrink-0 transition-all border"
                 style={{
-                  background: isSelected ? 'var(--accent)' : 'var(--surface-2)',
+                  background: isSelected ? 'var(--accent-grad)' : 'var(--surface-2)',
                   color: isSelected ? '#ffffff' : 'var(--text-2)',
-                  borderColor: isSelected ? 'var(--accent)' : 'var(--border-default)',
+                  borderColor: isSelected ? 'transparent' : 'var(--border-default)',
+                  boxShadow: isSelected ? '0 4px 14px var(--accent-glow)' : 'var(--shadow-sm)',
                 }}
               >
                 <span className="text-[10px] uppercase font-bold tracking-wider opacity-80">
@@ -488,8 +490,12 @@ export default function AiPlanner({
                             {task.title}
                           </div>
                           {meta && (
-                            <div className="text-[11px] mt-0.5" style={{ color: 'var(--text-3)' }}>
-                              {meta.subject} · {meta.minutes}m block
+                            <div className="text-[11px] mt-1 flex items-center gap-2" style={{ color: 'var(--text-3)' }}>
+                              <span className="inline-flex items-center gap-1 font-medium" style={{ color: 'var(--text-2)' }}>
+                                <span className="w-1.5 h-1.5 rounded-full" style={{ background: getSubjectColor(meta.subject) }} />
+                                {meta.subject}
+                              </span>
+                              <span className="font-mono-stat px-1.5 py-0.5 rounded bg-[var(--surface-3)]">{meta.minutes}m</span>
                             </div>
                           )}
                         </div>

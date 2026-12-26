@@ -64,134 +64,194 @@ export default function Leaderboard() {
   }, []);
 
   const getRankIcon = (index: number) => {
-    if (index === 0) return <Crown size={24} className="text-yellow-400 drop-shadow-[0_0_10px_rgba(250,204,21,0.8)]" />;
-    if (index === 1) return <Medal size={24} className="text-slate-400 drop-shadow-[0_0_10px_rgba(148,163,184,0.45)]" />;
-    if (index === 2) return <Medal size={24} className="text-amber-600 drop-shadow-[0_0_10px_rgba(217,119,6,0.5)]" />;
+    if (index === 0) return <Crown size={20} style={{ color: '#eab308' }} />;
+    if (index === 1) return <Medal size={20} style={{ color: '#94a3b8' }} />;
+    if (index === 2) return <Medal size={20} style={{ color: '#d97706' }} />;
     return (
-      <span className="text-lg font-bold w-6 text-center" style={{ color: 'var(--text-3)' }}>
+      <span className="font-mono-stat text-sm font-bold w-6 text-center" style={{ color: 'var(--text-3)' }}>
         {index + 1}
       </span>
     );
   };
 
-  const getRankStyle = (index: number) => {
-    if (index === 0) return 'border-yellow-400/50 bg-yellow-400/10 shadow-[0_0_20px_rgba(250,204,21,0.15)]';
-    if (index === 1) return 'border-slate-300/60 bg-slate-300/10';
-    if (index === 2) return 'border-amber-600/50 bg-amber-600/10';
-    return 'border-white/5 bg-white/5 hover:bg-white/10';
-  };
+  const podium = users.slice(0, 3);
+  const runnersUp = users.slice(3);
 
   return (
-    <div className="p-4 sm:p-6 md:p-8 max-w-4xl mx-auto w-full">
-      <div className="mb-8 md:mb-10 text-center relative">
-        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-32 h-32 bg-purple-500/20 rounded-full blur-[40px] pointer-events-none"></div>
-        <motion.div
-          initial={{ scale: 0 }}
-          animate={{ scale: 1 }}
-          transition={{ type: 'spring', stiffness: 200, damping: 15 }}
-          className="inline-flex items-center justify-center w-14 h-14 md:w-16 md:h-16 rounded-2xl bg-gradient-to-br from-purple-500 to-cyan-500 mb-4 md:mb-6 shadow-glow-md"
+    <div className="page-shell space-y-6">
+      <header className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pr-11 md:pr-0">
+        <div>
+          <p className="section-eyebrow">Community Standings</p>
+          <h1 className="page-title mt-1">Global Leaderboard</h1>
+          <p className="page-subtitle">Earn 1 XP per focused minute and keep your streak alive.</p>
+        </div>
+        <div
+          className="inline-flex items-center gap-2 px-3.5 py-2 rounded-2xl border text-xs font-bold self-start sm:self-auto"
+          style={{ background: 'var(--surface-2)', borderColor: 'var(--border-default)', color: 'var(--text-1)' }}
         >
-          <Trophy size={28} style={{ color: '#FFFFFF' }} />
-        </motion.div>
-        <motion.h1 
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="text-3xl md:text-4xl font-extrabold tracking-tight mb-2 md:mb-3"
-          style={{ color: 'var(--text-1)' }}
-        >
-          Global Arena
-        </motion.h1>
-        <motion.p 
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          transition={{ delay: 0.1 }}
-          className="text-sm md:text-lg max-w-lg mx-auto"
-          style={{ color: 'var(--text-2)' }}
-        >
-          Compete with students worldwide. Turn your focus into XP and climb the ranks.
-        </motion.p>
-      </div>
+          <Trophy size={15} style={{ color: 'var(--color-warning)' }} />
+          Top {users.length} Scholars
+        </div>
+      </header>
 
       {loading ? (
-        <div className="flex justify-center items-center h-64">
-          <div className="w-8 h-8 border-4 border-purple-500 border-t-transparent rounded-full animate-spin"></div>
+        <div className="space-y-3">
+          {[1, 2, 3, 4].map((i) => (
+            <div key={i} className="h-20 rounded-2xl skeleton" />
+          ))}
         </div>
       ) : (
-        <motion.div 
-          variants={containerVariants}
-          initial="hidden"
-          animate="visible"
-          className="flex flex-col gap-3"
-        >
-          {users.map((user, index) => {
-            const isCurrentUser = currentUser?.id === user.id;
-            
-            return (
-              <motion.div
-                key={user.id}
-                variants={itemVariants}
-                className={`relative flex items-center p-3 sm:p-4 rounded-2xl border transition-all duration-300 ${getRankStyle(index)} ${isCurrentUser ? 'ring-2 ring-purple-500/50' : ''}`}
-              >
-                {/* Rank */}
-                <div className="w-8 sm:w-12 flex justify-center shrink-0">
-                  {getRankIcon(index)}
-                </div>
-
-                {/* Avatar */}
-                <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-full bg-dark-800 border-2 border-white/10 flex items-center justify-center text-base sm:text-lg font-bold shrink-0 mx-2.5 sm:mx-4 overflow-hidden">
-                  {user.avatar_url ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img src={user.avatar_url} alt={user.full_name} className="w-full h-full object-cover" />
-                  ) : (
-                    <span className="text-white/70">{user.full_name?.charAt(0).toUpperCase() || 'S'}</span>
-                  )}
-                </div>
-
-                {/* Info */}
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-2">
-                    <h3 className="font-bold truncate text-sm sm:text-lg" style={{ color: 'var(--text-1)' }}>
-                      {user.full_name || 'Anonymous Scholar'}
-                    </h3>
-                    {isCurrentUser && (
-                      <span className="text-[10px] uppercase tracking-wider font-bold bg-purple-500/20 text-purple-400 px-2 py-0.5 rounded-full shrink-0">
-                        You
+        <div className="space-y-5">
+          {/* Top-3 Visual Podium */}
+          {podium.length > 0 && (
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              {podium.map((user, idx) => {
+                const isCurrentUser = currentUser?.id === user.id;
+                const medalColors = ['#eab308', '#94a3b8', '#d97706'];
+                return (
+                  <motion.div
+                    key={user.id}
+                    initial={{ opacity: 0, y: 12 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ delay: idx * 0.06 }}
+                    className={`p-5 flex flex-col justify-between gap-4 border-t-2 ${idx === 0 ? 'card-hero' : 'card'}`}
+                    style={{
+                      borderTopColor: medalColors[idx],
+                      boxShadow: isCurrentUser ? '0 0 0 2px var(--accent)' : undefined,
+                    }}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span
+                        className="font-mono-stat text-[11px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full"
+                        style={{ background: 'var(--surface-3)', color: medalColors[idx] }}
+                      >
+                        #{idx + 1} Rank
                       </span>
-                    )}
-                  </div>
-                  <div className="flex items-center gap-3 text-xs sm:text-sm mt-0.5 sm:mt-1">
-                    <span className="flex items-center gap-1 text-cyan-500 font-medium">
-                      <Star size={13} /> Level {user.level || 1}
-                    </span>
-                    {user.current_streak > 0 && (
-                      <span className="flex items-center gap-1 text-amber-500 font-medium">
-                        <Flame size={13} /> {user.current_streak} Day{user.current_streak > 1 ? 's' : ''}
+                      {getRankIcon(idx)}
+                    </div>
+
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div
+                        className="w-11 h-11 rounded-2xl flex items-center justify-center text-base font-bold shrink-0 overflow-hidden border"
+                        style={{ background: 'var(--accent-subtle)', borderColor: 'var(--border-default)', color: 'var(--accent)' }}
+                      >
+                        {user.avatar_url ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img src={user.avatar_url} alt={user.full_name} className="w-full h-full object-cover" />
+                        ) : (
+                          user.full_name?.charAt(0).toUpperCase() || 'S'
+                        )}
+                      </div>
+                      <div className="min-w-0">
+                        <div className="text-sm font-bold truncate flex items-center gap-1.5" style={{ color: 'var(--text-1)' }}>
+                          <span className="truncate">{user.full_name || 'Scholar'}</span>
+                          {isCurrentUser && (
+                            <span
+                              className="text-[9px] font-bold uppercase px-1.5 py-0.5 rounded-full shrink-0"
+                              style={{ background: 'var(--accent)', color: '#fff' }}
+                            >
+                              You
+                            </span>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-2.5 text-[11px] mt-0.5 font-mono-stat" style={{ color: 'var(--text-2)' }}>
+                          <span className="inline-flex items-center gap-1">
+                            <Star size={11} style={{ color: 'var(--accent)' }} /> L{user.level || 1}
+                          </span>
+                          {user.current_streak > 0 && (
+                            <span className="inline-flex items-center gap-1" style={{ color: 'var(--color-warning)' }}>
+                              <Flame size={11} /> {user.current_streak}d
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="pt-3 border-t flex items-baseline justify-between" style={{ borderColor: 'var(--border-subtle)' }}>
+                      <span className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: 'var(--text-3)' }}>
+                        Total XP
                       </span>
-                    )}
-                  </div>
-                </div>
-
-                {/* XP */}
-                <div className="text-right shrink-0 ml-2 sm:ml-4">
-                  <div className="text-lg sm:text-2xl font-black text-transparent bg-clip-text bg-gradient-to-r from-purple-500 to-cyan-500 tabular-nums">
-                    {user.xp?.toLocaleString() || 0}
-                  </div>
-                  <div className="text-[10px] sm:text-xs font-medium uppercase tracking-wider" style={{ color: 'var(--text-3)' }}>
-                    XP
-                  </div>
-                </div>
-              </motion.div>
-            );
-          })}
-
-          {users.length === 0 && (
-            <div className="text-center p-12 glass-card">
-              <Trophy size={48} className="mx-auto mb-4 opacity-30" style={{ color: 'var(--text-2)' }} />
-              <h3 className="text-xl font-bold mb-2" style={{ color: 'var(--text-1)' }}>The Arena is Empty</h3>
-              <p style={{ color: 'var(--text-2)' }}>Be the first to start a focus session and claim the #1 spot!</p>
+                      <span className="font-mono-stat text-xl font-black" style={{ color: 'var(--accent)' }}>
+                        {user.xp?.toLocaleString() || 0}
+                      </span>
+                    </div>
+                  </motion.div>
+                );
+              })}
             </div>
           )}
-        </motion.div>
+
+          {/* Runners-Up List */}
+          {runnersUp.length > 0 && (
+            <motion.div
+              variants={containerVariants}
+              initial="hidden"
+              animate="visible"
+              className="card divide-y"
+              style={{ borderColor: 'var(--border-default)' }}
+            >
+              {runnersUp.map((user, i) => {
+                const index = i + 3;
+                const isCurrentUser = currentUser?.id === user.id;
+                return (
+                  <motion.div
+                    key={user.id}
+                    variants={itemVariants}
+                    className="flex items-center px-4 sm:px-5 py-3.5 gap-3 sm:gap-4"
+                    style={{
+                      background: isCurrentUser ? 'var(--accent-subtle)' : 'transparent',
+                      borderColor: 'var(--border-subtle)',
+                    }}
+                  >
+                    <div className="w-7 flex justify-center shrink-0">{getRankIcon(index)}</div>
+                    <div
+                      className="w-9 h-9 rounded-xl flex items-center justify-center text-sm font-bold shrink-0 overflow-hidden border"
+                      style={{ background: 'var(--surface-3)', borderColor: 'var(--border-default)', color: 'var(--text-1)' }}
+                    >
+                      {user.avatar_url ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img src={user.avatar_url} alt={user.full_name} className="w-full h-full object-cover" />
+                      ) : (
+                        user.full_name?.charAt(0).toUpperCase() || 'S'
+                      )}
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center gap-2">
+                        <h3 className="font-semibold truncate text-sm" style={{ color: 'var(--text-1)' }}>
+                          {user.full_name || 'Scholar'}
+                        </h3>
+                        {isCurrentUser && (
+                          <span
+                            className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full shrink-0"
+                            style={{ background: 'var(--accent)', color: '#fff' }}
+                          >
+                            You
+                          </span>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-3 text-[11px] font-mono-stat mt-0.5" style={{ color: 'var(--text-3)' }}>
+                        <span>Level {user.level || 1}</span>
+                        {user.current_streak > 0 && (
+                          <span className="inline-flex items-center gap-1" style={{ color: 'var(--color-warning)' }}>
+                            <Flame size={11} /> {user.current_streak}d
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                    <div className="text-right shrink-0 font-mono-stat">
+                      <div className="text-base font-bold" style={{ color: 'var(--accent)' }}>
+                        {user.xp?.toLocaleString() || 0}
+                      </div>
+                      <div className="text-[10px] uppercase tracking-wider" style={{ color: 'var(--text-3)' }}>
+                        XP
+                      </div>
+                    </div>
+                  </motion.div>
+                );
+              })}
+            </motion.div>
+          )}
+        </div>
       )}
     </div>
   );

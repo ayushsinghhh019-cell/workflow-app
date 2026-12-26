@@ -24,6 +24,7 @@ import {
 } from 'lucide-react';
 import { useTimerStore } from '@/store/useTimerStore';
 import { useNotifications } from '@/hooks/useNotifications';
+import { ProgressRing } from '@/components/VisualRing';
 import { supabase } from '@/lib/supabase';
 import { getAuthedJsonHeaders } from '@/lib/auth-headers';
 import confetti from 'canvas-confetti';
@@ -39,6 +40,7 @@ export default function Profile() {
   const [prevLevel, setPrevLevel] = useState(level);
   const [fullName, setFullName] = useState('');
   const [isEditingName, setIsEditingName] = useState(false);
+  const [profileTab, setProfileTab] = useState<'achievements' | 'reminders' | 'account'>('achievements');
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const { showNotification } = useTimerStore();
@@ -203,100 +205,148 @@ export default function Profile() {
   const totalStudyTimeString = totalStudyHours > 0 ? `${totalStudyHours}h ${remainingStudyMins}m` : `${remainingStudyMins}m`;
 
   return (
-    <div className="p-4 md:p-8 max-w-5xl mx-auto w-full pb-24 md:pb-8">
-      {/* Header */}
-      <div className="glass-card p-6 md:p-8 mb-8 flex flex-col md:flex-row items-center gap-6 md:gap-8 relative overflow-hidden">
-        <div className="absolute top-0 right-0 w-64 h-64 bg-blue-500/10 rounded-full blur-3xl pointer-events-none"></div>
-        <div className="w-20 h-20 md:w-24 md:h-24 rounded-full bg-gradient-to-br from-purple-500 to-cyan-500 flex items-center justify-center text-3xl font-bold text-white shadow-glow-md border-4 border-dark-950 relative z-10 shrink-0">
-          {fullName ? fullName.charAt(0).toUpperCase() : user?.email?.charAt(0).toUpperCase() || 'W'}
-        </div>
-        <div className="flex-1 text-center md:text-left">
-          {isEditingName ? (
-            <input 
-              autoFocus
-              type="text" 
-              value={fullName}
-              onChange={(e) => setFullName(e.target.value)}
-              onBlur={handleNameSave}
-              onKeyDown={(e) => e.key === 'Enter' && handleNameSave()}
-              className="text-2xl md:text-3xl font-bold text-white mb-2 bg-transparent border-b border-purple-500 outline-none w-full max-w-xs px-1 text-center md:text-left"
-            />
-          ) : (
-            <h1 
-              onClick={() => setIsEditingName(true)} 
-              className="text-2xl md:text-3xl font-bold text-white mb-2 cursor-pointer hover:text-white/80 transition-colors flex items-center justify-center md:justify-start gap-2"
-              title="Click to edit name"
-            >
-              {fullName || user?.email || 'Scholar'}
-            </h1>
-          )}
-          <div className="flex items-center justify-center md:justify-start gap-4 text-xs md:text-sm text-purple-400 mb-4 font-semibold">
-            <span className="flex items-center gap-1"><Trophy size={16} /> Level {level} Scholar</span>
-            <span className="text-white/40">|</span>
-            <span className="text-cyan-400">{xp} Total XP</span>
+    <div className="page-shell space-y-6">
+      <header className="pr-11 md:pr-0">
+        <p className="section-eyebrow">Profile &amp; Preferences</p>
+        <h1 className="page-title mt-1">Scholar Identity</h1>
+      </header>
+
+      {/* Hero Profile Card */}
+      <div className="card-hero p-6 sm:p-7 flex flex-col sm:flex-row sm:items-center justify-between gap-6">
+        <div className="flex items-center gap-4 min-w-0">
+          <div
+            className="w-16 h-16 sm:w-20 sm:h-20 rounded-3xl flex items-center justify-center text-2xl sm:text-3xl font-bold text-white shrink-0 shadow-md"
+            style={{ background: 'var(--accent-grad)' }}
+          >
+            {fullName ? fullName.charAt(0).toUpperCase() : user?.email?.charAt(0).toUpperCase() || 'S'}
           </div>
-          
-          {/* XP Progress Bar */}
-          <div className="w-full max-w-md mx-auto md:mx-0">
-            <div className="flex justify-between text-xs text-white/50 mb-1">
-              <span>Level {level}</span>
-              <span>Level {level + 1}</span>
-            </div>
-            <div className="h-3 w-full bg-dark-900 rounded-full overflow-hidden border border-white/5 relative">
-              <motion.div 
-                className="absolute top-0 left-0 h-full bg-gradient-to-r from-purple-500 to-cyan-500"
-                initial={{ width: 0 }}
-                animate={{ width: `${progressPercent}%` }}
-                transition={{ duration: 1, delay: 0.2 }}
+          <div className="min-w-0">
+            {isEditingName ? (
+              <input
+                autoFocus
+                type="text"
+                value={fullName}
+                onChange={(e) => setFullName(e.target.value)}
+                onBlur={handleNameSave}
+                onKeyDown={(e) => e.key === 'Enter' && handleNameSave()}
+                className="font-display text-2xl font-bold bg-transparent border-b outline-none w-full max-w-xs px-1"
+                style={{ color: 'var(--text-1)', borderColor: 'var(--accent)' }}
               />
+            ) : (
+              <h2
+                onClick={() => setIsEditingName(true)}
+                className="font-display text-2xl sm:text-3xl font-bold cursor-pointer truncate hover:opacity-80"
+                style={{ color: 'var(--text-1)' }}
+                title="Click to edit display name"
+              >
+                {fullName || user?.email || 'Scholar'}
+              </h2>
+            )}
+            <p className="text-xs font-mono-stat mt-1" style={{ color: 'var(--text-2)' }}>
+              {user?.email} · Click name to edit
+            </p>
+            <div className="flex flex-wrap items-center gap-2 mt-3">
+              <span
+                className="font-mono-stat text-xs font-bold px-2.5 py-1 rounded-full border inline-flex items-center gap-1"
+                style={{ background: 'var(--surface-1)', borderColor: 'var(--border-default)', color: 'var(--accent)' }}
+              >
+                <Trophy size={12} /> Level {level}
+              </span>
+              <span
+                className="font-mono-stat text-xs font-bold px-2.5 py-1 rounded-full border inline-flex items-center gap-1"
+                style={{ background: 'var(--surface-1)', borderColor: 'var(--border-default)', color: 'var(--text-1)' }}
+              >
+                <Clock size={12} style={{ color: 'var(--accent)' }} /> {totalStudyTimeString}
+              </span>
+              <span
+                className="font-mono-stat text-xs font-bold px-2.5 py-1 rounded-full border inline-flex items-center gap-1"
+                style={{ background: 'var(--surface-1)', borderColor: 'var(--border-default)', color: 'var(--color-warning)' }}
+              >
+                <Flame size={12} /> {currentStreak}d (Best {longestStreak}d)
+              </span>
             </div>
-            <div className="text-right text-xs text-white/40 mt-1">{nextLevelXP - xp} XP to next level</div>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-4 shrink-0 self-start sm:self-center">
+          <ProgressRing
+            value={Math.round(progressPercent)}
+            size={84}
+            strokeWidth={7}
+            color="var(--accent-light)"
+            label={`${Math.round(progressPercent)}%`}
+            sublabel={`L${level + 1}`}
+          />
+          <div className="text-xs font-mono-stat">
+            <div className="font-bold" style={{ color: 'var(--text-1)' }}>{xp} XP</div>
+            <div style={{ color: 'var(--text-3)' }}>{Math.max(0, nextLevelXP - xp)} to L{level + 1}</div>
           </div>
         </div>
       </div>
 
-      {/* Stat Cards */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4 md:gap-6 mb-8">
+      {/* Section Navigation Pills */}
+      <div
+        className="flex flex-wrap gap-1.5 p-1.5 rounded-2xl border w-fit"
+        style={{ background: 'var(--surface-2)', borderColor: 'var(--border-default)' }}
+      >
         {[
-          { label: 'Total Study Time', value: totalStudyTimeString, icon: Clock, color: xp > 0 ? 'text-cyan-400' : 'text-white/30' },
-          { label: 'Current Streak', value: `${currentStreak} day${currentStreak !== 1 ? 's' : ''}`, icon: Flame, color: currentStreak > 0 ? 'text-amber-500' : 'text-white/30' },
-          { label: 'Longest Streak', value: `${longestStreak} day${longestStreak !== 1 ? 's' : ''}`, icon: Calendar, color: longestStreak > 0 ? 'text-purple-400' : 'text-white/30' },
-          { label: 'Focus Level', value: `Lvl ${level}`, icon: Trophy, color: 'text-purple-400' },
-        ].map((stat, i) => (
-          <motion.div key={i} initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.1 }} className="glass-card p-4 md:p-6 flex flex-col justify-center items-center text-center">
-            <stat.icon size={22} className={`${stat.color} mb-2`} />
-            <div className="text-xl md:text-2xl font-bold text-white mb-1">{stat.value}</div>
-            <div className="text-[10px] md:text-xs text-white/40 uppercase tracking-wider">{stat.label}</div>
-          </motion.div>
-        ))}
+          { id: 'achievements' as const, label: 'Achievements', icon: Trophy },
+          { id: 'reminders' as const, label: 'Notifications', icon: Bell },
+          { id: 'account' as const, label: 'Settings & Legal', icon: Settings },
+        ].map((tab) => {
+          const active = profileTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setProfileTab(tab.id)}
+              className="flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all"
+              style={{
+                background: active ? 'var(--accent)' : 'transparent',
+                color: active ? '#fff' : 'var(--text-2)',
+              }}
+            >
+              <tab.icon size={14} />
+              <span>{tab.label}</span>
+            </button>
+          );
+        })}
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-        <div className="md:col-span-2 space-y-6">
-          {/* Achievements */}
-          <div className="glass-card p-6">
-            <h2 className="text-xl font-bold text-white mb-6">Achievements</h2>
-            <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
-              {[
-                { title: 'Consistency King', desc: '7-day streak', icon: '🔥', locked: currentStreak < 7 },
-                { title: 'Focus Scholar', desc: 'Reach Level 2', icon: '🎓', locked: level < 2 },
-                { title: 'Century Milestone', desc: 'Earn 100+ XP', icon: '💯', locked: xp < 100 },
-                { title: 'Early Bird', desc: 'Start a morning session', icon: '🌅', locked: xp < 25 },
-                { title: 'Zen Master', desc: 'Zero penalty session', icon: '🧘‍♂️', locked: xp < 50 },
-                { title: 'Grandmaster', desc: 'Reach Level 5', icon: '👑', locked: level < 5 },
-              ].map((badge, i) => (
-                <div key={i} className={`p-4 rounded-xl border ${badge.locked ? 'bg-white/5 border-white/5 opacity-50' : 'bg-white/5 border-purple-500/30 shadow-[0_0_15px_rgba(124,58,237,0.15)]'} transition-colors flex flex-col items-center text-center relative`}>
-                  {badge.locked && <Lock size={14} className="absolute top-2 right-2 text-white/30" />}
-                  <div className={`text-3xl mb-2 ${badge.locked ? 'grayscale opacity-50' : ''}`}>{badge.icon}</div>
-                  <div className="font-semibold text-white text-sm mb-1">{badge.title}</div>
-                  <div className="text-xs text-white/40">{badge.desc}</div>
-                </div>
-              ))}
-            </div>
+      {/* TAB 1: ACHIEVEMENTS */}
+      {profileTab === 'achievements' && (
+        <div className="card p-6">
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3.5">
+            {[
+              { title: 'Consistency King', desc: '7-day streak', icon: '🔥', locked: currentStreak < 7 },
+              { title: 'Focus Scholar', desc: 'Reach Level 2', icon: '🎓', locked: level < 2 },
+              { title: 'Century Milestone', desc: 'Earn 100+ XP', icon: '💯', locked: xp < 100 },
+              { title: 'Early Bird', desc: '25m+ focused', icon: '🌅', locked: xp < 25 },
+              { title: 'Zen Master', desc: '50m+ focused', icon: '🧘', locked: xp < 50 },
+              { title: 'Grandmaster', desc: 'Reach Level 5', icon: '👑', locked: level < 5 },
+            ].map((badge, i) => (
+              <div
+                key={i}
+                className="p-4 rounded-2xl border flex flex-col items-center text-center relative transition-colors"
+                style={{
+                  background: badge.locked ? 'var(--surface-1)' : 'var(--accent-subtle)',
+                  borderColor: badge.locked ? 'var(--border-subtle)' : 'var(--accent)',
+                  opacity: badge.locked ? 0.55 : 1,
+                }}
+              >
+                {badge.locked && <Lock size={13} className="absolute top-2.5 right-2.5" style={{ color: 'var(--text-3)' }} />}
+                <div className={`text-2xl mb-2 ${badge.locked ? 'grayscale' : ''}`}>{badge.icon}</div>
+                <div className="font-bold text-sm" style={{ color: 'var(--text-1)' }}>{badge.title}</div>
+                <div className="text-xs mt-0.5" style={{ color: 'var(--text-3)' }}>{badge.desc}</div>
+              </div>
+            ))}
           </div>
+        </div>
+      )}
 
-          {/* Notification Settings */}
-          <div className="glass-card p-6 space-y-5">
+      {/* TAB 2: NOTIFICATIONS */}
+      {profileTab === 'reminders' && (
+        <div className="card p-6 space-y-5">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-3">
                 <div
@@ -310,11 +360,11 @@ export default function Profile() {
                   )}
                 </div>
                 <div>
-                  <h2 className="text-lg font-bold" style={{ color: 'var(--text-1)' }}>
+                  <h2 className="text-base font-bold" style={{ color: 'var(--text-1)' }}>
                     Notifications &amp; Study Reminders
                   </h2>
                   <p className="text-xs" style={{ color: 'var(--text-3)' }}>
-                    Manage timer completion alerts and daily study check-ins
+                    Timer alerts and daily check-ins
                   </p>
                 </div>
               </div>
@@ -519,85 +569,93 @@ export default function Profile() {
               )}
             </div>
           </div>
+      )}
+
+      {/* TAB 3: ACCOUNT & LEGAL */}
+      {profileTab === 'account' && (
+        <div className="card p-6 space-y-3 max-w-xl">
+          <h2 className="text-base font-bold mb-1" style={{ color: 'var(--text-1)' }}>Settings &amp; Legal</h2>
+          <Link
+            href="/privacy"
+            className="w-full p-3.5 rounded-xl border flex items-center justify-between transition-colors text-sm font-medium"
+            style={{ background: 'var(--surface-1)', borderColor: 'var(--border-default)', color: 'var(--text-1)' }}
+          >
+            <span className="flex items-center gap-3">
+              <Shield size={16} style={{ color: 'var(--accent)' }} />
+              Privacy Policy
+            </span>
+            <span className="text-xs" style={{ color: 'var(--text-3)' }}>View →</span>
+          </Link>
+
+          <Link
+            href="/terms"
+            className="w-full p-3.5 rounded-xl border flex items-center justify-between transition-colors text-sm font-medium"
+            style={{ background: 'var(--surface-1)', borderColor: 'var(--border-default)', color: 'var(--text-1)' }}
+          >
+            <span className="flex items-center gap-3">
+              <FileText size={16} style={{ color: 'var(--color-info)' }} />
+              Terms of Service
+            </span>
+            <span className="text-xs" style={{ color: 'var(--text-3)' }}>View →</span>
+          </Link>
+
+          <div className="h-px w-full my-2" style={{ background: 'var(--border-subtle)' }} />
+
+          <button
+            onClick={() => setShowDeleteModal(true)}
+            className="w-full p-3.5 rounded-xl border text-left flex items-center gap-3 transition-colors text-sm font-semibold"
+            style={{ background: 'rgba(220,38,38,0.06)', borderColor: 'rgba(220,38,38,0.25)', color: 'var(--color-danger)' }}
+          >
+            <Trash2 size={16} />
+            Delete Account &amp; Data
+          </button>
+
+          <button
+            onClick={handleSignOut}
+            className="w-full p-3.5 rounded-xl border text-left flex items-center gap-3 transition-colors text-sm font-semibold"
+            style={{ background: 'var(--surface-1)', borderColor: 'var(--border-default)', color: 'var(--text-1)' }}
+          >
+            <LogOut size={16} />
+            Sign Out
+          </button>
         </div>
-
-        {/* Settings & Legal / Compliance */}
-        <div className="glass-card p-6 h-fit space-y-4">
-          <h2 className="text-xl font-bold text-white">Settings & Legal</h2>
-          <div className="space-y-2">
-            <Link 
-              href="/privacy" 
-              className="w-full p-3.5 rounded-xl bg-white/5 border border-white/5 hover:bg-white/10 text-left flex items-center justify-between transition-colors text-white/80 text-sm group"
-            >
-              <span className="flex items-center gap-3">
-                <Shield size={16} className="text-purple-400" />
-                Privacy Policy
-              </span>
-              <span className="text-xs text-white/40 group-hover:text-white">View</span>
-            </Link>
-
-            <Link 
-              href="/terms" 
-              className="w-full p-3.5 rounded-xl bg-white/5 border border-white/5 hover:bg-white/10 text-left flex items-center justify-between transition-colors text-white/80 text-sm group"
-            >
-              <span className="flex items-center gap-3">
-                <FileText size={16} className="text-cyan-400" />
-                Terms of Service
-              </span>
-              <span className="text-xs text-white/40 group-hover:text-white">View</span>
-            </Link>
-
-            <div className="h-px w-full bg-white/10 my-3"></div>
-
-            {/* Google Play Required: Account & Data Deletion */}
-            <button 
-              onClick={() => setShowDeleteModal(true)}
-              className="w-full p-3.5 rounded-xl bg-red-500/5 border border-red-500/20 hover:bg-red-500/10 text-left flex items-center gap-3 transition-colors text-red-300 text-sm"
-            >
-              <Trash2 size={16} className="text-red-400" />
-              Delete Account & Data
-            </button>
-
-            <button 
-              onClick={handleSignOut} 
-              className="w-full p-3.5 rounded-xl bg-white/5 border border-white/10 hover:bg-white/10 text-left flex items-center gap-3 transition-colors text-white/70 hover:text-white text-sm"
-            >
-              <LogOut size={16} />
-              Sign Out
-            </button>
-          </div>
-        </div>
-      </div>
+      )}
 
       {/* Account Deletion Confirmation Modal (Google Play Requirement) */}
       <AnimatePresence>
         {showDeleteModal && (
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-            <motion.div 
-              initial={{ opacity: 0 }} 
-              animate={{ opacity: 1 }} 
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               onClick={() => setShowDeleteModal(false)}
-              className="fixed inset-0 bg-dark-950/80 backdrop-blur-md"
+              className="fixed inset-0 bg-black/55 backdrop-blur-sm"
             />
             <motion.div
               initial={{ opacity: 0, scale: 0.95 }}
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.95 }}
-              className="relative w-full max-w-md glass-card rounded-2xl border border-red-500/40 bg-dark-950 p-6 z-10 shadow-2xl"
+              className="relative w-full max-w-md card p-6 z-10 shadow-2xl"
+              style={{ borderColor: 'rgba(220,38,38,0.35)' }}
             >
-              <div className="w-12 h-12 rounded-xl bg-red-500/20 border border-red-500/30 flex items-center justify-center text-red-400 mb-4">
+              <div
+                className="w-12 h-12 rounded-xl flex items-center justify-center mb-4"
+                style={{ background: 'rgba(220,38,38,0.12)', color: 'var(--color-danger)' }}
+              >
                 <AlertTriangle size={24} />
               </div>
-              <h3 className="text-xl font-bold text-white mb-2">Delete Account & All Data?</h3>
-              <p className="text-sm text-white/60 mb-6 leading-relaxed">
-                This action is permanent. All your focus session records, streaks, attendance subjects, and mistake logs will be permanently deleted from our servers and your device.
+              <h3 className="font-display text-xl font-bold mb-2" style={{ color: 'var(--text-1)' }}>
+                Delete Account &amp; All Data?
+              </h3>
+              <p className="text-sm mb-6 leading-relaxed" style={{ color: 'var(--text-2)' }}>
+                This action is permanent. All your focus records, streaks, attendance subjects, and mistake logs will be permanently deleted.
               </p>
               <div className="flex gap-3">
                 <button
                   onClick={() => setShowDeleteModal(false)}
                   disabled={isDeleting}
-                  className="flex-1 py-2.5 px-4 rounded-xl bg-white/5 hover:bg-white/10 text-white font-medium text-sm transition-colors border border-white/10"
+                  className="btn-secondary flex-1 text-sm"
                 >
                   Cancel
                 </button>
