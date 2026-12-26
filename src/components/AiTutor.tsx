@@ -158,7 +158,7 @@ function FormattedTutorText({ content }: { content: string }) {
 export default function AiTutor({ initialInteractionMode = 'chat', setCurrentPage }: AiTutorProps) {
   const { user, tutorMistakeDraft, openTutorWithMistake, showNotification } = useTimerStore();
   const { mistakes, fetchMistakes } = useMistakeStore();
-  const { wallet, costs, applyCreditBalance, refreshWallet } = useCreditsStore();
+  const { wallet, costs, applyCreditBalance, refreshWallet, setBillingModalOpen } = useCreditsStore();
 
   const [interactionMode, setInteractionMode] = useState<'chat' | 'voice'>(initialInteractionMode);
   const [academicMessages, setAcademicMessages] = useState<Message[]>([]);
@@ -221,6 +221,9 @@ export default function AiTutor({ initialInteractionMode = 'chat', setCurrentPag
         }
 
         if (!response.ok) {
+          if (response.status === 402) {
+            setBillingModalOpen(true);
+          }
           const errAiMsg: Message = {
             id: String(Date.now() + 1),
             role: 'ai',
@@ -409,14 +412,16 @@ export default function AiTutor({ initialInteractionMode = 'chat', setCurrentPag
 
         {/* Mode Switcher (Chat vs Live Voice) + Chat Persona + Credits */}
         <div className="flex flex-wrap items-center gap-2 shrink-0">
-          <span
-            className="font-mono-stat inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-[11px] font-bold"
+          <button
+            type="button"
+            onClick={() => setBillingModalOpen(true)}
+            className="font-mono-stat inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-[11px] font-bold transition-colors hover:border-[var(--accent)]"
             style={{ background: 'var(--surface-1)', borderColor: 'var(--border-default)', color: 'var(--text-2)' }}
-            title={isVoice ? 'Flow Credits balance' : 'Estimated Flow Credit cost per AI reply'}
+            title="View plans & upgrade Flow Credits"
           >
             <Coins size={13} style={{ color: 'var(--color-warning)' }} />
             {wallet?.creditsRemaining ?? 60} FC{!isVoice ? ` · ~${replyCost} FC/msg` : ''}
-          </span>
+          </button>
 
           {/* Primary Chat / Live Voice Switch */}
           <div

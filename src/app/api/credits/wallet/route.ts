@@ -5,6 +5,7 @@ import {
   getUserWalletSnapshot,
   setWalletPrivacyPrefs,
 } from '@/lib/flow-credits-server';
+import { getRazorpayConfig } from '@/lib/razorpay-server';
 
 export const dynamic = 'force-dynamic';
 
@@ -18,12 +19,15 @@ export async function GET(req: Request) {
     getUserWalletSnapshot(auth.user.id),
     getCreditsConfig(),
   ]);
+  const rzp = getRazorpayConfig();
 
   return NextResponse.json({
     wallet,
+    subscription: wallet.subscription || null,
     tiers: config.tiers,
     costs: config.costs,
-    paymentsEnabled: false,
+    paymentsEnabled: rzp.enabled,
+    paymentMode: rzp.mode,
   });
 }
 

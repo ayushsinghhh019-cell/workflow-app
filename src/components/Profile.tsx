@@ -23,6 +23,7 @@ import {
   Send
 } from 'lucide-react';
 import { useTimerStore } from '@/store/useTimerStore';
+import { useCreditsStore } from '@/store/useCreditsStore';
 import { useNotifications } from '@/hooks/useNotifications';
 import { ProgressRing } from '@/components/VisualRing';
 import { supabase } from '@/lib/supabase';
@@ -44,6 +45,7 @@ export default function Profile() {
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const { showNotification } = useTimerStore();
+  const { wallet, subscription, setBillingModalOpen } = useCreditsStore();
   const {
     permission: notifPermission,
     prefs: notifPrefs,
@@ -573,8 +575,57 @@ export default function Profile() {
 
       {/* TAB 3: ACCOUNT & LEGAL */}
       {profileTab === 'account' && (
-        <div className="card p-6 space-y-3 max-w-xl">
+        <div className="space-y-4 max-w-xl">
+          <div className="card p-5 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <p className="text-[11px] font-bold uppercase tracking-wider" style={{ color: 'var(--accent)' }}>
+                Plan &amp; Flow Credits
+              </p>
+              <div className="text-base font-bold mt-0.5" style={{ color: 'var(--text-1)' }}>
+                {wallet?.tierName || 'Free'} · <span className="font-mono-stat">{wallet?.creditsRemaining ?? 60} FC left</span>
+              </div>
+              <p className="text-xs mt-0.5" style={{ color: 'var(--text-3)' }}>
+                {subscription?.razorpaySubscriptionId && wallet?.tierId !== 'free'
+                  ? subscription.cancelAtPeriodEnd
+                    ? `Cancels on ${subscription.currentPeriodEnd ? new Date(subscription.currentPeriodEnd).toLocaleDateString('en-IN') : 'cycle end'}`
+                    : `Auto-renews${subscription.currentPeriodEnd ? ` on ${new Date(subscription.currentPeriodEnd).toLocaleDateString('en-IN')}` : ''}`
+                  : 'Upgrade to Flow Plus (₹79/mo) or Flow Pro (₹199/mo)'}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setBillingModalOpen(true)}
+              className="btn-primary h-9 px-4 text-xs font-bold shrink-0"
+            >
+              {wallet?.tierId && wallet.tierId !== 'free' ? 'Manage Plan' : 'Upgrade Plan'}
+            </button>
+          </div>
+
+          <div className="card p-6 space-y-3">
           <h2 className="text-base font-bold mb-1" style={{ color: 'var(--text-1)' }}>Settings &amp; Legal</h2>
+          <Link
+            href="/pricing"
+            className="w-full p-3.5 rounded-xl border flex items-center justify-between transition-colors text-sm font-medium"
+            style={{ background: 'var(--surface-1)', borderColor: 'var(--border-default)', color: 'var(--text-1)' }}
+          >
+            <span className="flex items-center gap-3">
+              <Trophy size={16} style={{ color: 'var(--color-warning)' }} />
+              Pricing &amp; Plans
+            </span>
+            <span className="text-xs" style={{ color: 'var(--text-3)' }}>View →</span>
+          </Link>
+
+          <Link
+            href="/refunds"
+            className="w-full p-3.5 rounded-xl border flex items-center justify-between transition-colors text-sm font-medium"
+            style={{ background: 'var(--surface-1)', borderColor: 'var(--border-default)', color: 'var(--text-1)' }}
+          >
+            <span className="flex items-center gap-3">
+              <FileText size={16} style={{ color: 'var(--accent)' }} />
+              Refund &amp; Cancellation Policy
+            </span>
+            <span className="text-xs" style={{ color: 'var(--text-3)' }}>View →</span>
+          </Link>
           <Link
             href="/privacy"
             className="w-full p-3.5 rounded-xl border flex items-center justify-between transition-colors text-sm font-medium"
@@ -618,6 +669,7 @@ export default function Profile() {
             <LogOut size={16} />
             Sign Out
           </button>
+          </div>
         </div>
       )}
 

@@ -18,6 +18,7 @@ import MistakeNotebook from '@/components/MistakeNotebook';
 import FocusDuel from '@/components/FocusDuel';
 import Journal from '@/components/Journal';
 import FoundersHub from '@/components/FoundersHub';
+import BillingModal from '@/components/BillingModal';
 import Auth from '@/components/Auth';
 import Onboarding from '@/components/Onboarding';
 import { supabase } from '@/lib/supabase';
@@ -556,6 +557,7 @@ export default function Home() {
         <>
           <Sidebar currentPage={currentPage} setCurrentPage={setCurrentPage} />
           <FoundersHub setCurrentPage={setCurrentPage} />
+          <BillingModal />
         </>
       )}
 

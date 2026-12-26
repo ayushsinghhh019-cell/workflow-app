@@ -66,7 +66,7 @@ export default function StudyFlowYaar({ setCurrentPage, embedded = false }: Stud
     showNotification,
   } = useTimerStore();
   const { mistakes, addMistake } = useMistakeStore();
-  const { wallet, costs, refreshWallet, applyCreditBalance } = useCreditsStore();
+  const { wallet, costs, refreshWallet, applyCreditBalance, setBillingModalOpen } = useCreditsStore();
 
   const [intent, setIntent] = useState<IntentMode>('doubt');
   const [callState, setCallState] = useState<'idle' | 'connecting' | 'live' | 'ended'>('idle');
@@ -542,8 +542,8 @@ export default function StudyFlowYaar({ setCurrentPage, embedded = false }: Stud
     }
   };
 
-  const startCost = costs.yaar_start?.credits ?? 5;
-  const minCost = costs.yaar_minute?.credits ?? 2;
+  const startCost = costs.yaar_start?.credits ?? 10;
+  const minCost = costs.yaar_minute?.credits ?? 8;
   const callsToday = wallet?.yaarCallsToday ?? 0;
   const dailyLimit = wallet?.yaarDailyLimit ?? 3;
   const maxMins = wallet?.yaarMaxMinutes ?? 5;
@@ -673,15 +673,12 @@ export default function StudyFlowYaar({ setCurrentPage, embedded = false }: Stud
 
               <button
                 type="button"
-                onClick={handleStartCall}
-                disabled={callsToday >= dailyLimit || balance < startCost}
-                className="btn-primary h-12 px-7 text-sm shrink-0 disabled:opacity-50"
+                onClick={balance < startCost || callsToday >= dailyLimit ? () => setBillingModalOpen(true) : handleStartCall}
+                className="btn-primary h-12 px-7 text-sm shrink-0"
               >
                 <Mic size={16} />
-                {callsToday >= dailyLimit
-                  ? 'Daily Limit Reached'
-                  : balance < startCost
-                  ? 'Need More Flow Credits'
+                {callsToday >= dailyLimit || balance < startCost
+                  ? 'Upgrade Plan for More Calls'
                   : 'Start Live Voice Call'}
               </button>
             </div>

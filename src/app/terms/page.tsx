@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import Link from 'next/link';
 import { BookOpen } from 'lucide-react';
 import LegalShell from '@/components/LegalShell';
 
@@ -41,14 +42,27 @@ export default function TermsOfService() {
           </section>
 
           <section className="space-y-3">
-            <h2 className="text-xl font-bold" style={{ color: 'var(--text-1)' }}>4. Modifications &amp; Termination</h2>
+            <h2 className="text-xl font-bold" style={{ color: 'var(--text-1)' }}>4. Paid Subscriptions, Auto-Renewal &amp; Cancellations</h2>
+            <p>
+              Optional paid tiers (Flow Plus at ₹79/month and Flow Pro at ₹199/month) are billed monthly in INR on the Web via Razorpay. Full plan allowances are listed on our{' '}
+              <Link href="/pricing" className="font-semibold underline" style={{ color: 'var(--accent)' }}>
+                Pricing page
+              </Link>. You may cancel auto-renewal anytime before your next billing date directly inside your Profile settings, keeping access through the paid period end. Refunds for duplicate or failed transactions follow our{' '}
+              <Link href="/refunds" className="font-semibold underline" style={{ color: 'var(--accent)' }}>
+                Cancellation &amp; Refund Policy
+              </Link>.
+            </p>
+          </section>
+
+          <section className="space-y-3">
+            <h2 className="text-xl font-bold" style={{ color: 'var(--text-1)' }}>5. Modifications &amp; Termination</h2>
             <p>
               We may refine or update Study Flow AI features over time and reserve the right to suspend accounts that violate security or platform safety policies.
             </p>
           </section>
 
           <section className="space-y-3">
-            <h2 className="text-xl font-bold" style={{ color: 'var(--text-1)' }}>5. Contact</h2>
+            <h2 className="text-xl font-bold" style={{ color: 'var(--text-1)' }}>6. Contact</h2>
             <p>
               Questions regarding these Terms can be sent to{' '}
               <a href="mailto:workflowai070@gmail.com" className="font-semibold underline" style={{ color: 'var(--accent)' }}>

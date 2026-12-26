@@ -1,6 +1,14 @@
 import { create } from 'zustand';
 import { getAuthedJsonHeaders } from '@/lib/auth-headers';
 
+export interface SubscriptionInfo {
+  tierId: string;
+  status: string;
+  razorpaySubscriptionId: string | null;
+  currentPeriodEnd: string | null;
+  cancelAtPeriodEnd: boolean;
+}
+
 export interface WalletInfo {
   userId: string;
   tierId: string;
@@ -12,6 +20,7 @@ export interface WalletInfo {
   yaarMaxMinutes: number;
   aiImprovementConsent: boolean;
   isUnderageSafe: boolean;
+  subscription?: SubscriptionInfo | null;
 }
 
 export interface TierInfo {
@@ -32,10 +41,14 @@ export interface FeatureCostInfo {
 
 interface CreditsState {
   wallet: WalletInfo | null;
+  subscription: SubscriptionInfo | null;
   tiers: TierInfo[];
   costs: Record<string, FeatureCostInfo>;
   loading: boolean;
   paymentsEnabled: boolean;
+  paymentMode: 'test' | 'live';
+  billingModalOpen: boolean;
+  setBillingModalOpen: (open: boolean) => void;
   refreshWallet: () => Promise<void>;
   applyCreditBalance: (remaining: number) => void;
   resetWallet: () => void;
@@ -43,10 +56,15 @@ interface CreditsState {
 
 export const useCreditsStore = create<CreditsState>((set, get) => ({
   wallet: null,
+  subscription: null,
   tiers: [],
   costs: {},
   loading: false,
   paymentsEnabled: false,
+  paymentMode: 'test',
+  billingModalOpen: false,
+
+  setBillingModalOpen: (open: boolean) => set({ billingModalOpen: open }),
 
   refreshWallet: async () => {
     set({ loading: true });
@@ -64,9 +82,11 @@ export const useCreditsStore = create<CreditsState>((set, get) => ({
       const data = await res.json();
       set({
         wallet: data.wallet || null,
+        subscription: data.subscription || data.wallet?.subscription || null,
         tiers: Array.isArray(data.tiers) ? data.tiers : [],
         costs: data.costs || {},
         paymentsEnabled: Boolean(data.paymentsEnabled),
+        paymentMode: data.paymentMode === 'live' ? 'live' : 'test',
         loading: false,
       });
     } catch {
@@ -80,5 +100,11 @@ export const useCreditsStore = create<CreditsState>((set, get) => ({
     set({ wallet: { ...cur, creditsRemaining: Math.max(0, Math.trunc(remaining)) } });
   },
 
-  resetWallet: () => set({ wallet: null, tiers: [], costs: {}, loading: false }),
+  resetWallet: () =>
+    set({
+      wallet: null,
+      subscription: null,
+      loading: false,
+      billingModalOpen: false,
+    }),
 }));

@@ -17,6 +17,14 @@ export interface CreditCostConfig {
   description: string;
 }
 
+export interface SubscriptionSummary {
+  tierId: string;
+  status: string;
+  razorpaySubscriptionId: string | null;
+  currentPeriodEnd: string | null;
+  cancelAtPeriodEnd: boolean;
+}
+
 export interface WalletSnapshot {
   userId: string;
   tierId: string;
@@ -29,6 +37,7 @@ export interface WalletSnapshot {
   aiImprovementConsent: boolean;
   isUnderageSafe: boolean;
   schemaReady: boolean;
+  subscription?: SubscriptionSummary | null;
 }
 
 export const DEFAULT_TIERS: SubscriptionTierConfig[] = [
@@ -43,35 +52,35 @@ export const DEFAULT_TIERS: SubscriptionTierConfig[] = [
       'Focus Timer & Garden',
       'Basic Planner & Journal',
       '60 Flow Credits / month',
-      'Up to 3 StudyFlow Yaar calls/day (5m max)',
-      'Basic Mistake Vault',
+      'Up to 3 Nova Live calls/day (5m max)',
+      'Mistake Vault',
     ],
   },
   {
     id: 'plus',
     name: 'Flow Plus',
-    price_inr: 99,
-    monthly_credits: 400,
-    yaar_daily_sessions: 8,
-    yaar_max_minutes: 10,
+    price_inr: 79,
+    monthly_credits: 200,
+    yaar_daily_sessions: 6,
+    yaar_max_minutes: 8,
     features: [
-      '400 Flow Credits / month',
-      'Up to 8 StudyFlow Yaar calls/day (10m max)',
+      '200 Flow Credits / month',
+      'Up to 6 Nova Live calls/day (8m max)',
       'Detailed AI Mistake Breakdown',
       'AI Study Planner Schedules',
-      'Advanced Streak & Focus Analytics',
+      'Priority Nova Chat & Insights',
     ],
   },
   {
     id: 'pro',
     name: 'Flow Pro',
     price_inr: 199,
-    monthly_credits: 1200,
+    monthly_credits: 600,
     yaar_daily_sessions: 15,
     yaar_max_minutes: 15,
     features: [
-      '1,200 Flow Credits / month',
-      'Up to 15 StudyFlow Yaar calls/day (15m max)',
+      '600 Flow Credits / month',
+      'Up to 15 Nova Live calls/day (15m max)',
       'Extended Vision OCR & Coaching',
       'Personalized Learning Roadmaps',
       'Priority Access to New AI Releases',
@@ -106,15 +115,15 @@ export const DEFAULT_COSTS: Record<string, CreditCostConfig> = {
   },
   yaar_start: {
     feature: 'yaar_start',
-    credits: 5,
+    credits: 10,
     estimated_usd: 0.005,
-    description: 'StudyFlow Yaar live session start',
+    description: 'Nova Live voice session start (includes 1st min)',
   },
   yaar_minute: {
     feature: 'yaar_minute',
-    credits: 2,
+    credits: 8,
     estimated_usd: 0.023,
-    description: 'StudyFlow Yaar additional active minute',
+    description: 'Nova Live additional active call minute',
   },
 };
 
@@ -260,6 +269,28 @@ export async function getUserWalletSnapshot(userId: string): Promise<WalletSnaps
         const tier = tiers.find((t) => t.id === data.tier_id) || tiers[0];
         const today = getIstDateStr();
         const callsToday = data.yaar_calls_date === today ? Number(data.yaar_calls_today || 0) : 0;
+
+        let subscription: SubscriptionSummary | null = null;
+        try {
+          const { data: subRow } = await db
+            .from('user_subscriptions')
+            .select('tier_id, status, razorpay_subscription_id, current_period_end, cancel_at_period_end')
+            .eq('user_id', userId)
+            .in('status', ['active', 'authenticated', 'pending', 'cancelled'])
+            .order('updated_at', { ascending: false })
+            .limit(1)
+            .maybeSingle();
+          if (subRow) {
+            subscription = {
+              tierId: String(subRow.tier_id || tier.id),
+              status: String(subRow.status || 'active'),
+              razorpaySubscriptionId: subRow.razorpay_subscription_id || null,
+              currentPeriodEnd: subRow.current_period_end || null,
+              cancelAtPeriodEnd: Boolean(subRow.cancel_at_period_end),
+            };
+          }
+        } catch {}
+
         return {
           userId,
           tierId: tier.id,
@@ -272,6 +303,7 @@ export async function getUserWalletSnapshot(userId: string): Promise<WalletSnaps
           aiImprovementConsent: Boolean(data.ai_improvement_consent),
           isUnderageSafe: data.is_underage_safe !== false,
           schemaReady: true,
+          subscription,
         };
       }
     } catch {}
@@ -497,6 +529,47 @@ export async function setWalletPrivacyPrefs(
       )
       .then(() => null, () => null);
   }
+}
+
+/**
+ * Applies subscription lifecycle state atomically via Postgres RPC so wallets,
+ * subscriptions, and positive credit ledger cycles remain consistent.
+ */
+export async function syncSubscriptionState(params: {
+  userId: string;
+  tierId: string;
+  subscriptionId: string;
+  planId: string;
+  status: string;
+  periodStartIso?: string | null;
+  periodEndIso?: string | null;
+  cancelAtPeriodEnd?: boolean;
+  creditGrantRequestId?: string | null;
+  grantMonthlyCredits?: boolean;
+  isRenewal?: boolean;
+}) {
+  const db = getServiceSupabase();
+  if (!db) {
+    throw new Error('Billing database connection is not configured.');
+  }
+  const { data, error } = await db.rpc('apply_subscription_state', {
+    p_user_id: params.userId,
+    p_tier_id: params.tierId,
+    p_subscription_id: params.subscriptionId,
+    p_plan_id: params.planId,
+    p_status: params.status,
+    p_period_start: params.periodStartIso ?? null,
+    p_period_end: params.periodEndIso ?? null,
+    p_cancel_at_period_end: Boolean(params.cancelAtPeriodEnd),
+    p_credit_grant_request_id: params.creditGrantRequestId ?? null,
+    p_grant_monthly_credits: Boolean(params.grantMonthlyCredits),
+    p_is_renewal: Boolean(params.isRenewal),
+  });
+  if (error) {
+    throw new Error(error.message || 'Failed to sync subscription state.');
+  }
+  invalidateCreditsConfigCache();
+  return Array.isArray(data) && data[0] ? data[0] : null;
 }
 
 /**
