@@ -368,8 +368,8 @@ export default function Dashboard({ setCurrentPage }: { setCurrentPage: (p: Page
                 <div className="font-display text-base font-bold truncate" style={{ color: 'var(--text-1)' }}>
                   Nova AI
                 </div>
-                <div className="text-[11px] font-mono-stat truncate" style={{ color: 'var(--text-2)' }}>
-                  Doubts &amp; bilingual voice · {wallet?.yaarCallsToday ?? 0}/{wallet?.yaarDailyLimit ?? 3} calls
+                <div className="text-[11px] font-mono-stat" style={{ color: 'var(--text-2)' }}>
+                  {wallet?.yaarCallsToday ?? 0}/{wallet?.yaarDailyLimit ?? 3} live calls
                 </div>
               </div>
             </div>
