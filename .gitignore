@@ -21,7 +21,14 @@ yarn-debug.log*
 yarn-error.log*
 
 # local env files
-.env*.local
+.env
+.env.*
+!.env.example
+
+# signing keystores & secrets
+*.jks
+*.keystore
+local.properties
 
 # vercel
 .vercel

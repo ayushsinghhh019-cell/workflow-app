@@ -45,7 +45,7 @@ export async function GET(req: NextRequest) {
     const allowedFounders = getAllowedFounders();
     if (!isVerifiedEmail || !allowedFounders.includes(callerEmail)) {
       return NextResponse.json(
-        { error: `Founder access required. Signed in as ${callerEmail}.` },
+        { error: 'Founder access required.' },
         { status: 403 }
       );
     }

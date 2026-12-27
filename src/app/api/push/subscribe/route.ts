@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
+import { checkRateLimit, isAllowedPushEndpoint } from '@/lib/api-security';
 
 export const dynamic = 'force-dynamic';
 
@@ -34,10 +35,21 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: auth.error }, { status: auth.status });
     }
 
+    const rate = checkRateLimit(`push-sub:${auth.user.id}`, 10, 60_000);
+    if (!rate.allowed) {
+      return NextResponse.json(
+        { error: `Too many requests. Wait ${rate.retryAfterSec}s.` },
+        { status: 429, headers: { 'Retry-After': String(rate.retryAfterSec) } },
+      );
+    }
+
     const body = await req.json();
     const subscription = body?.subscription;
     if (!subscription || typeof subscription.endpoint !== 'string' || !subscription.keys) {
       return NextResponse.json({ error: 'Valid PushSubscription object is required.' }, { status: 400 });
+    }
+    if (!isAllowedPushEndpoint(subscription.endpoint)) {
+      return NextResponse.json({ error: 'Unsupported Web Push endpoint domain.' }, { status: 400 });
     }
 
     const timezoneOffsetMinutes = Number.isFinite(body?.timezoneOffsetMinutes)

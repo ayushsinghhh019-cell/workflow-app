@@ -163,7 +163,10 @@ export async function POST(req: Request) {
       api_version: 'v1beta',
     });
 
+    // Bound interaction ephemeral token lifetime strictly to user tier limit (+20s buffer)
+    const tokenExpireTime = new Date(Date.now() + (slot.maxMinutes * 60 + 20) * 1000).toISOString();
     const tokenRes: any = await (serverAi.interactions.authTokens as any).create(interaction.id, {
+      expire_time: tokenExpireTime,
       api_version: 'v1beta',
     });
 
@@ -176,14 +179,14 @@ export async function POST(req: Request) {
       dailyLimit: slot.dailyLimit,
       creditsRemaining: charge.creditsRemaining,
       creditsSpent: charge.creditsSpent,
-      minuteCostCredits: costs.yaar_minute?.credits ?? 2,
+      minuteCostCredits: costs.yaar_minute?.credits ?? 8,
     });
   } catch (err: unknown) {
     if (acquiredUserId && sessionId) {
       await releaseYaarSlot(acquiredUserId, sessionId);
     }
-    const message = err instanceof Error ? err.message : 'Could not start StudyFlow Yaar call.';
-    console.error('[StudyFlow Yaar Start Error]:', message);
-    return NextResponse.json({ error: message }, { status: 500 });
+    const rawMsg = err instanceof Error ? err.message : 'Could not start Nova Live call.';
+    console.error('[Nova Live Start Error]:', rawMsg);
+    return NextResponse.json({ error: 'Could not start Nova Live call right now. Please try again.' }, { status: 500 });
   }
 }

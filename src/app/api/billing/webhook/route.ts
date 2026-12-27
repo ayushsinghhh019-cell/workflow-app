@@ -7,6 +7,9 @@ export const dynamic = 'force-dynamic';
 export async function POST(req: Request) {
   try {
     const rawBody = await req.text();
+    if (rawBody.length > 262_144) {
+      return NextResponse.json({ error: 'Webhook payload too large' }, { status: 413 });
+    }
     const signature = req.headers.get('x-razorpay-signature') || '';
     const eventId = req.headers.get('x-razorpay-event-id') || '';
 
@@ -93,6 +96,6 @@ export async function POST(req: Request) {
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : 'Webhook handling failed.';
     console.error('[Razorpay Webhook Error]:', message);
-    return NextResponse.json({ error: message }, { status: 500 });
+    return NextResponse.json({ error: 'Webhook processing error' }, { status: 500 });
   }
 }

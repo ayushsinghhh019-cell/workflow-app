@@ -62,12 +62,7 @@ const item = {
 export default function Dashboard({ setCurrentPage }: { setCurrentPage: (p: PageId) => void }) {
   const [userName, setUserName] = useState('');
   const [todayTasks, setTodayTasks] = useState<{ id: string; title: string; completed: boolean }[]>([]);
-  const [pilotDismissed, setPilotDismissed] = useState<boolean>(() => {
-    if (typeof window !== 'undefined') {
-      return localStorage.getItem('workflow_pilot_dismissed') === '1';
-    }
-    return false;
-  });
+  const [pilotDismissed, setPilotDismissed] = useState<boolean>(false);
 
   const {
     isGranted: isNotifGranted,
@@ -95,6 +90,14 @@ export default function Dashboard({ setCurrentPage }: { setCurrentPage: (p: Page
   const { wallet, refreshWallet, setBillingModalOpen } = useCreditsStore();
 
   useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const key = user?.id ? `workflow_pilot_dismissed_${user.id}` : 'workflow_pilot_dismissed';
+    setPilotDismissed(
+      localStorage.getItem(key) === '1' || localStorage.getItem('workflow_pilot_dismissed') === '1',
+    );
+  }, [user?.id]);
+
+  useEffect(() => {
     if (user && !wallet) {
       void refreshWallet();
     }
@@ -105,7 +108,11 @@ export default function Dashboard({ setCurrentPage }: { setCurrentPage: (p: Page
 
   const dailyGoalHours =
     typeof window !== 'undefined'
-      ? Number(localStorage.getItem('workflow_daily_target') || '3') || 3
+      ? Number(
+          (user?.id ? localStorage.getItem(`workflow_daily_target_${user.id}`) : null) ||
+            localStorage.getItem('workflow_daily_target') ||
+            '3',
+        ) || 3
       : 3;
   const dailyGoalMins = dailyGoalHours * 60;
 
@@ -593,7 +600,10 @@ export default function Dashboard({ setCurrentPage }: { setCurrentPage: (p: Page
             type="button"
             onClick={() => {
               setPilotDismissed(true);
-              try { localStorage.setItem('workflow_pilot_dismissed', '1'); } catch {}
+              try {
+                const key = user?.id ? `workflow_pilot_dismissed_${user.id}` : 'workflow_pilot_dismissed';
+                localStorage.setItem(key, '1');
+              } catch {}
             }}
             className="p-1 rounded-lg"
             style={{ color: 'var(--text-3)' }}

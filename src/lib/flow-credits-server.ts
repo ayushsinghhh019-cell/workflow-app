@@ -364,6 +364,18 @@ export async function consumeFlowCredits(params: {
   dailySpendTracker.usd += totalUsd;
 
   const db = getServiceSupabase();
+  if (!db) {
+    if (process.env.NODE_ENV === 'production') {
+      return {
+        ok: false,
+        status: 503,
+        creditsRemaining: 0,
+        creditsSpent: 0,
+        tierId: 'free',
+        error: 'Billing & Flow Credit service is not configured on this server.',
+      };
+    }
+  }
   if (db && schemaReady) {
     try {
       const { data, error } = await db.rpc('consume_flow_credits', {
@@ -430,12 +442,23 @@ export async function acquireYaarSlot(userId: string, sessionId: string) {
   const { schemaReady, tiers } = await getCreditsConfig();
   const db = getServiceSupabase();
 
+  if (!db && process.env.NODE_ENV === 'production') {
+    return {
+      ok: false,
+      callsToday: 0,
+      dailyLimit: 0,
+      maxMinutes: 0,
+      creditsRemaining: 0,
+      reason: 'Nova Live voice service is not configured on this server.',
+    };
+  }
+
   if (db && schemaReady) {
     try {
       const { data, error } = await db.rpc('acquire_yaar_session_slot', {
         p_user_id: userId,
         p_session_id: sessionId,
-        p_max_seconds: 300,
+        p_max_seconds: null,
       });
       if (!error && Array.isArray(data) && data[0]) {
         const r = data[0];
@@ -488,21 +511,43 @@ export async function acquireYaarSlot(userId: string, sessionId: string) {
   };
 }
 
-export async function releaseYaarSlot(userId: string, sessionId: string) {
+export async function releaseYaarSlot(userId: string, sessionId: string): Promise<{
+  elapsedSeconds: number | null;
+  maxMinutes: number;
+}> {
   const db = getServiceSupabase();
+  let serverElapsed: number | null = null;
+  let maxMinutes = 5;
+
   if (db) {
-    await db
-      .from('user_credit_wallets')
-      .update({ active_yaar_session_id: null, active_yaar_expires_at: null, updated_at: new Date().toISOString() })
-      .eq('user_id', userId)
-      .eq('active_yaar_session_id', sessionId)
-      .then(() => null, () => null);
+    try {
+      const { data, error } = await db.rpc('close_yaar_session_slot', {
+        p_user_id: userId,
+        p_session_id: sessionId,
+      });
+      if (!error && Array.isArray(data) && data[0]?.closed) {
+        serverElapsed = Number(data[0].elapsed_seconds ?? 0);
+        maxMinutes = Number(data[0].max_minutes ?? 5);
+      } else {
+        await db
+          .from('user_credit_wallets')
+          .update({
+            active_yaar_session_id: null,
+            active_yaar_started_at: null,
+            active_yaar_expires_at: null,
+            updated_at: new Date().toISOString(),
+          })
+          .eq('user_id', userId)
+          .eq('active_yaar_session_id', sessionId);
+      }
+    } catch {}
   }
   const fb = fallbackWallets.get(userId);
   if (fb && fb.activeSessionId === sessionId) {
     fb.activeSessionId = null;
     fb.activeExpiresAt = 0;
   }
+  return { elapsedSeconds: serverElapsed, maxMinutes };
 }
 
 export async function setWalletPrivacyPrefs(

@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { supabase } from '@/lib/supabase';
+import { getAuthedJsonHeaders } from '@/lib/auth-headers';
 import { useStreakStore } from '@/store/useStreakStore';
 import { sendNotification } from '@/lib/notifications';
 import { soundscapeEngine } from '@/lib/soundscape';
@@ -673,7 +674,21 @@ export const useTimerStore = create<TimerState>((set, get) => ({
 
     if (!user.id.startsWith('guest-')) {
       try {
-        await supabase.from('user_profiles').update({ xp: newXP, level: newLevel }).eq('id', user.id);
+        const headers = await getAuthedJsonHeaders();
+        const res = await fetch('/api/progress/award', {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({ gainedXp: gainedXP }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (res.ok && Number.isFinite(data?.xp)) {
+          set({ xp: data.xp, level: data.level });
+          writeLocal(
+            userKey('workflow_stats_v1', user.id),
+            JSON.stringify({ xp: data.xp, level: data.level, currentStreak, longestStreak })
+          );
+          return Boolean(data.leveledUp);
+        }
       } catch (err) {
         console.error('Failed to update XP:', err);
       }
@@ -697,18 +712,39 @@ export const useTimerStore = create<TimerState>((set, get) => ({
     }
 
     try {
-      const { data } = await supabase
+      const headers = await getAuthedJsonHeaders();
+      const res = await fetch('/api/progress/award', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ gainedXp: 0, markStudiedToday: true }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && Number.isFinite(data?.currentStreak)) {
+        set({ currentStreak: data.currentStreak, longestStreak: data.longestStreak });
+        writeLocal(
+          userKey('workflow_stats_v1', user.id),
+          JSON.stringify({
+            xp,
+            level,
+            currentStreak: data.currentStreak,
+            longestStreak: data.longestStreak,
+          })
+        );
+        return;
+      }
+
+      const { data: prof } = await supabase
         .from('user_profiles')
         .select('last_study_date, current_streak')
         .eq('id', user.id)
         .maybeSingle();
 
       let newStreak = 1;
-      if (data?.last_study_date) {
-        const lastStr = String(data.last_study_date).slice(0, 10);
+      if (prof?.last_study_date) {
+        const lastStr = String(prof.last_study_date).slice(0, 10);
         if (lastStr === today) return;
         if (lastStr === yesterdayStr) {
-          newStreak = (data.current_streak || 0) + 1;
+          newStreak = (prof.current_streak || 0) + 1;
         }
       }
 
@@ -718,15 +754,6 @@ export const useTimerStore = create<TimerState>((set, get) => ({
         userKey('workflow_stats_v1', user.id),
         JSON.stringify({ xp, level, currentStreak: newStreak, longestStreak: newLongest })
       );
-
-      await supabase
-        .from('user_profiles')
-        .update({
-          current_streak: newStreak,
-          longest_streak: newLongest,
-          last_study_date: today,
-        })
-        .eq('id', user.id);
     } catch (err) {
       console.error('Failed to update streak:', err);
     }

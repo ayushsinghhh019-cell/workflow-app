@@ -173,7 +173,7 @@ Return the result strictly as a valid JSON object matching the requested schema.
     console.error("Scan Mistake API Error:", error?.message || error);
     return NextResponse.json(
       { 
-        error: error?.message || 'Failed to analyze question image',
+        error: 'Unable to analyze this image right now. Review or enter the problem details below.',
         fallbackData: {
           subject: 'Physics',
           chapter: 'General Problem',

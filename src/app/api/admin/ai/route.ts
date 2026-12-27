@@ -39,7 +39,7 @@ async function authorizeFounder(req: Request) {
 
   const email = (data.user.email || '').toLowerCase();
   if (!data.user.email_confirmed_at || !getAllowedFounders().includes(email)) {
-    return { error: `Founder access required (${email}).`, status: 403 as const };
+    return { error: 'Founder access required.', status: 403 as const };
   }
 
   return { user: data.user, db: getServiceSupabase() || userClient };

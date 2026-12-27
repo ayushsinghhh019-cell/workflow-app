@@ -89,6 +89,6 @@ export async function POST(req: Request) {
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : 'Unable to start subscription checkout.';
     console.error('[Billing Subscribe Error]:', message);
-    return NextResponse.json({ error: message }, { status: 500 });
+    return NextResponse.json({ error: 'Unable to initiate subscription checkout right now. Please try again.' }, { status: 500 });
   }
 }

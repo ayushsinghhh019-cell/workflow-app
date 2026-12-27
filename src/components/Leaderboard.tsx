@@ -13,6 +13,7 @@ interface LeaderboardUser {
   xp: number;
   level: number;
   current_streak: number;
+  is_self?: boolean;
 }
 
 const containerVariants = {
@@ -41,11 +42,27 @@ export default function Leaderboard() {
   useEffect(() => {
     async function fetchLeaderboard() {
       try {
+        const { data: rpcData, error: rpcErr } = await supabase.rpc('get_public_leaderboard', { p_limit: 25 });
+        if (!rpcErr && Array.isArray(rpcData) && rpcData.length > 0) {
+          setUsers(
+            rpcData.map((r: any, idx: number) => ({
+              id: r.is_self && currentUser?.id ? currentUser.id : `rank-${idx}`,
+              full_name: r.full_name || 'Scholar',
+              avatar_url: r.avatar_url || '',
+              xp: Number(r.xp || 0),
+              level: Number(r.level || 1),
+              current_streak: Number(r.current_streak || 0),
+              is_self: Boolean(r.is_self),
+            })),
+          );
+          return;
+        }
+
         const { data, error } = await supabase
           .from('user_profiles')
           .select('id, full_name, avatar_url, xp, level, current_streak')
           .order('xp', { ascending: false })
-          .limit(50);
+          .limit(25);
 
         if (!error && data && data.length > 0) {
           setUsers(data);
@@ -61,7 +78,7 @@ export default function Leaderboard() {
     }
 
     fetchLeaderboard();
-  }, []);
+  }, [currentUser?.id]);
 
   const getRankIcon = (index: number) => {
     if (index === 0) return <Crown size={20} style={{ color: '#eab308' }} />;
@@ -106,7 +123,7 @@ export default function Leaderboard() {
           {podium.length > 0 && (
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               {podium.map((user, idx) => {
-                const isCurrentUser = currentUser?.id === user.id;
+                const isCurrentUser = Boolean(user.is_self) || currentUser?.id === user.id;
                 const medalColors = ['#eab308', '#94a3b8', '#d97706'];
                 return (
                   <motion.div
@@ -192,7 +209,7 @@ export default function Leaderboard() {
             >
               {runnersUp.map((user, i) => {
                 const index = i + 3;
-                const isCurrentUser = currentUser?.id === user.id;
+                const isCurrentUser = Boolean(user.is_self) || currentUser?.id === user.id;
                 return (
                   <motion.div
                     key={user.id}

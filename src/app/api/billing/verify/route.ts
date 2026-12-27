@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { requireSupabaseUser } from '@/lib/api-security';
-import { getUserWalletSnapshot, syncSubscriptionState } from '@/lib/flow-credits-server';
+import { getServiceSupabase, getUserWalletSnapshot, syncSubscriptionState } from '@/lib/flow-credits-server';
 import {
   getRazorpayConfig,
   getTierIdForPlan,
@@ -74,11 +74,34 @@ export async function POST(req: Request) {
       isRenewal: false,
     });
 
+    // Cancel any older active Razorpay subscription on tier change to prevent double billing
+    const db = getServiceSupabase();
+    if (db) {
+      const { data: oldSubs } = await db
+        .from('user_subscriptions')
+        .select('razorpay_subscription_id')
+        .eq('user_id', auth.user.id)
+        .neq('razorpay_subscription_id', sub.id)
+        .in('status', ['active', 'authenticated', 'pending']);
+      for (const oldSub of oldSubs || []) {
+        if (oldSub?.razorpay_subscription_id) {
+          await razorpayRequest(`/subscriptions/${encodeURIComponent(oldSub.razorpay_subscription_id)}/cancel`, {
+            method: 'POST',
+            body: { cancel_at_cycle_end: 0 },
+          }).catch(() => null);
+          await db
+            .from('user_subscriptions')
+            .update({ status: 'cancelled', cancel_at_period_end: false, updated_at: new Date().toISOString() })
+            .eq('razorpay_subscription_id', oldSub.razorpay_subscription_id);
+        }
+      }
+    }
+
     const wallet = await getUserWalletSnapshot(auth.user.id);
     return NextResponse.json({ ok: true, wallet });
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : 'Could not verify subscription payment.';
     console.error('[Billing Verify Error]:', message);
-    return NextResponse.json({ error: message }, { status: 500 });
+    return NextResponse.json({ error: 'Could not verify payment right now. Contact support if debited.' }, { status: 500 });
   }
 }

@@ -17,13 +17,18 @@ export async function POST(req: Request) {
 
     const body = await req.json().catch(() => ({}));
     const sessionId = String(body?.sessionId || '').trim();
-    const elapsedSeconds = Number.isFinite(body?.elapsedSeconds)
+    const clientElapsed = Number.isFinite(body?.elapsedSeconds)
       ? Math.max(0, Math.min(1800, Math.trunc(body.elapsedSeconds)))
       : 0;
 
+    let serverElapsed: number | null = null;
     if (sessionId) {
-      await releaseYaarSlot(auth.user.id, sessionId);
+      const closed = await releaseYaarSlot(auth.user.id, sessionId);
+      serverElapsed = closed.elapsedSeconds;
     }
+
+    // Prefer authoritative server duration; only fall back to client duration when schema lacks active_yaar_started_at
+    const elapsedSeconds = serverElapsed !== null ? serverElapsed : clientElapsed;
 
     // Minute 1 is covered by yaar_start; bill additional full minutes cleanly and idempotently
     const extraMinutes = Math.max(0, Math.floor(elapsedSeconds / 60));
