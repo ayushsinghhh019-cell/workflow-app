@@ -4,6 +4,7 @@ import { getAuthedJsonHeaders } from '@/lib/auth-headers';
 import { useStreakStore } from '@/store/useStreakStore';
 import { sendNotification } from '@/lib/notifications';
 import { soundscapeEngine } from '@/lib/soundscape';
+import { triggerNovaCompletionAlarm, stopNovaAlarm } from '@/lib/nova-alarm';
 import type { MistakeLog } from '@/store/useMistakeStore';
 
 export type TimerMode = 'focus' | 'break' | 'stopwatch';
@@ -122,6 +123,103 @@ function mergeSessions(remote: StudySessionRecord[], local: StudySessionRecord[]
     .slice(0, 150);
 }
 
+interface ActiveTimerSnapshot {
+  mode: TimerMode;
+  initialTime: number;
+  accumulatedMs: number;
+  runAnchorMs: number | null;
+  isActive: boolean;
+  selectedSubject: string;
+  topic: string;
+  penalties: number;
+  savedAt: number;
+}
+
+const MAX_SNAPSHOT_AGE_MS = 12 * 60 * 60 * 1000;
+let finishingTimerPromise: Promise<void> | null = null;
+
+export function computeClockSnapshot(params: {
+  mode: TimerMode;
+  initialTime: number;
+  accumulatedMs: number;
+  runAnchorMs: number | null;
+  isActive: boolean;
+  nowMs?: number;
+}): { totalElapsedMs: number; elapsedSeconds: number; timeLeft: number; isCompleted: boolean } {
+  const now = params.nowMs ?? Date.now();
+  const liveDeltaMs = params.isActive && params.runAnchorMs !== null ? Math.max(0, now - params.runAnchorMs) : 0;
+  const totalElapsedMs = Math.max(0, params.accumulatedMs + liveDeltaMs);
+
+  if (params.mode === 'stopwatch') {
+    const elapsedSeconds = Math.floor(totalElapsedMs / 1000);
+    return {
+      totalElapsedMs,
+      elapsedSeconds,
+      timeLeft: elapsedSeconds,
+      isCompleted: false,
+    };
+  }
+
+  const targetMs = Math.max(1000, params.initialTime * 1000);
+  const clampedElapsedMs = Math.min(targetMs, totalElapsedMs);
+  const elapsedSeconds = Math.min(params.initialTime, Math.floor(clampedElapsedMs / 1000));
+  const timeLeft = Math.max(0, params.initialTime - elapsedSeconds);
+  return {
+    totalElapsedMs,
+    elapsedSeconds,
+    timeLeft,
+    isCompleted: totalElapsedMs >= targetMs,
+  };
+}
+
+function readActiveTimerSnapshot(userId?: string | null): ActiveTimerSnapshot | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw =
+      localStorage.getItem(userKey('workflow_active_timer_v1', userId)) ??
+      (!userId ? localStorage.getItem('workflow_active_timer_v1') : null);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<ActiveTimerSnapshot>;
+    if (!parsed || typeof parsed.savedAt !== 'number') return null;
+    if (Date.now() - parsed.savedAt > MAX_SNAPSHOT_AGE_MS) {
+      localStorage.removeItem(userKey('workflow_active_timer_v1', userId));
+      return null;
+    }
+    if (
+      (parsed.mode !== 'focus' && parsed.mode !== 'break' && parsed.mode !== 'stopwatch') ||
+      typeof parsed.initialTime !== 'number' ||
+      typeof parsed.accumulatedMs !== 'number'
+    ) {
+      return null;
+    }
+    return {
+      mode: parsed.mode,
+      initialTime: parsed.initialTime,
+      accumulatedMs: Math.max(0, parsed.accumulatedMs),
+      runAnchorMs: typeof parsed.runAnchorMs === 'number' ? parsed.runAnchorMs : null,
+      isActive: Boolean(parsed.isActive),
+      selectedSubject: typeof parsed.selectedSubject === 'string' && parsed.selectedSubject ? parsed.selectedSubject : 'Physics',
+      topic: typeof parsed.topic === 'string' ? parsed.topic : '',
+      penalties: typeof parsed.penalties === 'number' ? Math.max(0, parsed.penalties) : 0,
+      savedAt: parsed.savedAt,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function saveActiveTimerSnapshot(userId: string | null | undefined, snap: ActiveTimerSnapshot | null): void {
+  if (typeof window === 'undefined') return;
+  const key = userKey('workflow_active_timer_v1', userId);
+  try {
+    if (!snap) {
+      localStorage.removeItem(key);
+    } else {
+      localStorage.setItem(key, JSON.stringify(snap));
+    }
+  } catch {}
+}
+
 interface TimerState {
   user: any | null;
   xp: number;
@@ -133,11 +231,14 @@ interface TimerState {
   timeLeft: number;
   elapsedSeconds: number;
   isActive: boolean;
+  runAnchorMs: number | null;
+  accumulatedMs: number;
   selectedSubject: string;
   topic: string;
   atmosphere: AtmosphereId;
   activeSound: string | null;
   volume: number;
+  novaVoiceEnabled: boolean;
   spotifyOpen: boolean;
   spotifyUrl: string;
   zenMode: boolean;
@@ -165,10 +266,12 @@ interface TimerState {
   setAtmosphere: (atmosphere: AtmosphereId) => void;
   setSound: (soundId: string | null) => void;
   setVolume: (volume: number) => void;
+  setNovaVoiceEnabled: (enabled: boolean) => void;
   setSpotifyOpen: (open: boolean) => void;
   setSpotifyUrl: (url: string) => void;
   clearLastSessionSummary: () => void;
   hydrateSettings: () => void;
+  syncClock: () => void;
   tick: () => void;
   finishTimer: (customMinutes?: number) => Promise<void>;
   finishEarly: () => Promise<void>;
@@ -198,11 +301,14 @@ export const useTimerStore = create<TimerState>((set, get) => ({
   timeLeft: 25 * 60,
   elapsedSeconds: 0,
   isActive: false,
+  runAnchorMs: null,
+  accumulatedMs: 0,
   selectedSubject: 'Physics',
   topic: '',
   atmosphere: 'emerald',
   activeSound: null,
   volume: 0.45,
+  novaVoiceEnabled: true,
   spotifyOpen: false,
   spotifyUrl: DEFAULT_SPOTIFY,
   zenMode: false,
@@ -223,8 +329,10 @@ export const useTimerStore = create<TimerState>((set, get) => ({
       : 'emerald';
     const savedTopic = readLocal(userKey('workflow_topic', uid), '', 'workflow_topic');
     const savedVol = Number(readLocal(userKey('workflow_volume', uid), '0.45', 'workflow_volume'));
+    const savedNovaVoice = readLocal(userKey('workflow_nova_voice', uid), '1', 'workflow_nova_voice');
     const savedSpotify = readLocal(userKey('workflow_spotify_url', uid), DEFAULT_SPOTIFY, 'workflow_spotify_url');
     const localSessions = loadLocalSessions(uid);
+    const savedTimer = readActiveTimerSnapshot(uid);
     const localStatsRaw = uid ? readLocal(userKey('workflow_stats_v1', uid), '') : '';
     let fallbackXp = get().xp;
     let fallbackLevel = get().level;
@@ -240,10 +348,35 @@ export const useTimerStore = create<TimerState>((set, get) => ({
       } catch {}
     }
 
+    const clockPatch = savedTimer
+      ? (() => {
+          const snap = computeClockSnapshot({
+            mode: savedTimer.mode,
+            initialTime: savedTimer.initialTime,
+            accumulatedMs: savedTimer.accumulatedMs,
+            runAnchorMs: savedTimer.runAnchorMs,
+            isActive: savedTimer.isActive,
+          });
+          return {
+            mode: savedTimer.mode,
+            initialTime: savedTimer.initialTime,
+            accumulatedMs: savedTimer.accumulatedMs,
+            runAnchorMs: savedTimer.runAnchorMs,
+            isActive: savedTimer.isActive,
+            selectedSubject: savedTimer.selectedSubject,
+            topic: savedTimer.topic || savedTopic,
+            penalties: savedTimer.penalties,
+            elapsedSeconds: snap.elapsedSeconds,
+            timeLeft: snap.timeLeft,
+          };
+        })()
+      : {};
+
     set({
       atmosphere: validAtmos,
       topic: savedTopic,
       volume: Number.isFinite(savedVol) ? Math.max(0, Math.min(1, savedVol)) : 0.45,
+      novaVoiceEnabled: savedNovaVoice !== '0',
       spotifyUrl: savedSpotify || DEFAULT_SPOTIFY,
       focusGarden: loadGarden(uid),
       sessions: localSessions.length > 0 ? localSessions : get().sessions,
@@ -251,7 +384,14 @@ export const useTimerStore = create<TimerState>((set, get) => ({
       level: fallbackLevel,
       currentStreak: fallbackStreak,
       longestStreak: fallbackLongest,
+      ...clockPatch,
     });
+
+    if (savedTimer?.isActive) {
+      queueMicrotask(() => {
+        get().syncClock();
+      });
+    }
   },
 
   setUser: (user: any) => {
@@ -300,24 +440,89 @@ export const useTimerStore = create<TimerState>((set, get) => ({
 
   clearNotification: () => set({ notification: null }),
 
-  toggleTimer: () => set((state) => ({ isActive: !state.isActive })),
+  toggleTimer: () => {
+    const state = get();
+    const uid = state.user?.id;
+    const now = Date.now();
+    stopNovaAlarm();
+
+    if (!state.isActive) {
+      soundscapeEngine.unlockAudio();
+      const snap: ActiveTimerSnapshot = {
+        mode: state.mode,
+        initialTime: state.initialTime,
+        accumulatedMs: state.accumulatedMs,
+        runAnchorMs: now,
+        isActive: true,
+        selectedSubject: state.selectedSubject,
+        topic: state.topic,
+        penalties: state.penalties,
+        savedAt: now,
+      };
+      saveActiveTimerSnapshot(uid, snap);
+      set({ isActive: true, runAnchorMs: now });
+      return;
+    }
+
+    const computed = computeClockSnapshot({
+      mode: state.mode,
+      initialTime: state.initialTime,
+      accumulatedMs: state.accumulatedMs,
+      runAnchorMs: state.runAnchorMs,
+      isActive: true,
+      nowMs: now,
+    });
+
+    const snap: ActiveTimerSnapshot | null =
+      computed.totalElapsedMs > 0
+        ? {
+            mode: state.mode,
+            initialTime: state.initialTime,
+            accumulatedMs: computed.totalElapsedMs,
+            runAnchorMs: null,
+            isActive: false,
+            selectedSubject: state.selectedSubject,
+            topic: state.topic,
+            penalties: state.penalties,
+            savedAt: now,
+          }
+        : null;
+    saveActiveTimerSnapshot(uid, snap);
+
+    set({
+      isActive: false,
+      runAnchorMs: null,
+      accumulatedMs: computed.totalElapsedMs,
+      elapsedSeconds: computed.elapsedSeconds,
+      timeLeft: computed.timeLeft,
+    });
+  },
   toggleZenMode: () => set((state) => ({ zenMode: !state.zenMode })),
   setZenMode: (enabled: boolean) => set({ zenMode: enabled }),
   addPenalty: () => set((state) => ({ penalties: state.penalties + 1 })),
 
-  resetTimer: () =>
+  resetTimer: () => {
+    stopNovaAlarm();
+    saveActiveTimerSnapshot(get().user?.id, null);
     set((state) => ({
       isActive: false,
+      runAnchorMs: null,
+      accumulatedMs: 0,
       timeLeft: state.mode === 'stopwatch' ? 0 : state.initialTime,
       elapsedSeconds: 0,
       penalties: 0,
-    })),
+    }));
+  },
 
   setMode: (mode: TimerMode) => {
+    stopNovaAlarm();
+    saveActiveTimerSnapshot(get().user?.id, null);
     const defaultMins = mode === 'break' ? 5 : mode === 'focus' ? 25 : 0;
     set({
       mode,
       isActive: false,
+      runAnchorMs: null,
+      accumulatedMs: 0,
       initialTime: defaultMins * 60,
       timeLeft: defaultMins * 60,
       elapsedSeconds: 0,
@@ -325,14 +530,20 @@ export const useTimerStore = create<TimerState>((set, get) => ({
     });
   },
 
-  setPreset: (mins: number) =>
+  setPreset: (mins: number) => {
+    stopNovaAlarm();
+    saveActiveTimerSnapshot(get().user?.id, null);
     set({
       mode: mins <= 15 && mins === 5 ? 'break' : 'focus',
       isActive: false,
+      runAnchorMs: null,
+      accumulatedMs: 0,
       initialTime: mins * 60,
       timeLeft: mins * 60,
       elapsedSeconds: 0,
-    }),
+      penalties: 0,
+    });
+  },
 
   setSubject: (subject: string) => set({ selectedSubject: subject }),
 
@@ -355,6 +566,12 @@ export const useTimerStore = create<TimerState>((set, get) => ({
     set({ volume: clamped });
   },
 
+  setNovaVoiceEnabled: (enabled: boolean) => {
+    writeLocal(userKey('workflow_nova_voice', get().user?.id), enabled ? '1' : '0');
+    if (!enabled) stopNovaAlarm();
+    set({ novaVoiceEnabled: enabled });
+  },
+
   setSpotifyOpen: (open: boolean) => set({ spotifyOpen: open }),
 
   setSpotifyUrl: (url: string) => {
@@ -369,9 +586,12 @@ export const useTimerStore = create<TimerState>((set, get) => ({
     const uid = get().user?.id;
     writeLocal(userKey('workflow_topic', uid), cleanTitle);
     const durMins = minutes && minutes > 0 ? minutes : 25;
+    saveActiveTimerSnapshot(uid, null);
     set((state) => ({
       mode: 'focus',
       isActive: false,
+      runAnchorMs: null,
+      accumulatedMs: 0,
       selectedSubject: subject || state.selectedSubject,
       topic: cleanTitle,
       initialTime: durMins * 60,
@@ -385,34 +605,55 @@ export const useTimerStore = create<TimerState>((set, get) => ({
     set({ tutorMistakeDraft: mistake });
   },
 
-  tick: () => {
+  syncClock: () => {
     const state = get();
-    if (state.mode === 'stopwatch') {
-      set({
-        elapsedSeconds: state.elapsedSeconds + 1,
-        timeLeft: state.elapsedSeconds + 1,
-      });
-      return;
-    }
+    if (!state.isActive) return;
 
-    if (state.timeLeft <= 1) {
+    const computed = computeClockSnapshot({
+      mode: state.mode,
+      initialTime: state.initialTime,
+      accumulatedMs: state.accumulatedMs,
+      runAnchorMs: state.runAnchorMs,
+      isActive: true,
+    });
+
+    if (computed.isCompleted) {
       set({
+        isActive: false,
+        runAnchorMs: null,
+        accumulatedMs: 0,
         timeLeft: 0,
         elapsedSeconds: state.initialTime,
       });
-      get().finishTimer();
+      void get().finishTimer();
       return;
     }
 
-    set({
-      timeLeft: state.timeLeft - 1,
-      elapsedSeconds: state.elapsedSeconds + 1,
-    });
+    if (
+      computed.timeLeft !== state.timeLeft ||
+      computed.elapsedSeconds !== state.elapsedSeconds
+    ) {
+      set({
+        timeLeft: computed.timeLeft,
+        elapsedSeconds: computed.elapsedSeconds,
+      });
+    }
+  },
+
+  tick: () => {
+    get().syncClock();
   },
 
   finishEarly: async () => {
     const state = get();
-    const minsStudied = Math.max(1, Math.round(state.elapsedSeconds / 60));
+    const computed = computeClockSnapshot({
+      mode: state.mode,
+      initialTime: state.initialTime,
+      accumulatedMs: state.accumulatedMs,
+      runAnchorMs: state.runAnchorMs,
+      isActive: state.isActive,
+    });
+    const minsStudied = Math.max(1, Math.round(computed.elapsedSeconds / 60));
     if (state.mode === 'break') {
       get().resetTimer();
       return;
@@ -488,104 +729,140 @@ export const useTimerStore = create<TimerState>((set, get) => ({
   },
 
   finishTimer: async (customMinutes?: number) => {
-    const state = get();
-    set({ isActive: false });
-
-    soundscapeEngine.playCompletionChime();
-
-    // Break sessions don't log study XP or plant trees
-    if (state.mode === 'break') {
-      get().showNotification('Break Complete', 'Ready for your next focus block!', 'success');
-      sendNotification({
-        title: 'Break Complete',
-        body: 'Refreshed and ready — start your next Focus block!',
-        tag: 'wf_timer_done',
-        renotify: true,
-        category: 'timer',
-      });
-      set({ timeLeft: state.initialTime, elapsedSeconds: 0 });
-      return;
+    if (finishingTimerPromise) {
+      return finishingTimerPromise;
     }
 
-    const durationMinutes =
-      typeof customMinutes === 'number'
-        ? Math.max(1, customMinutes)
-        : state.mode === 'stopwatch'
-        ? Math.max(1, Math.round(state.elapsedSeconds / 60))
-        : Math.max(1, Math.round(state.initialTime / 60));
+    finishingTimerPromise = (async () => {
+      try {
+        const state = get();
+        const computed = computeClockSnapshot({
+          mode: state.mode,
+          initialTime: state.initialTime,
+          accumulatedMs: state.accumulatedMs,
+          runAnchorMs: state.runAnchorMs,
+          isActive: state.isActive,
+        });
 
-    const penaltyCount = state.penalties;
-    const baseXP = durationMinutes;
-    const penaltyXP = penaltyCount * 5;
-    const earnedXP = Math.max(0, baseXP - penaltyXP);
-    const retentionScore = Math.max(25, Math.min(100, 100 - penaltyCount * 15));
+        saveActiveTimerSnapshot(state.user?.id, null);
+        set({ isActive: false, runAnchorMs: null, accumulatedMs: 0 });
 
-    const debrief: SessionDebrief = {
-      subject: state.selectedSubject,
-      topic: state.topic.trim(),
-      minutes: durationMinutes,
-      xpEarned: earnedXP,
-      retentionScore,
-      atmosphere: state.atmosphere,
-      soundscape: state.activeSound,
-      timestamp: new Date().toISOString(),
-    };
+        // Break sessions don't log study XP or plant trees
+        if (state.mode === 'break') {
+          triggerNovaCompletionAlarm(
+            { kind: 'break', minutes: Math.max(1, Math.round(state.initialTime / 60)) },
+            { voiceEnabled: state.novaVoiceEnabled }
+          );
+          get().showNotification('Break Complete', 'Ready for your next focus block!', 'success');
+          sendNotification({
+            title: 'Break Complete',
+            body: 'Refreshed and ready — start your next Focus block!',
+            tag: 'wf_timer_done',
+            renotify: true,
+            category: 'timer',
+          });
+          set({ timeLeft: state.initialTime, elapsedSeconds: 0 });
+          return;
+        }
 
-    await get().recordCompletedSession({
-      subject: state.selectedSubject,
-      topic: state.topic,
-      minutes: durationMinutes,
-      sessionType: 'Focus',
-      plantTree: true,
-    });
+        const effectiveElapsed = Math.max(state.elapsedSeconds, computed.elapsedSeconds);
+        const durationMinutes =
+          typeof customMinutes === 'number'
+            ? Math.max(1, customMinutes)
+            : state.mode === 'stopwatch'
+            ? Math.max(1, Math.round(effectiveElapsed / 60))
+            : Math.max(1, Math.round(state.initialTime / 60));
 
-    set({
-      lastSessionSummary: debrief,
-      elapsedSeconds: 0,
-      timeLeft: state.mode === 'stopwatch' ? 0 : state.initialTime,
-      penalties: 0,
-    });
+        const penaltyCount = state.penalties;
+        const baseXP = durationMinutes;
+        const penaltyXP = penaltyCount * 5;
+        const earnedXP = Math.max(0, baseXP - penaltyXP);
+        const retentionScore = Math.max(25, Math.min(100, 100 - penaltyCount * 15));
 
-    if (!state.user) {
-      return;
-    }
-
-    if (earnedXP > 0) {
-      get().updateXP(earnedXP);
-      get().showNotification('Session Logged & Plant Nurtured', `${durationMinutes}m recorded · ${retentionScore}% calm focus`, 'success');
-      sendNotification({
-        title: 'Focus Session Complete',
-        body: `${durationMinutes}m logged (${state.selectedSubject}${state.topic ? ` · ${state.topic}` : ''})`,
-        tag: 'wf_timer_done',
-        renotify: true,
-        category: 'timer',
-      });
-    } else {
-      get().showNotification('Session Saved', `${durationMinutes}m logged cleanly.`, 'warning');
-      sendNotification({
-        title: 'Session Saved',
-        body: `${durationMinutes}m logged cleanly.`,
-        tag: 'wf_timer_done',
-        category: 'timer',
-      });
-    }
-    get().updateStreak();
-
-    const streakResult = useStreakStore.getState().recordStudySession();
-    if (streakResult.milestoneUnlocked) {
-      const m = streakResult.milestoneUnlocked;
-      setTimeout(() => {
-        get().showNotification(
-          `${m.icon} ${m.label} Unlocked!`,
-          `${m.days}-day streak milestone`,
-          'success'
+        triggerNovaCompletionAlarm(
+          {
+            kind: 'focus',
+            subject: state.selectedSubject,
+            topic: state.topic.trim(),
+            minutes: durationMinutes,
+            xpEarned: earnedXP,
+            retentionScore,
+          },
+          { voiceEnabled: state.novaVoiceEnabled }
         );
-      }, 1500);
-    } else if (streakResult.streakBroken) {
-      setTimeout(() => {
-        get().showNotification('Streak Reset', 'Build your rhythm back today.', 'warning');
-      }, 1200);
-    }
+
+        const debrief: SessionDebrief = {
+          subject: state.selectedSubject,
+          topic: state.topic.trim(),
+          minutes: durationMinutes,
+          xpEarned: earnedXP,
+          retentionScore,
+          atmosphere: state.atmosphere,
+          soundscape: state.activeSound,
+          timestamp: new Date().toISOString(),
+        };
+
+        await get().recordCompletedSession({
+          subject: state.selectedSubject,
+          topic: state.topic,
+          minutes: durationMinutes,
+          sessionType: 'Focus',
+          plantTree: true,
+        });
+
+        set({
+          lastSessionSummary: debrief,
+          elapsedSeconds: 0,
+          timeLeft: state.mode === 'stopwatch' ? 0 : state.initialTime,
+          penalties: 0,
+        });
+
+        if (!state.user) {
+          return;
+        }
+
+        if (earnedXP > 0) {
+          get().updateXP(earnedXP);
+          get().showNotification('Session Logged & Plant Nurtured', `${durationMinutes}m recorded · ${retentionScore}% calm focus`, 'success');
+          sendNotification({
+            title: 'Focus Session Complete',
+            body: `Well done! ${durationMinutes}m logged (${state.selectedSubject}${state.topic ? ` · ${state.topic}` : ''})`,
+            tag: 'wf_timer_done',
+            renotify: true,
+            category: 'timer',
+          });
+        } else {
+          get().showNotification('Session Saved', `${durationMinutes}m logged cleanly.`, 'warning');
+          sendNotification({
+            title: 'Session Saved',
+            body: `${durationMinutes}m logged cleanly.`,
+            tag: 'wf_timer_done',
+            category: 'timer',
+          });
+        }
+        get().updateStreak();
+
+        const streakResult = useStreakStore.getState().recordStudySession();
+        if (streakResult.milestoneUnlocked) {
+          const m = streakResult.milestoneUnlocked;
+          setTimeout(() => {
+            get().showNotification(
+              `${m.icon} ${m.label} Unlocked!`,
+              `${m.days}-day streak milestone`,
+              'success'
+            );
+          }, 1500);
+        } else if (streakResult.streakBroken) {
+          setTimeout(() => {
+            get().showNotification('Streak Reset', 'Build your rhythm back today.', 'warning');
+          }, 1200);
+        }
+      } finally {
+        finishingTimerPromise = null;
+      }
+    })();
+
+    return finishingTimerPromise;
   },
 
   fetchSessions: async () => {

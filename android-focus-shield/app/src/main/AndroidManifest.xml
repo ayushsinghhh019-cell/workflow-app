@@ -23,11 +23,14 @@
     <!-- Optional user-consented overlay to display Focus Shield prompt when restricted app opens -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
 
-    <!-- Google Play-compliant launcher app visibility instead of QUERY_ALL_PACKAGES -->
+    <!-- Google Play-compliant launcher app visibility & TTS binding instead of QUERY_ALL_PACKAGES -->
     <queries>
         <intent>
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
         </intent>
     </queries>
 

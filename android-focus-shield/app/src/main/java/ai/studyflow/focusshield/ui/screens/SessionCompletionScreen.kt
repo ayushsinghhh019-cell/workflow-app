@@ -28,6 +28,8 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalContext
+import ai.studyflow.focusshield.FocusShieldApp
 import ai.studyflow.focusshield.R
 import ai.studyflow.focusshield.data.local.FocusSessionEntity
 import ai.studyflow.focusshield.data.local.SyncStatus
@@ -46,6 +48,7 @@ fun SessionCompletionScreen(
     onRetrySync: () -> Unit,
     onDoneHome: () -> Unit
 ) {
+    val context = LocalContext.current
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -140,6 +143,17 @@ fun SessionCompletionScreen(
                 SecondaryActionButton(text = "Retry Sync Now", onClick = onRetrySync)
             }
         }
+
+        SecondaryActionButton(
+            text = "Hear Nova Celebration",
+            onClick = {
+                val app = context.applicationContext as? FocusShieldApp
+                app?.container?.novaVoiceReward?.celebrateCompletion(
+                    subject = session.subject,
+                    minutes = session.actualDurationMinutes.coerceAtLeast(session.plannedDurationMinutes)
+                )
+            }
+        )
 
         PrimaryActionButton(
             text = "Back to Focus Shield Home",

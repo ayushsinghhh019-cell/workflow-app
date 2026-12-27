@@ -350,6 +350,7 @@ class FocusTimerService : Service() {
 
             if (completedNaturally) {
                 sendCompletionAlert(subject, plannedMinutes)
+                container.novaVoiceReward.celebrateCompletion(subject, plannedMinutes)
             }
 
             stopSelfSafely()

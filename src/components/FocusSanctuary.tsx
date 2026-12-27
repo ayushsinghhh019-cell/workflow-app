@@ -14,6 +14,8 @@ import {
   ShieldAlert,
   Sparkles,
   Volume2,
+  VolumeX,
+  Coffee,
   Music,
   Check,
   Edit3,
@@ -32,6 +34,7 @@ import {
 import type { PageId } from '@/components/Sidebar';
 import { useTimerStore, AtmosphereId } from '@/store/useTimerStore';
 import { useJournalStore } from '@/store/useJournalStore';
+import { subscribeNovaSpeech, triggerNovaCompletionAlarm, stopNovaAlarm } from '@/lib/nova-alarm';
 import { ATMOSPHERES, AtmosphereCanvas, GrowingTreePot, getSanctuaryMaturity } from '@/components/GrowingTreePot';
 import {
   isSpotifyOAuthConfigured,
@@ -98,6 +101,7 @@ export default function FocusSanctuary({
     atmosphere,
     activeSound,
     volume,
+    novaVoiceEnabled,
     spotifyOpen,
     spotifyUrl,
     zenMode,
@@ -116,6 +120,7 @@ export default function FocusSanctuary({
     setAtmosphere,
     setSound,
     setVolume,
+    setNovaVoiceEnabled,
     setSpotifyOpen,
     setSpotifyUrl,
     clearLastSessionSummary,
@@ -134,6 +139,11 @@ export default function FocusSanctuary({
   const [jotOpen, setJotOpen] = useState(false);
   const [jotDraft, setJotDraft] = useState('');
   const [savingJot, setSavingJot] = useState(false);
+  const [novaSpeaking, setNovaSpeaking] = useState(false);
+
+  useEffect(() => {
+    return subscribeNovaSpeech(setNovaSpeaking);
+  }, []);
 
   // Native Spotify OAuth & Playback state
   const [spotifyUser, setSpotifyUser] = useState<SpotifyUserProfile | null>(null);
@@ -664,15 +674,56 @@ export default function FocusSanctuary({
             >
               <div className="space-y-0.5">
                 <div className="text-xs font-bold flex items-center gap-1.5" style={{ color: theme.accent }}>
-                  <Sparkles size={14} />
-                  Session Complete · {lastSessionSummary.minutes}m Focused
+                  <Sparkles size={14} className={novaSpeaking ? 'animate-pulse' : ''} />
+                  <span>
+                    Nova: Well done! · {lastSessionSummary.minutes}m Focused · +{lastSessionSummary.xpEarned} XP
+                  </span>
                 </div>
                 <p className="text-xs" style={{ color: theme.textSecondary }}>
                   Logged {lastSessionSummary.subject}
-                  {lastSessionSummary.topic ? ` (${lastSessionSummary.topic})` : ''}. Your bonsai grew steadily.
+                  {lastSessionSummary.topic ? ` (${lastSessionSummary.topic})` : ''}.{' '}
+                  {novaSpeaking ? 'Nova is cheering you on...' : 'Your bonsai grew steadily.'}
                 </p>
               </div>
-              <div className="flex items-center gap-2 shrink-0">
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (novaSpeaking) {
+                      stopNovaAlarm();
+                    } else {
+                      triggerNovaCompletionAlarm(
+                        {
+                          kind: 'focus',
+                          subject: lastSessionSummary.subject,
+                          topic: lastSessionSummary.topic,
+                          minutes: lastSessionSummary.minutes,
+                          xpEarned: lastSessionSummary.xpEarned,
+                          retentionScore: lastSessionSummary.retentionScore,
+                        },
+                        { voiceEnabled: true, playChime: true, delaySpeechMs: 250 }
+                      );
+                    }
+                  }}
+                  className="px-2.5 py-1.5 rounded-xl text-xs font-semibold border flex items-center gap-1"
+                  style={{ borderColor: theme.cardBorder, color: theme.textPrimary }}
+                  title="Hear Nova completion voice & chime"
+                >
+                  {novaSpeaking ? <VolumeX size={13} /> : <Volume2 size={13} />}
+                  <span>{novaSpeaking ? 'Mute' : 'Hear Nova'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    clearLastSessionSummary();
+                    setMode('break');
+                    toggleTimer();
+                  }}
+                  className="px-2.5 py-1.5 rounded-xl text-xs font-semibold border flex items-center gap-1"
+                  style={{ borderColor: theme.cardBorder, color: theme.textPrimary }}
+                >
+                  <Coffee size={13} /> 5m Break
+                </button>
                 <button
                   onClick={() => {
                     clearLastSessionSummary();
@@ -916,6 +967,30 @@ export default function FocusSanctuary({
                   />
                 </div>
               )}
+
+              <button
+                type="button"
+                onClick={() => {
+                  const next = !novaVoiceEnabled;
+                  setNovaVoiceEnabled(next);
+                  if (next) {
+                    triggerNovaCompletionAlarm(
+                      { kind: 'focus', subject: selectedSubject, minutes: Math.max(1, Math.round(initialTime / 60)), xpEarned: 0 },
+                      { voiceEnabled: true, playChime: true, delaySpeechMs: 300 }
+                    );
+                  }
+                }}
+                title="Nova AI celebrates aloud with a chime when your focus session finishes"
+                className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-xs font-semibold border transition-colors"
+                style={{
+                  background: novaVoiceEnabled ? 'rgba(99, 102, 241, 0.16)' : 'transparent',
+                  borderColor: novaVoiceEnabled ? theme.accent : theme.cardBorder,
+                  color: novaVoiceEnabled ? theme.textPrimary : theme.textSecondary,
+                }}
+              >
+                {novaVoiceEnabled ? <Volume2 size={13} style={{ color: theme.accent }} /> : <VolumeX size={13} />}
+                <span>Nova Alarm {novaVoiceEnabled ? 'ON' : 'OFF'}</span>
+              </button>
 
               <button
                 onClick={() => setSpotifyOpen(!spotifyOpen)}

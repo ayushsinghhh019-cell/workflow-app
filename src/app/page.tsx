@@ -26,6 +26,7 @@ import { useTimerStore } from '@/store/useTimerStore';
 import { useCreditsStore } from '@/store/useCreditsStore';
 import { useNotifications } from '@/hooks/useNotifications';
 import { soundscapeEngine, SoundscapeId } from '@/lib/soundscape';
+import { flushPendingNovaAlarm } from '@/lib/nova-alarm';
 import { hasPendingSpotifyCallback, exchangeSpotifyCode } from '@/lib/spotify';
 
 const ACTIVE_PROFILE_CACHE_KEYS = [
@@ -64,7 +65,7 @@ export default function Home() {
   const mode = useTimerStore((state) => state.mode);
   const activeSound = useTimerStore((state) => state.activeSound);
   const volume = useTimerStore((state) => state.volume);
-  const tick = useTimerStore((state) => state.tick);
+  const syncClock = useTimerStore((state) => state.syncClock);
 
   // Notifications hook
   const { permission: notifPermission, prefs: notifPrefs, requestPermission: askNotifPermission } = useNotifications();
@@ -90,17 +91,60 @@ export default function Home() {
     }
   }, [session, notifPermission, notifPrefs.enabled]);
 
-  // Global tick — survives page navigation since page.tsx never unmounts
-  const globalTickRef = useRef<NodeJS.Timeout | null>(null);
+  // Global wall-clock sync — immune to minimized tab / app-switch throttling
   useEffect(() => {
-    if (globalTickRef.current) clearInterval(globalTickRef.current);
-    if (isActive && (mode === 'stopwatch' || timeLeft > 0)) {
-      globalTickRef.current = setInterval(() => tick(), 1000);
-    }
-    return () => {
-      if (globalTickRef.current) clearInterval(globalTickRef.current);
+    if (!isActive) return;
+
+    syncClock();
+    const interval = setInterval(() => syncClock(), 500);
+    const wakeSync = () => {
+      syncClock();
     };
-  }, [isActive, mode, timeLeft, tick]);
+
+    document.addEventListener('visibilitychange', wakeSync);
+    window.addEventListener('focus', wakeSync);
+    window.addEventListener('pageshow', wakeSync);
+
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener('visibilitychange', wakeSync);
+      window.removeEventListener('focus', wakeSync);
+      window.removeEventListener('pageshow', wakeSync);
+    };
+  }, [isActive, syncClock]);
+
+  // Speak queued Nova completion greeting immediately if finished while tab was hidden
+  useEffect(() => {
+    const onReturn = () => {
+      if (!document.hidden) {
+        flushPendingNovaAlarm();
+      }
+    };
+    document.addEventListener('visibilitychange', onReturn);
+    window.addEventListener('focus', onReturn);
+    return () => {
+      document.removeEventListener('visibilitychange', onReturn);
+      window.removeEventListener('focus', onReturn);
+    };
+  }, []);
+
+  // Show live focus countdown/stopwatch in browser tab title when active
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    if (!isActive) {
+      document.title = 'Study Flow AI — Calm Deep Focus & IIT-JEE/NEET Workspace';
+      return;
+    }
+    const hrs = Math.floor(timeLeft / 3600);
+    const mins = Math.floor((timeLeft % 3600) / 60);
+    const secs = timeLeft % 60;
+    const formatted =
+      hrs > 0
+        ? `${hrs}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`
+        : `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+    const label = mode === 'break' ? 'Break' : mode === 'stopwatch' ? 'Flow' : 'Focus';
+    document.title = `${formatted} · ${label} — Study Flow AI`;
+  }, [isActive, timeLeft, mode]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;

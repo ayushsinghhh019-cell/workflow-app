@@ -11,6 +11,7 @@ import ai.studyflow.focusshield.data.remote.FocusSyncRepository
 import ai.studyflow.focusshield.data.remote.SupabaseApiClient
 import ai.studyflow.focusshield.shield.DndController
 import ai.studyflow.focusshield.shield.InstalledAppsRepository
+import ai.studyflow.focusshield.shield.NovaVoiceReward
 import ai.studyflow.focusshield.shield.StudyAppUsageMonitor
 
 class AppContainer(context: Context) {
@@ -24,6 +25,7 @@ class AppContainer(context: Context) {
     val studyAppUsageMonitor = StudyAppUsageMonitor(context, prefs)
     val apiClient = SupabaseApiClient(tokenStore)
     val syncRepository = FocusSyncRepository(context, sessionDao, tokenStore, apiClient)
+    val novaVoiceReward = NovaVoiceReward(context.applicationContext)
 }
 
 class FocusShieldApp : Application() {

@@ -179,6 +179,10 @@ class SoundscapeEngine {
     }
   }
 
+  public unlockAudio(): void {
+    this.ensureContext();
+  }
+
   public stop(): void {
     this.activeSourceIds = null;
     for (const node of this.activeNodes) {
@@ -198,26 +202,45 @@ class SoundscapeEngine {
     }
   }
 
-  public playCompletionChime(): void {
+  public playCompletionChime(kind: 'focus' | 'break' = 'focus'): void {
     const ctx = this.ensureContext();
     if (!ctx) return;
     try {
-      const notes = [523.25, 659.25, 783.99, 1046.5]; // C5 - E5 - G5 - C6 warm bell chord
+      const notes =
+        kind === 'break'
+          ? [587.33, 880.0] // D5 - A5 gentle return cue
+          : [523.25, 659.25, 783.99, 987.77, 1046.5]; // C5 - E5 - G5 - B5 - C6 warm rewarding chime
+
+      const volPeak = Math.max(0.12, Math.min(0.28, this.currentVolume * 0.36));
+
       notes.forEach((freq, idx) => {
         const osc = ctx.createOscillator();
+        const shimmer = ctx.createOscillator();
         const gain = ctx.createGain();
-        const startAt = ctx.currentTime + idx * 0.14;
+        const startAt = ctx.currentTime + idx * 0.12;
         osc.type = 'sine';
         osc.frequency.setValueAtTime(freq, startAt);
 
+        shimmer.type = 'triangle';
+        shimmer.frequency.setValueAtTime(freq * 2, startAt);
+
+        const shimmerGain = ctx.createGain();
+        shimmerGain.gain.setValueAtTime(0.08, startAt);
+
         gain.gain.setValueAtTime(0.001, startAt);
-        gain.gain.exponentialRampToValueAtTime(0.14, startAt + 0.04);
-        gain.gain.exponentialRampToValueAtTime(0.0008, startAt + 1.4);
+        gain.gain.exponentialRampToValueAtTime(volPeak, startAt + 0.035);
+        gain.gain.exponentialRampToValueAtTime(0.0008, startAt + (kind === 'break' ? 1.1 : 1.55));
 
         osc.connect(gain);
+        shimmer.connect(shimmerGain);
+        shimmerGain.connect(gain);
         gain.connect(ctx.destination);
+
         osc.start(startAt);
-        osc.stop(startAt + 1.45);
+        shimmer.start(startAt);
+        const stopAt = startAt + (kind === 'break' ? 1.15 : 1.6);
+        osc.stop(stopAt);
+        shimmer.stop(stopAt);
       });
     } catch {}
   }

@@ -21,6 +21,8 @@ import {
 } from 'lucide-react';
 import { useTimerStore } from '@/store/useTimerStore';
 import { supabase } from '@/lib/supabase';
+import { soundscapeEngine } from '@/lib/soundscape';
+import { triggerNovaCompletionAlarm } from '@/lib/nova-alarm';
 import StudyLibraryRoom from '@/components/StudyLibraryRoom';
 import confetti from 'canvas-confetti';
 
@@ -71,6 +73,8 @@ export default function FocusDuel({ initialRoomCode, initialLibraryRoom }: Focus
   const [duelResult, setDuelResult] = useState<'win' | 'loss'>('win');
   const [screenFlash, setScreenFlash] = useState<boolean>(false);
   const matchSettledRef = useRef<boolean>(false);
+  const duelEndAtMsRef = useRef<number | null>(null);
+  const duelDurationSecRef = useRef<number>(25 * 60);
 
   const playerDisplayName =
     (typeof window !== 'undefined' && localStorage.getItem('workflow_name')) ||
@@ -165,7 +169,10 @@ export default function FocusDuel({ initialRoomCode, initialLibraryRoom }: Focus
   }, [stage, matchMode, roomCode]);
 
   const beginLiveCountdown = (mins: number) => {
+    soundscapeEngine.unlockAudio();
     matchSettledRef.current = false;
+    duelEndAtMsRef.current = null;
+    duelDurationSecRef.current = mins * 60;
     setTimeLeft(mins * 60);
     setPlayerHearts(3);
     setRivalHearts(3);
@@ -178,11 +185,21 @@ export default function FocusDuel({ initialRoomCode, initialLibraryRoom }: Focus
   const finalizeMatch = async (result: 'win' | 'loss', reasonText?: string) => {
     if (matchSettledRef.current) return;
     matchSettledRef.current = true;
+    duelEndAtMsRef.current = null;
     setStage('ended');
     setDuelResult(result);
 
     if (result === 'win') {
       const rewardXP = selectedWager * 2;
+      triggerNovaCompletionAlarm(
+        {
+          kind: 'duel',
+          subject: selectedSubject,
+          minutes: selectedDuration,
+          xpEarned: rewardXP,
+        },
+        { voiceEnabled: useTimerStore.getState().novaVoiceEnabled }
+      );
       await updateXP(rewardXP);
       await recordCompletedSession({
         subject: selectedSubject,
@@ -204,7 +221,7 @@ export default function FocusDuel({ initialRoomCode, initialLibraryRoom }: Focus
     }
   };
 
-  // Live Match Countdown -> Clock Tick
+  // Live Match Countdown -> Wall-clock accurate timer
   useEffect(() => {
     if (stage !== 'live') return;
 
@@ -213,27 +230,41 @@ export default function FocusDuel({ initialRoomCode, initialLibraryRoom }: Focus
       return () => clearTimeout(t);
     }
 
-    const interval = setInterval(() => {
-      setTimeLeft((prev) => {
-        if (prev <= 1) {
-          finalizeMatch('win');
-          return 0;
-        }
-        if (matchMode === 'pacer' && Math.random() < 0.004) {
-          setRivalHearts((rPrev) => {
-            const nextR = Math.max(0, rPrev - 1);
-            setRivalPenalties((p) => p + 1);
-            if (nextR <= 0) {
-              finalizeMatch('win', `${activePacer.name} broke focus first!`);
-            }
-            return nextR;
-          });
-        }
-        return prev - 1;
-      });
-    }, 1000);
+    if (!duelEndAtMsRef.current) {
+      duelEndAtMsRef.current = Date.now() + duelDurationSecRef.current * 1000;
+    }
 
-    return () => clearInterval(interval);
+    const syncDuelClock = () => {
+      const endAt = duelEndAtMsRef.current;
+      if (!endAt) return;
+      const remaining = Math.max(0, Math.ceil((endAt - Date.now()) / 1000));
+      setTimeLeft(remaining);
+      if (remaining <= 0) {
+        void finalizeMatch('win');
+        return;
+      }
+      if (matchMode === 'pacer' && Math.random() < 0.002) {
+        setRivalHearts((rPrev) => {
+          const nextR = Math.max(0, rPrev - 1);
+          setRivalPenalties((p) => p + 1);
+          if (nextR <= 0) {
+            void finalizeMatch('win', `${activePacer.name} broke focus first!`);
+          }
+          return nextR;
+        });
+      }
+    };
+
+    syncDuelClock();
+    const interval = setInterval(syncDuelClock, 500);
+    document.addEventListener('visibilitychange', syncDuelClock);
+    window.addEventListener('focus', syncDuelClock);
+
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener('visibilitychange', syncDuelClock);
+      window.removeEventListener('focus', syncDuelClock);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stage, countdownNum, matchMode]);
 
