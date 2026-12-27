@@ -1,12 +1,37 @@
 'use client';
 
-import { useState, useRef, useEffect, useCallback } from 'react';
+import { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import dynamic from 'next/dynamic';
 import { motion } from 'framer-motion';
-import { Send, Sparkles, Bot, User, Heart, BookOpen, BookMarked, X, Coins, ThumbsUp, ThumbsDown, AlertTriangle, Mic, MessageSquare } from 'lucide-react';
+import {
+  Send,
+  Sparkles,
+  Bot,
+  User,
+  Heart,
+  BookOpen,
+  BookMarked,
+  X,
+  Coins,
+  ThumbsUp,
+  ThumbsDown,
+  AlertTriangle,
+  Mic,
+  MessageSquare,
+  Camera,
+  ImagePlus,
+  Brain,
+  Check,
+} from 'lucide-react';
 import type { PageId } from '@/components/Sidebar';
 import { supabase } from '@/lib/supabase';
 import { getAuthedJsonHeaders } from '@/lib/auth-headers';
+import {
+  buildStudentMemorySummary,
+  extractMistakeDraftFromReply,
+  prepareChatImageFile,
+  type PreparedChatImage,
+} from '@/lib/student-context';
 import { useTimerStore } from '@/store/useTimerStore';
 import { useMistakeStore, type MistakeLog } from '@/store/useMistakeStore';
 import { useCreditsStore } from '@/store/useCreditsStore';
@@ -22,6 +47,8 @@ interface Message {
   id: string;
   role: 'user' | 'ai';
   content: string;
+  imagePreviewUrl?: string;
+  sourcePrompt?: string;
 }
 
 type AiMode = 'academic' | 'counselor';
@@ -156,8 +183,19 @@ function FormattedTutorText({ content }: { content: string }) {
 }
 
 export default function AiTutor({ initialInteractionMode = 'chat', setCurrentPage }: AiTutorProps) {
-  const { user, tutorMistakeDraft, openTutorWithMistake, showNotification } = useTimerStore();
-  const { mistakes, fetchMistakes } = useMistakeStore();
+  const {
+    user,
+    sessions,
+    sessionsLoaded,
+    fetchSessions,
+    currentStreak,
+    selectedSubject,
+    topic,
+    tutorMistakeDraft,
+    openTutorWithMistake,
+    showNotification,
+  } = useTimerStore();
+  const { mistakes, fetchMistakes, addMistake } = useMistakeStore();
   const { wallet, costs, applyCreditBalance, refreshWallet, setBillingModalOpen } = useCreditsStore();
 
   const [interactionMode, setInteractionMode] = useState<'chat' | 'voice'>(initialInteractionMode);
@@ -168,6 +206,13 @@ export default function AiTutor({ initialInteractionMode = 'chat', setCurrentPag
   const [mode, setMode] = useState<AiMode>('academic');
   const [activeMistake, setActiveMistake] = useState<MistakeLog | null>(null);
   const [ratedMessages, setRatedMessages] = useState<Record<string, string>>({});
+  const [savedVaultIds, setSavedVaultIds] = useState<Record<string, boolean>>({});
+  const [memoryEnabled, setMemoryEnabled] = useState(true);
+  const [attachedImage, setAttachedImage] = useState<PreparedChatImage | null>(null);
+  const [dragOver, setDragOver] = useState(false);
+
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const cameraInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     setInteractionMode(initialInteractionMode);
@@ -184,17 +229,77 @@ export default function AiTutor({ initialInteractionMode = 'chat', setCurrentPag
   const setMessages = mode === 'academic' ? setAcademicMessages : setCounselorMessages;
 
   useEffect(() => {
-    if (user && mistakes.length === 0) {
-      fetchMistakes(user.id);
+    if (user) {
+      if (!sessionsLoaded) void fetchSessions();
+      if (mistakes.length === 0) void fetchMistakes(user.id);
     }
-  }, [user, mistakes.length, fetchMistakes]);
+  }, [user, sessionsLoaded, fetchSessions, mistakes.length, fetchMistakes]);
+
+  const studentMemory = useMemo(
+    () =>
+      buildStudentMemorySummary({
+        user,
+        sessions,
+        mistakes,
+        streakDays: currentStreak,
+        selectedSubject,
+        topic,
+      }),
+    [user, sessions, mistakes, currentStreak, selectedSubject, topic],
+  );
+
+  const handleAttachFile = useCallback(
+    async (file: File) => {
+      try {
+        const prepared = await prepareChatImageFile(file);
+        setAttachedImage(prepared);
+        setInteractionMode('chat');
+      } catch (err: any) {
+        showNotification('Could Not Attach Image', err?.message || 'Try a JPG, PNG, or WEBP photo.', 'warning');
+      }
+    },
+    [showNotification],
+  );
+
+  // Allow Ctrl+V screenshot/photo paste directly inside Nova Chat
+  useEffect(() => {
+    if (interactionMode !== 'chat') return;
+    const onPaste = (e: ClipboardEvent) => {
+      const items = e.clipboardData?.items;
+      if (!items) return;
+      for (let i = 0; i < items.length; i++) {
+        if (items[i].type.startsWith('image/')) {
+          const file = items[i].getAsFile();
+          if (file) {
+            e.preventDefault();
+            void handleAttachFile(file);
+            break;
+          }
+        }
+      }
+    };
+    window.addEventListener('paste', onPaste);
+    return () => window.removeEventListener('paste', onPaste);
+  }, [interactionMode, handleAttachFile]);
 
   const sendPrompt = useCallback(
-    async (promptText: string, attachedMistake: MistakeLog | null, targetMode: AiMode) => {
+    async (
+      promptText: string,
+      attachedMistake: MistakeLog | null,
+      targetMode: AiMode,
+      imagePayload?: PreparedChatImage | null,
+    ) => {
       const clean = promptText.trim();
-      if (!clean) return;
+      const hasImg = Boolean(imagePayload);
+      if (!clean && !hasImg) return;
 
-      const userMsg: Message = { id: String(Date.now()), role: 'user', content: clean };
+      const effectivePrompt = clean || 'Please solve and explain this uploaded question step-by-step.';
+      const userMsg: Message = {
+        id: String(Date.now()),
+        role: 'user',
+        content: effectivePrompt,
+        imagePreviewUrl: imagePayload?.dataUrl,
+      };
       const currentList = targetMode === 'academic' ? academicMessages : counselorMessages;
       const nextList = [...currentList, userMsg];
 
@@ -206,13 +311,21 @@ export default function AiTutor({ initialInteractionMode = 'chat', setCurrentPag
       try {
         const reqId = typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : String(Date.now());
         const headers = await getAuthedJsonHeaders(reqId);
+        const wireMessages = nextList.map((m) => ({ role: m.role, content: m.content }));
         const response = await fetch('/api/chat', {
           method: 'POST',
           headers,
           body: JSON.stringify({
-            messages: nextList,
+            messages: wireMessages,
             mode: targetMode,
             mistakeContext: targetMode === 'academic' ? attachedMistake : null,
+            studentContext: memoryEnabled ? studentMemory : null,
+            image: imagePayload
+              ? {
+                  base64: imagePayload.base64,
+                  mimeType: imagePayload.mimeType,
+                }
+              : null,
           }),
         });
         const data = await response.json().catch(() => ({}));
@@ -242,6 +355,7 @@ export default function AiTutor({ initialInteractionMode = 'chat', setCurrentPag
             id: String(Date.now() + 1),
             role: 'ai',
             content: data.message.content,
+            sourcePrompt: effectivePrompt,
           };
           if (targetMode === 'academic') {
             setAcademicMessages((prev) => [...prev, aiResponse]);
@@ -254,7 +368,7 @@ export default function AiTutor({ initialInteractionMode = 'chat', setCurrentPag
               await supabase.from('ai_chat_logs').insert({
                 user_id: user.id,
                 mode: targetMode,
-                user_message: clean,
+                user_message: hasImg ? `[Snap & Solve] ${effectivePrompt}` : effectivePrompt,
                 ai_response: aiResponse.content,
               });
             } catch {}
@@ -275,7 +389,7 @@ export default function AiTutor({ initialInteractionMode = 'chat', setCurrentPag
         setIsTyping(false);
       }
     },
-    [academicMessages, counselorMessages, user]
+    [academicMessages, counselorMessages, user, memoryEnabled, studentMemory, applyCreditBalance, setBillingModalOpen]
   );
 
   // Auto-explain handoff from Mistake Vault -> Nova Chat
@@ -295,10 +409,24 @@ export default function AiTutor({ initialInteractionMode = 'chat', setCurrentPag
   }, [messages, isTyping]);
 
   const handleSend = async () => {
-    if (!input.trim() || isTyping) return;
+    if ((!input.trim() && !attachedImage) || isTyping) return;
     const text = input;
+    const imgToSend = attachedImage;
     setInput('');
-    await sendPrompt(text, activeMistake, mode);
+    setAttachedImage(null);
+    await sendPrompt(text, activeMistake, mode, imgToSend);
+  };
+
+  const handleSaveToMistakeVault = async (msg: Message) => {
+    if (!user || savedVaultIds[msg.id]) return;
+    const draft = extractMistakeDraftFromReply({
+      questionPrompt: msg.sourcePrompt || 'Solved with Nova Chat',
+      aiReply: msg.content,
+      fallbackSubject: activeMistake?.subject || selectedSubject,
+    });
+    await addMistake(user.id, draft);
+    setSavedVaultIds((prev) => ({ ...prev, [msg.id]: true }));
+    showNotification('Saved to Mistake Vault', `${draft.subject} · ${draft.chapter} added to spaced repetition.`, 'success');
   };
 
   const handlePickMistake = (m: MistakeLog) => {
@@ -308,11 +436,17 @@ export default function AiTutor({ initialInteractionMode = 'chat', setCurrentPag
     sendPrompt(prompt, m, 'academic');
   };
 
-  const academicSuggestions = [
-    "Explain Newton's Third Law with exam traps",
-    'Contrast SN1 vs SN2 reactions clearly',
-    'Walk me through a rotational rolling problem',
-  ];
+  const academicSuggestions = useMemo(() => {
+    const firstWeak = studentMemory.weakTopics[0];
+    const smartFirst = firstWeak
+      ? `Drill my ${firstWeak.subject} (${firstWeak.chapter}) weak spot`
+      : "Explain Newton's Third Law with exam traps";
+    return [
+      smartFirst,
+      'Contrast SN1 vs SN2 reactions clearly',
+      'Walk me through a rotational rolling problem',
+    ];
+  }, [studentMemory.weakTopics]);
 
   const counselorSuggestions = [
     "I'm feeling overwhelmed before my upcoming test.",
@@ -489,6 +623,33 @@ export default function AiTutor({ initialInteractionMode = 'chat', setCurrentPag
       ) : (
         <>
 
+      {/* Memory-Aware Context Pill */}
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <button
+          type="button"
+          onClick={() => setMemoryEnabled((v) => !v)}
+          className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full border text-[11px] font-semibold transition-colors"
+          style={{
+            background: memoryEnabled ? 'var(--accent-subtle)' : 'var(--surface-2)',
+            borderColor: memoryEnabled ? 'var(--accent)' : 'var(--border-default)',
+            color: memoryEnabled ? 'var(--accent)' : 'var(--text-3)',
+          }}
+          title="When ON, Nova tailors explanations to your exam goal, recent study rhythm, and Mistake Vault weak spots"
+        >
+          <Brain size={12} />
+          <span>
+            {memoryEnabled
+              ? `Memory ON · ${studentMemory.exam}${
+                  studentMemory.dueCount > 0 ? ` · ${studentMemory.dueCount} Vault due` : ''
+                }${studentMemory.weeklyMinutes > 0 ? ` · ${Math.round(studentMemory.weeklyMinutes / 60 * 10) / 10}h/7d` : ''}`
+              : 'Memory OFF · Fresh session'}
+          </span>
+        </button>
+        <span className="text-[11px] hidden sm:inline" style={{ color: 'var(--text-3)' }}>
+          Snap, upload, or paste (Ctrl+V) any question photo below
+        </span>
+      </div>
+
       {/* Mistake Vault Picker Bar (Academic Mode) */}
       {!isCounselor && mistakes.length > 0 && (
         <div
@@ -558,7 +719,7 @@ export default function AiTutor({ initialInteractionMode = 'chat', setCurrentPag
             <p className="text-xs sm:text-sm mb-6 max-w-md" style={{ color: 'var(--text-2)' }}>
               {isCounselor
                 ? 'Share stress, burnout, or pacing worries — judgment-free support anytime.'
-                : 'Select any mistake from your Mistake Vault above, type a concept below, or tap Talk Live.'}
+                : 'Snap or paste a question photo, pick a Mistake Vault item above, or tap Talk Live.'}
             </p>
 
             <div className="flex flex-col gap-2.5 w-full max-w-md">
@@ -607,45 +768,74 @@ export default function AiTutor({ initialInteractionMode = 'chat', setCurrentPag
                 {msg.role === 'ai' ? (
                   <>
                     <FormattedTutorText content={msg.content} />
-                    <div className="mt-2.5 pt-2 border-t flex items-center gap-2 text-[11px]" style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-3)' }}>
-                      <span>Was this clear?</span>
-                      <button
-                        type="button"
-                        onClick={() => void handleRateMessage(msg, 'up')}
-                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border"
-                        style={{
-                          borderColor: ratedMessages[msg.id] === 'up' ? 'var(--color-success)' : 'var(--border-default)',
-                          color: ratedMessages[msg.id] === 'up' ? 'var(--color-success)' : 'var(--text-2)',
-                        }}
-                      >
-                        <ThumbsUp size={11} /> Helpful
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => void handleRateMessage(msg, 'down')}
-                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border"
-                        style={{
-                          borderColor: ratedMessages[msg.id] === 'down' ? 'var(--color-warning)' : 'var(--border-default)',
-                          color: ratedMessages[msg.id] === 'down' ? 'var(--color-warning)' : 'var(--text-2)',
-                        }}
-                      >
-                        <ThumbsDown size={11} /> Confusing
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => void handleRateMessage(msg, 'inaccurate')}
-                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border"
-                        style={{
-                          borderColor: ratedMessages[msg.id] === 'inaccurate' ? 'var(--color-danger)' : 'var(--border-default)',
-                          color: ratedMessages[msg.id] === 'inaccurate' ? 'var(--color-danger)' : 'var(--text-2)',
-                        }}
-                      >
-                        <AlertTriangle size={11} /> Incorrect
-                      </button>
+                    <div className="mt-2.5 pt-2 border-t flex flex-wrap items-center justify-between gap-2 text-[11px]" style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-3)' }}>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span>Was this clear?</span>
+                        <button
+                          type="button"
+                          onClick={() => void handleRateMessage(msg, 'up')}
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border"
+                          style={{
+                            borderColor: ratedMessages[msg.id] === 'up' ? 'var(--color-success)' : 'var(--border-default)',
+                            color: ratedMessages[msg.id] === 'up' ? 'var(--color-success)' : 'var(--text-2)',
+                          }}
+                        >
+                          <ThumbsUp size={11} /> Helpful
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void handleRateMessage(msg, 'down')}
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border"
+                          style={{
+                            borderColor: ratedMessages[msg.id] === 'down' ? 'var(--color-warning)' : 'var(--border-default)',
+                            color: ratedMessages[msg.id] === 'down' ? 'var(--color-warning)' : 'var(--text-2)',
+                          }}
+                        >
+                          <ThumbsDown size={11} /> Confusing
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void handleRateMessage(msg, 'inaccurate')}
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border"
+                          style={{
+                            borderColor: ratedMessages[msg.id] === 'inaccurate' ? 'var(--color-danger)' : 'var(--border-default)',
+                            color: ratedMessages[msg.id] === 'inaccurate' ? 'var(--color-danger)' : 'var(--text-2)',
+                          }}
+                        >
+                          <AlertTriangle size={11} /> Incorrect
+                        </button>
+                      </div>
+
+                      {!isCounselor && user && (
+                        <button
+                          type="button"
+                          onClick={() => void handleSaveToMistakeVault(msg)}
+                          disabled={Boolean(savedVaultIds[msg.id])}
+                          className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg border font-semibold transition-colors"
+                          style={{
+                            background: savedVaultIds[msg.id] ? 'rgba(5,150,105,0.12)' : 'var(--surface-3)',
+                            borderColor: savedVaultIds[msg.id] ? 'var(--color-success)' : 'var(--border-default)',
+                            color: savedVaultIds[msg.id] ? 'var(--color-success)' : 'var(--accent)',
+                          }}
+                        >
+                          {savedVaultIds[msg.id] ? <Check size={11} /> : <BookMarked size={11} />}
+                          <span>{savedVaultIds[msg.id] ? 'Saved to Vault' : 'Save to Vault'}</span>
+                        </button>
+                      )}
                     </div>
                   </>
                 ) : (
-                  <span className="whitespace-pre-wrap">{msg.content}</span>
+                  <div className="space-y-2">
+                    {msg.imagePreviewUrl && (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={msg.imagePreviewUrl}
+                        alt="Uploaded study question"
+                        className="max-h-56 w-auto rounded-xl object-contain border border-white/25 bg-black/20"
+                      />
+                    )}
+                    <span className="block whitespace-pre-wrap">{msg.content}</span>
+                  </div>
                 )}
               </div>
             </motion.div>
@@ -673,24 +863,146 @@ export default function AiTutor({ initialInteractionMode = 'chat', setCurrentPag
         <div ref={messagesEndRef} />
       </div>
 
-      {/* Input Area */}
+      {/* Snap & Solve Image Preview */}
+      {attachedImage && (
+        <div
+          className="mb-2 p-2.5 rounded-2xl border flex flex-wrap items-center justify-between gap-2.5"
+          style={{ background: 'var(--surface-2)', borderColor: 'var(--accent)' }}
+        >
+          <div className="flex items-center gap-3 min-w-0">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={attachedImage.dataUrl}
+              alt="Question preview"
+              className="w-14 h-14 rounded-xl object-cover border shrink-0"
+              style={{ borderColor: 'var(--border-default)' }}
+            />
+            <div className="min-w-0 space-y-1">
+              <div className="text-xs font-bold" style={{ color: 'var(--text-1)' }}>
+                Question Photo Ready ({attachedImage.sizeLabel})
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {[
+                  'Solve step-by-step',
+                  'Find where my attempt went wrong',
+                  'Give me just a hint first',
+                ].map((quick) => (
+                  <button
+                    key={quick}
+                    type="button"
+                    onClick={() => setInput(quick)}
+                    className="px-2 py-0.5 rounded-lg border text-[11px] font-medium transition-colors"
+                    style={{
+                      background: 'var(--surface-3)',
+                      borderColor: 'var(--border-default)',
+                      color: 'var(--text-2)',
+                    }}
+                  >
+                    {quick}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => setAttachedImage(null)}
+            className="p-1.5 rounded-lg shrink-0"
+            style={{ color: 'var(--text-3)' }}
+            aria-label="Remove attached image"
+          >
+            <X size={15} />
+          </button>
+        </div>
+      )}
+
+      {/* Hidden File & Camera Inputs */}
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept="image/png,image/jpeg,image/webp,image/heic"
+        className="hidden"
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          if (f) void handleAttachFile(f);
+          e.target.value = '';
+        }}
+      />
+      <input
+        ref={cameraInputRef}
+        type="file"
+        accept="image/*"
+        capture="environment"
+        className="hidden"
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          if (f) void handleAttachFile(f);
+          e.target.value = '';
+        }}
+      />
+
+      {/* Input Area (supports drag-and-drop image) */}
       <div
-        className="card p-2.5 rounded-2xl flex items-center gap-2 focus-within:border-[var(--accent)]"
-        style={{ boxShadow: 'var(--card-sheen), var(--shadow-md)' }}
+        onDragOver={(e) => {
+          e.preventDefault();
+          setDragOver(true);
+        }}
+        onDragLeave={() => setDragOver(false)}
+        onDrop={(e) => {
+          e.preventDefault();
+          setDragOver(false);
+          const f = e.dataTransfer?.files?.[0];
+          if (f) void handleAttachFile(f);
+        }}
+        className="card p-2.5 rounded-2xl flex items-center gap-1.5 sm:gap-2 focus-within:border-[var(--accent)] transition-colors"
+        style={{
+          boxShadow: 'var(--card-sheen), var(--shadow-md)',
+          borderColor: dragOver ? 'var(--accent)' : undefined,
+        }}
       >
+        <button
+          type="button"
+          onClick={() => cameraInputRef.current?.click()}
+          title="Snap photo with camera"
+          aria-label="Snap photo with camera"
+          className="h-10 w-10 rounded-xl border flex items-center justify-center shrink-0 transition-colors hover:border-[var(--accent)]"
+          style={{
+            background: 'var(--surface-3)',
+            borderColor: 'var(--border-default)',
+            color: 'var(--text-2)',
+          }}
+        >
+          <Camera size={16} />
+        </button>
+        <button
+          type="button"
+          onClick={() => fileInputRef.current?.click()}
+          title="Upload question image (or paste with Ctrl+V)"
+          aria-label="Upload question image"
+          className="h-10 w-10 rounded-xl border flex items-center justify-center shrink-0 transition-colors hover:border-[var(--accent)]"
+          style={{
+            background: 'var(--surface-3)',
+            borderColor: 'var(--border-default)',
+            color: 'var(--text-2)',
+          }}
+        >
+          <ImagePlus size={16} />
+        </button>
         <input
           type="text"
           value={input}
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={(e) => e.key === 'Enter' && handleSend()}
           placeholder={
-            activeMistake
+            attachedImage
+              ? 'Add note (optional) or hit Send to solve...'
+              : activeMistake
               ? `Ask follow-up on ${activeMistake.subject} (${activeMistake.chapter})...`
               : isCounselor
               ? "Share what's on your mind..."
-              : 'Ask Nova anything or tap the mic to talk live...'
+              : 'Ask Nova anything, paste a photo, or tap Talk Live...'
           }
-          className="flex-1 bg-transparent border-none outline-none px-3 text-base sm:text-sm"
+          className="flex-1 bg-transparent border-none outline-none px-2.5 text-base sm:text-sm min-w-0"
           style={{ color: 'var(--text-1)' }}
         />
         <button
@@ -709,7 +1021,7 @@ export default function AiTutor({ initialInteractionMode = 'chat', setCurrentPag
         </button>
         <button
           onClick={handleSend}
-          disabled={!input.trim() || isTyping}
+          disabled={(!input.trim() && !attachedImage) || isTyping}
           className="btn-primary h-10 px-4 text-xs shrink-0"
         >
           <Send size={15} />

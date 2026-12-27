@@ -2,9 +2,12 @@ import crypto from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { GoogleGenAI } from '@google/genai';
 import { checkRateLimit, isRetryableGeminiError, requireSupabaseUser, sleep } from '@/lib/api-security';
-import { consumeFlowCredits } from '@/lib/flow-credits-server';
+import { consumeFlowCredits, sanitizeForDataset } from '@/lib/flow-credits-server';
 
-export const maxDuration = 30;
+export const maxDuration = 35;
+
+const ALLOWED_IMAGE_MIME = new Set(['image/jpeg', 'image/png', 'image/webp']);
+const MAX_IMAGE_BASE64_CHARS = 5_500_000; // ~4 MB decoded ceiling
 
 // Friendly fallbacks by mode when AI is overloaded
 const FALLBACK_RESPONSES: Record<string, string> = {
@@ -31,9 +34,24 @@ export async function POST(req: Request) {
     const rawMessages = Array.isArray(body?.messages) ? body.messages.slice(-30) : [];
     const mode = body?.mode === 'counselor' ? 'counselor' : 'academic';
     const mistakeContext = body?.mistakeContext && typeof body.mistakeContext === 'object' ? body.mistakeContext : null;
+    const rawStudentCtx = body?.studentContext && typeof body.studentContext === 'object' ? body.studentContext : null;
+    const rawImage = body?.image && typeof body.image === 'object' ? body.image : null;
 
-    if (rawMessages.length === 0) {
-      return NextResponse.json({ error: 'Messages array is required.' }, { status: 400 });
+    let cleanImage: { mimeType: string; data: string } | null = null;
+    if (rawImage && typeof rawImage.base64 === 'string' && rawImage.base64.trim()) {
+      const stripped = rawImage.base64.replace(/^data:image\/[a-zA-Z+]+;base64,/, '').replace(/\s+/g, '');
+      if (stripped.length > MAX_IMAGE_BASE64_CHARS) {
+        return NextResponse.json({ error: 'Attached image is too large (max 4 MB).' }, { status: 413 });
+      }
+      if (!/^[A-Za-z0-9+/=]+$/.test(stripped)) {
+        return NextResponse.json({ error: 'Invalid image encoding.' }, { status: 400 });
+      }
+      const mime = ALLOWED_IMAGE_MIME.has(rawImage.mimeType) ? String(rawImage.mimeType) : 'image/jpeg';
+      cleanImage = { mimeType: mime, data: stripped };
+    }
+
+    if (rawMessages.length === 0 && !cleanImage) {
+      return NextResponse.json({ error: 'Messages array or an image is required.' }, { status: 400 });
     }
 
     const requestId = req.headers.get('x-request-id')?.trim() || crypto.randomUUID();
@@ -63,17 +81,51 @@ export async function POST(req: Request) {
 
     const ai = new GoogleGenAI({ apiKey });
 
+    let memoryBlock = '';
+    if (rawStudentCtx) {
+      const firstName = sanitizeForDataset(String(rawStudentCtx.firstName || ''), 24);
+      const exam = sanitizeForDataset(String(rawStudentCtx.exam || ''), 48);
+      const streak = Number.isFinite(rawStudentCtx.streakDays) ? Math.max(0, Math.min(3650, Math.trunc(rawStudentCtx.streakDays))) : 0;
+      const weeklyMins = Number.isFinite(rawStudentCtx.weeklyMinutes) ? Math.max(0, Math.min(10080, Math.trunc(rawStudentCtx.weeklyMinutes))) : 0;
+      const activeSub = sanitizeForDataset(String(rawStudentCtx.activeSubject || ''), 32);
+      const activeTopic = sanitizeForDataset(String(rawStudentCtx.activeTopic || ''), 80);
+      const topSubjects = Array.isArray(rawStudentCtx.topSubjects)
+        ? rawStudentCtx.topSubjects
+            .slice(0, 4)
+            .map((s: any) => `${sanitizeForDataset(String(s?.subject || ''), 24)} (${Math.max(0, Math.trunc(Number(s?.minutes) || 0))}m)`)
+            .filter((x: string) => !x.startsWith(' ('))
+            .join(', ')
+        : '';
+      const weakTopics = Array.isArray(rawStudentCtx.weakTopics)
+        ? rawStudentCtx.weakTopics
+            .slice(0, 4)
+            .map((w: any) => {
+              const subj = sanitizeForDataset(String(w?.subject || ''), 24);
+              const chap = sanitizeForDataset(String(w?.chapter || ''), 40);
+              const err = sanitizeForDataset(String(w?.errorReason || 'conceptual'), 18);
+              const due = w?.dueNow ? ' [due]' : '';
+              return subj ? `${subj} - ${chap} (${err}${due})` : '';
+            })
+            .filter(Boolean)
+            .join('; ')
+        : '';
+
+      memoryBlock = `\n\nStudent Memory Context (factual background only — use naturally without listing stats verbatim unless helpful):
+- Student: ${firstName || 'Student'} preparing for ${exam || 'Competitive Exams'}
+- 7-day study rhythm: ${weeklyMins}m logged${topSubjects ? ` across ${topSubjects}` : ''}; streak ${streak}d${activeTopic ? `\n- Current study topic: ${activeSub ? `${activeSub} · ` : ''}${activeTopic}` : ''}${weakTopics ? `\n- Mistake Vault weak spots: ${weakTopics}` : ''}`;
+    }
+
     let systemInstruction = '';
     if (mode === 'counselor') {
-      systemInstruction = 'You are a highly empathetic, supportive, and non-judgmental student counselor. Your job is to listen to the student, validate their feelings regarding stress, anxiety, or burnout, and provide gentle, actionable advice. Keep responses concise, warm, and conversational. Keep responses under 150 words.';
+      systemInstruction = `You are Nova, an empathetic, supportive, and non-judgmental student study companion. Listen carefully, validate stress or burnout, and offer gentle, grounded next steps without pretending to replace professional care. Keep responses concise, warm, and under 160 words.${memoryBlock}`;
     } else if (mistakeContext) {
-      const safeSub = String(mistakeContext.subject || 'General').slice(0, 80);
-      const safeChap = String(mistakeContext.chapter || 'General').slice(0, 120);
-      const safeReason = String(mistakeContext.error_reason || 'conceptual').slice(0, 40);
-      const safeQuestion = String(mistakeContext.question_text || '').slice(0, 1200);
-      const safeAns = String(mistakeContext.correct_answer || 'Not recorded').slice(0, 1200);
-      const safeTakeaway = String(mistakeContext.ai_takeaway || 'None').slice(0, 400);
-      systemInstruction = `You are a patient, crystal-clear academic tutor explaining a mistake from the student's Mistake Vault.
+      const safeSub = sanitizeForDataset(String(mistakeContext.subject || 'General'), 80);
+      const safeChap = sanitizeForDataset(String(mistakeContext.chapter || 'General'), 120);
+      const safeReason = sanitizeForDataset(String(mistakeContext.error_reason || 'conceptual'), 40);
+      const safeQuestion = sanitizeForDataset(String(mistakeContext.question_text || ''), 1200);
+      const safeAns = sanitizeForDataset(String(mistakeContext.correct_answer || 'Not recorded'), 1200);
+      const safeTakeaway = sanitizeForDataset(String(mistakeContext.ai_takeaway || 'None'), 400);
+      systemInstruction = `You are Nova, a patient, crystal-clear academic tutor explaining a mistake from the student's Mistake Vault.
 Mistake Details:
 - Subject: ${safeSub}
 - Chapter: ${safeChap}
@@ -82,23 +134,45 @@ Mistake Details:
 - Recorded Correct Solution: ${safeAns}
 - Previous Golden Rule: ${safeTakeaway}
 
-Break down: (1) Why this ${safeReason} slip happens, (2) clear step-by-step reasoning to solve it cleanly, and (3) one quick memory anchor to avoid repeating it. Keep under 220 words.`;
+Break down: (1) Why this ${safeReason} slip happens, (2) clear step-by-step reasoning to solve it cleanly, and (3) one **Golden Rule:** anchor to avoid repeating it. Keep under 230 words.${memoryBlock}`;
+    } else if (cleanImage) {
+      systemInstruction = `You are Nova, a brilliant academic tutor solving a student's snapped question or handwritten attempt.
+Format clearly with:
+- **Subject & Chapter:** <Subject> — <Chapter>
+- Read what is visible accurately; if a handwritten student attempt is shown, point out the exact step where their assumption/sign/formula slipped before correcting.
+- Walk through clean, concise step-by-step reasoning.
+- End with **Golden Rule:** one memorable takeaway under 30 words to prevent repeating the mistake.
+Keep total response crisp and readable under 260 words.${memoryBlock}`;
     } else {
-      systemInstruction = 'You are a brilliant, encouraging academic tutor. Explain complex concepts simply and clearly. Use analogies when helpful. Ask guiding questions to check understanding instead of just giving the answer immediately. Keep responses concise and engaging. Keep responses under 200 words.';
+      systemInstruction = `You are Nova, a sharp, encouraging academic tutor for students preparing for competitive/board exams. Explain concepts cleanly with analogies or step-by-step logic, tailor examples to the student's goal when helpful, and ask one quick check-in question when teaching a concept. Keep responses concise and under 220 words.${memoryBlock}`;
     }
 
-    const contents = rawMessages.map((msg: any) => ({
-      role: msg?.role === 'ai' ? 'model' : 'user',
-      parts: [{ text: String(msg?.content ?? '').slice(0, 4000) }]
-    }));
+    const baseMessages =
+      rawMessages.length > 0
+        ? rawMessages
+        : [{ role: 'user', content: 'Please solve and explain this uploaded question step-by-step.' }];
 
-    // Fast multi-model fallback chain bounded well inside serverless timeouts
-    const MODELS_TO_TRY = [
-      'gemini-3.5-flash-lite',
-      'gemini-3.5-flash',
-      'gemini-3.7-flash',
-      'gemini-3.8-flash',
-    ];
+    const lastUserIndex = baseMessages.reduce((acc: number, msg: any, idx: number) => (msg?.role !== 'ai' ? idx : acc), -1);
+
+    const contents = baseMessages.map((msg: any, idx: number) => {
+      const role = msg?.role === 'ai' ? 'model' : 'user';
+      const textVal = String(msg?.content ?? '').slice(0, 4000) || (cleanImage && idx === lastUserIndex ? 'Please analyze this question step-by-step.' : '');
+      const parts: any[] = [{ text: textVal }];
+      if (cleanImage && idx === lastUserIndex && role === 'user') {
+        parts.push({
+          inlineData: {
+            mimeType: cleanImage.mimeType,
+            data: cleanImage.data,
+          },
+        });
+      }
+      return { role, parts };
+    });
+
+    // Vision queries prioritize full multimodal Flash models; text uses fast Flash-Lite first
+    const MODELS_TO_TRY = cleanImage
+      ? ['gemini-3.8-flash', 'gemini-3.5-flash', 'gemini-2.5-flash']
+      : ['gemini-3.5-flash-lite', 'gemini-3.5-flash', 'gemini-3.7-flash', 'gemini-3.8-flash'];
     const startedAt = Date.now();
 
     for (let i = 0; i < MODELS_TO_TRY.length; i++) {
