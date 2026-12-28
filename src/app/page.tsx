@@ -24,6 +24,10 @@ import Onboarding from '@/components/Onboarding';
 import { supabase } from '@/lib/supabase';
 import { useTimerStore } from '@/store/useTimerStore';
 import { useCreditsStore } from '@/store/useCreditsStore';
+import { useJournalStore } from '@/store/useJournalStore';
+import { useMistakeStore } from '@/store/useMistakeStore';
+import { useAttendanceStore } from '@/store/useAttendanceStore';
+import { useStreakStore } from '@/store/useStreakStore';
 import { useNotifications } from '@/hooks/useNotifications';
 import { soundscapeEngine, SoundscapeId } from '@/lib/soundscape';
 import { flushPendingNovaAlarm } from '@/lib/nova-alarm';
@@ -379,6 +383,10 @@ export default function Home() {
         setOnboarded(null);
         useTimerStore.getState().setUser(null);
         useCreditsStore.getState().resetWallet();
+        useJournalStore.getState().reset();
+        useMistakeStore.getState().reset();
+        useAttendanceStore.getState().reset();
+        useStreakStore.getState().reset();
         clearActiveProfileCache();
       }
     });

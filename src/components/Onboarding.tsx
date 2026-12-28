@@ -216,6 +216,8 @@ export default function Onboarding({ userId, onComplete }: OnboardingProps) {
     }
 
     setSaving(false);
+    useTimerStore.getState().hydrateSettings();
+    void useTimerStore.getState().fetchProfile();
     onComplete();
   };
 

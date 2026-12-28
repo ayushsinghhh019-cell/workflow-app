@@ -17,6 +17,7 @@ interface AttendanceState {
   addSubject: (userId: string, name: string, target?: number) => Promise<void>;
   updateAttendance: (id: string, attendedDelta: number, conductedDelta: number) => Promise<void>;
   deleteSubject: (id: string) => Promise<void>;
+  reset: () => void;
 }
 
 // Sample starter subjects so new or guest students never see a blank screen
@@ -54,12 +55,13 @@ export const useAttendanceStore = create<AttendanceState>((set, get) => ({
   fetchSubjects: async (userId: string) => {
     set({ loading: true });
     try {
-      // Check localStorage first for offline/guest persistence
+      let localList: AttendanceSubject[] = [];
       try {
         const local = localStorage.getItem(`workflow_attendance_${userId}`);
         if (local) {
           const parsed = JSON.parse(local);
-          if (Array.isArray(parsed) && parsed.length > 0) {
+          if (Array.isArray(parsed)) {
+            localList = parsed;
             set({ subjects: parsed });
           }
         }
@@ -72,18 +74,20 @@ export const useAttendanceStore = create<AttendanceState>((set, get) => ({
           .eq('user_id', userId)
           .order('created_at', { ascending: true });
 
-        if (!error && data && data.length > 0) {
-          set({ subjects: data });
+        if (!error && Array.isArray(data)) {
+          const unsyncedLocal = localList.filter((s) => String(s.id).startsWith('sub-'));
+          const merged = [...(data as AttendanceSubject[]), ...unsyncedLocal];
+          set({ subjects: merged });
           try {
-            localStorage.setItem(`workflow_attendance_${userId}`, JSON.stringify(data));
+            localStorage.setItem(`workflow_attendance_${userId}`, JSON.stringify(merged));
           } catch (e) {}
           return;
         }
+        return;
       }
 
-      // If no data exists yet, populate with helpful defaults
       if (get().subjects.length === 0) {
-        const initial = DEFAULT_SAMPLE_SUBJECTS.map(s => ({ ...s, user_id: userId }));
+        const initial = DEFAULT_SAMPLE_SUBJECTS.map((s) => ({ ...s, user_id: userId }));
         set({ subjects: initial });
         try {
           localStorage.setItem(`workflow_attendance_${userId}`, JSON.stringify(initial));
@@ -91,9 +95,6 @@ export const useAttendanceStore = create<AttendanceState>((set, get) => ({
       }
     } catch (err) {
       console.warn('Attendance fetch note:', err);
-      if (get().subjects.length === 0) {
-        set({ subjects: DEFAULT_SAMPLE_SUBJECTS });
-      }
     } finally {
       set({ loading: false });
     }
@@ -196,5 +197,7 @@ export const useAttendanceStore = create<AttendanceState>((set, get) => ({
         console.warn('Error deleting subject on server:', err);
       }
     }
-  }
+  },
+
+  reset: () => set({ subjects: [], loading: false }),
 }));

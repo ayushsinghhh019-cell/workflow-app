@@ -99,6 +99,7 @@ export default function AiPlanner({
   const [newSubject, setNewSubject] = useState('Physics');
   const [newMinutes, setNewMinutes] = useState<number>(25);
   const [loading, setLoading] = useState(true);
+  const [addingTask, setAddingTask] = useState(false);
   const [syncError, setSyncError] = useState(false);
 
   const activeDateStr = getLocalDateString(selectedDate);
@@ -132,10 +133,12 @@ export default function AiPlanner({
 
         if (error) throw error;
 
-        if (data && data.length > 0) {
-          setTasks(data);
+        if (Array.isArray(data)) {
+          const unsyncedLocal = stored.filter((t) => String(t.id).startsWith('local_'));
+          const merged = [...data, ...unsyncedLocal];
+          setTasks(merged);
           const others = loadAllTasksFromStorage(user.id).filter((t) => t.due_date !== activeDateStr);
-          saveAllTasksToStorage([...others, ...data], user.id);
+          saveAllTasksToStorage([...others, ...merged], user.id);
         }
       } catch {
         setSyncError(true);
@@ -206,10 +209,15 @@ export default function AiPlanner({
 
   const handleAddTask = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newTaskTitle.trim()) return;
+    if (!newTaskTitle.trim() || addingTask) return;
     const title = newTaskTitle;
     setNewTaskTitle('');
-    await addTaskItem(title, newSubject, newMinutes);
+    setAddingTask(true);
+    try {
+      await addTaskItem(title, newSubject, newMinutes);
+    } finally {
+      setAddingTask(false);
+    }
   };
 
   const handleToggleTask = async (task: Task) => {

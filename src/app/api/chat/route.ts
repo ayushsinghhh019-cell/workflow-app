@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { GoogleGenAI } from '@google/genai';
 import { checkRateLimit, isRetryableGeminiError, requireSupabaseUser, sleep } from '@/lib/api-security';
-import { consumeFlowCredits, sanitizeForDataset } from '@/lib/flow-credits-server';
+import { consumeFlowCredits, refundFlowCredits, sanitizeForDataset } from '@/lib/flow-credits-server';
 
 export const maxDuration = 35;
 
@@ -30,7 +30,10 @@ export async function POST(req: Request) {
       );
     }
 
-    const body = await req.json();
+    const body = await req.json().catch(() => null);
+    if (!body || typeof body !== 'object') {
+      return NextResponse.json({ error: 'Invalid JSON request body.' }, { status: 400 });
+    }
     const rawMessages = Array.isArray(body?.messages) ? body.messages.slice(-30) : [];
     const mode = body?.mode === 'counselor' ? 'counselor' : 'academic';
     const mistakeContext = body?.mistakeContext && typeof body.mistakeContext === 'object' ? body.mistakeContext : null;
@@ -71,11 +74,19 @@ export async function POST(req: Request) {
 
     const apiKey = process.env.GEMINI_API_KEY;
     if (!apiKey) {
+      const refundedBalance = await refundFlowCredits({
+        userId: auth.user.id,
+        requestId,
+        feature: featureKey,
+        credits: charge.creditsSpent,
+      });
       return NextResponse.json({
         message: {
           role: 'ai',
-          content: '⚠️ AI service is not configured. Please contact the Study Flow AI team.'
-        }
+          content: '⚠️ AI service is not configured. Please contact the Study Flow AI team.',
+        },
+        creditsRemaining: refundedBalance ?? charge.creditsRemaining,
+        creditsSpent: 0,
       });
     }
 
@@ -222,7 +233,14 @@ Tone rules:
       }
     }
 
-    // All models exhausted — return mistake-aware guidance if available, else general fallback
+    // All models exhausted — refund Flow Credits cleanly and return helpful offline guidance
+    const refundedBalance = await refundFlowCredits({
+      userId: auth.user.id,
+      requestId,
+      feature: featureKey,
+      credits: charge.creditsSpent,
+    });
+
     if (mistakeContext) {
       const subject = mistakeContext.subject || 'this topic';
       const reason = mistakeContext.error_reason || 'conceptual';
@@ -231,23 +249,25 @@ Tone rules:
       return NextResponse.json({
         message: {
           role: 'ai',
-          content: `Live AI capacity is briefly busy right now, so here is your stored Mistake Vault breakdown for **${subject}** (${reason} slip):${answer}${takeaway}\n\nReview the exact step where your assumption diverged, then hit retry in a moment if you want a deeper walkthrough.`
-        }
+          content: `Live AI capacity is briefly busy right now, so here is your stored Mistake Vault breakdown for **${subject}** (${reason} slip):${answer}${takeaway}\n\nReview the exact step where your assumption diverged, then hit retry in a moment if you want a deeper walkthrough.`,
+        },
+        creditsRemaining: refundedBalance ?? charge.creditsRemaining,
+        creditsSpent: 0,
       });
     }
 
     const fallback = FALLBACK_RESPONSES[mode] || FALLBACK_RESPONSES.tutor;
     return NextResponse.json({
-      message: { role: 'ai', content: fallback }
+      message: { role: 'ai', content: fallback },
+      creditsRemaining: refundedBalance ?? charge.creditsRemaining,
+      creditsSpent: 0,
     });
 
   } catch (error: any) {
     console.error('Chat route error:', error?.message || error);
-    return NextResponse.json({
-      message: {
-        role: 'ai',
-        content: '⚠️ Our AI tutor is briefly unavailable due to high demand. Please try again in 30 seconds! 🙏'
-      }
-    });
+    return NextResponse.json(
+      { error: 'Unable to reach Nova AI right now. Please retry in a moment.' },
+      { status: 500 },
+    );
   }
 }

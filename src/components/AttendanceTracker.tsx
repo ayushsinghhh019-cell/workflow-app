@@ -25,6 +25,7 @@ export default function AttendanceTracker() {
   const { subjects, loading, fetchSubjects, addSubject, updateAttendance, deleteSubject } = useAttendanceStore();
 
   const [isAdding, setIsAdding] = useState(false);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<'subjects' | 'simulator' | 'planner'>('subjects');
   const [newSubName, setNewSubName] = useState('');
   const [newSubTarget, setNewSubTarget] = useState(75);
@@ -434,16 +435,38 @@ export default function AttendanceTracker() {
                     <h3 className="text-base font-bold truncate" style={{ color: 'var(--text-1)' }}>
                       {sub.subject_name}
                     </h3>
-                    <button
-                      onClick={() => {
-                        if (confirm('Delete this subject?')) deleteSubject(sub.id);
-                      }}
-                      className="p-1.5 rounded-lg transition-colors shrink-0"
-                      style={{ color: 'var(--text-3)' }}
-                      aria-label="Delete subject"
-                    >
-                      <Trash2 size={15} />
-                    </button>
+                    {confirmDeleteId === sub.id ? (
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setConfirmDeleteId(null);
+                            void deleteSubject(sub.id);
+                          }}
+                          className="px-2 py-1 rounded-lg text-[11px] font-bold bg-red-600 text-white"
+                        >
+                          Delete
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteId(null)}
+                          className="px-2 py-1 rounded-lg text-[11px] font-semibold"
+                          style={{ color: 'var(--text-3)' }}
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeleteId(sub.id)}
+                        className="p-1.5 rounded-lg transition-colors shrink-0"
+                        style={{ color: 'var(--text-3)' }}
+                        aria-label="Delete subject"
+                      >
+                        <Trash2 size={15} />
+                      </button>
+                    )}
                   </div>
 
                   <div className="flex items-center justify-between gap-3 mb-3.5">

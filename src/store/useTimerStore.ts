@@ -421,7 +421,11 @@ export const useTimerStore = create<TimerState>((set, get) => ({
         sessions: [],
         sessionsLoaded: false,
         tutorMistakeDraft: null,
+        lastSessionSummary: null,
+        coopRoomCode: null,
+        coopPeerCount: 0,
       });
+      useStreakStore.getState().reset();
       return;
     }
 
@@ -434,11 +438,15 @@ export const useTimerStore = create<TimerState>((set, get) => ({
         longestStreak: 0,
         sessions: [],
         sessionsLoaded: false,
+        lastSessionSummary: null,
+        coopRoomCode: null,
+        coopPeerCount: 0,
       });
     } else {
       set({ user });
     }
 
+    useStreakStore.getState()._load(user.id);
     get().hydrateSettings();
     get().fetchProfile();
     get().fetchSessions();

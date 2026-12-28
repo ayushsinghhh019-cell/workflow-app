@@ -10,6 +10,7 @@ export interface StreakMilestone {
 }
 
 interface StreakState {
+  userId: string | null;
   currentStreak: number;
   longestStreak: number;
   lastStudyDate: string | null;   // 'YYYY-MM-DD'
@@ -22,10 +23,15 @@ interface StreakState {
   recordStudySession: () => { milestoneUnlocked: StreakMilestone | null; streakBroken: boolean; xpEarned: number };
   useFreezeToken: () => boolean;
   clearStreakBroken: () => void;
-  _load: () => void;
+  _load: (userId?: string | null) => void;
+  reset: () => void;
 }
 
-const STORAGE_KEY = 'workflow_streak_v1';
+const STORAGE_KEY_PREFIX = 'workflow_streak_v1';
+
+function getStreakStorageKey(userId?: string | null): string {
+  return userId ? `${STORAGE_KEY_PREFIX}_${userId}` : STORAGE_KEY_PREFIX;
+}
 
 const DEFAULT_MILESTONES: StreakMilestone[] = [
   { days: 3,  label: '3-Day Spark',    xpReward: 30,  icon: '⚡', achieved: false },
@@ -46,22 +52,24 @@ function getYesterdayStr() {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
-function loadFromStorage() {
+function loadFromStorage(userId?: string | null) {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const key = getStreakStorageKey(userId);
+    const raw = localStorage.getItem(key) ?? (userId ? localStorage.getItem(STORAGE_KEY_PREFIX) : null);
     return raw ? JSON.parse(raw) : null;
   } catch {
     return null;
   }
 }
 
-function saveToStorage(data: object) {
+function saveToStorage(data: object, userId?: string | null) {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+    localStorage.setItem(getStreakStorageKey(userId), JSON.stringify(data));
   } catch { /* quota */ }
 }
 
 export const useStreakStore = create<StreakState>((set, get) => ({
+  userId: null,
   currentStreak: 0,
   longestStreak: 0,
   lastStudyDate: null,
@@ -70,9 +78,22 @@ export const useStreakStore = create<StreakState>((set, get) => ({
   streakBroken: false,
   todayStudied: false,
 
-  _load: () => {
-    const saved = loadFromStorage();
-    if (!saved) return;
+  _load: (explicitUserId) => {
+    const targetUserId = explicitUserId !== undefined ? explicitUserId : get().userId;
+    const saved = loadFromStorage(targetUserId);
+    if (!saved) {
+      set({
+        userId: targetUserId || null,
+        currentStreak: 0,
+        longestStreak: 0,
+        lastStudyDate: null,
+        freezeTokens: 1,
+        milestones: DEFAULT_MILESTONES,
+        streakBroken: false,
+        todayStudied: false,
+      });
+      return;
+    }
 
     const today = getTodayStr();
     const yesterday = getYesterdayStr();
@@ -108,6 +129,7 @@ export const useStreakStore = create<StreakState>((set, get) => ({
     });
 
     set({
+      userId: targetUserId || null,
       currentStreak: currentStreak || 0,
       longestStreak: longestStreak || 0,
       lastStudyDate: lastStudyDate || null,
@@ -178,19 +200,31 @@ export const useStreakStore = create<StreakState>((set, get) => ({
       freezeTokens: newFreezeTokens,
       milestones: updatedMilestones,
       todayStudied: true,
-    });
+    }, state.userId);
 
     return { milestoneUnlocked, streakBroken: wasStreakBroken, xpEarned };
   },
 
   useFreezeToken: () => {
-    const { freezeTokens } = get();
+    const { freezeTokens, userId } = get();
     if (freezeTokens <= 0) return false;
     const next = freezeTokens - 1;
     set({ freezeTokens: next });
-    saveToStorage({ ...loadFromStorage(), freezeTokens: next });
+    saveToStorage({ ...loadFromStorage(userId), freezeTokens: next }, userId);
     return true;
   },
 
   clearStreakBroken: () => set({ streakBroken: false }),
+
+  reset: () =>
+    set({
+      userId: null,
+      currentStreak: 0,
+      longestStreak: 0,
+      lastStudyDate: null,
+      freezeTokens: 1,
+      milestones: DEFAULT_MILESTONES,
+      streakBroken: false,
+      todayStudied: false,
+    }),
 }));

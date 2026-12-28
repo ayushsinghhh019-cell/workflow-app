@@ -24,6 +24,10 @@ import {
 } from 'lucide-react';
 import { useTimerStore } from '@/store/useTimerStore';
 import { useCreditsStore } from '@/store/useCreditsStore';
+import { useJournalStore } from '@/store/useJournalStore';
+import { useMistakeStore } from '@/store/useMistakeStore';
+import { useAttendanceStore } from '@/store/useAttendanceStore';
+import { useStreakStore } from '@/store/useStreakStore';
 import { useNotifications } from '@/hooks/useNotifications';
 import { ProgressRing } from '@/components/VisualRing';
 import { supabase } from '@/lib/supabase';
@@ -101,6 +105,10 @@ export default function Profile() {
     ];
     try {
       for (const key of activeKeysToClear) localStorage.removeItem(key);
+      useJournalStore.getState().reset();
+      useMistakeStore.getState().reset();
+      useAttendanceStore.getState().reset();
+      useStreakStore.getState().reset();
       await supabase.auth.signOut();
     } catch (e) {
       for (const key of activeKeysToClear) localStorage.removeItem(key);

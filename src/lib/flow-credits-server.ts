@@ -438,6 +438,55 @@ export async function consumeFlowCredits(params: {
   };
 }
 
+/**
+ * Atomically refunds Flow Credits when an upstream AI call fails completely
+ * before delivering a model response (idempotent via refund_<requestId>).
+ */
+export async function refundFlowCredits(params: {
+  userId: string;
+  requestId: string;
+  feature: string;
+  credits: number;
+}): Promise<number | null> {
+  const refundAmount = Math.max(0, Math.trunc(params.credits || 0));
+  if (refundAmount <= 0) return null;
+
+  const { costs, schemaReady } = await getCreditsConfig();
+  const costCfg = costs[params.feature] || { estimated_usd: 0.001 };
+  const refundKey = `refund_${params.requestId}`;
+
+  const today = getIstDateStr();
+  if (dailySpendTracker.date === today) {
+    dailySpendTracker.usd = Math.max(0, Number((dailySpendTracker.usd - costCfg.estimated_usd).toFixed(6)));
+  }
+
+  const db = getServiceSupabase();
+  if (db && schemaReady) {
+    try {
+      const { data, error } = await db.rpc('consume_flow_credits', {
+        p_user_id: params.userId,
+        p_request_id: refundKey,
+        p_feature: `${params.feature}_refund`,
+        p_credits: -refundAmount,
+        p_estimated_usd: 0,
+        p_latency_ms: null,
+        p_model_used: null,
+      });
+      if (!error && Array.isArray(data) && data[0] && data[0].ok) {
+        return Number(data[0].credits_remaining ?? 0);
+      }
+    } catch {}
+  }
+
+  if (fallbackLedger.has(refundKey)) {
+    return getOrCreateFallbackWallet(params.userId).creditsRemaining;
+  }
+  const fb = getOrCreateFallbackWallet(params.userId);
+  fb.creditsRemaining += refundAmount;
+  fallbackLedger.set(refundKey, -refundAmount);
+  return fb.creditsRemaining;
+}
+
 export async function acquireYaarSlot(userId: string, sessionId: string) {
   const { schemaReady, tiers } = await getCreditsConfig();
   const db = getServiceSupabase();

@@ -54,6 +54,7 @@ interface MistakeState {
   addMistake: (userId: string, mistakeData: Omit<MistakeLog, 'id' | 'user_id' | 'review_stage' | 'next_review_at' | 'created_at'>) => Promise<void>;
   updateReviewStage: (id: string, gotItRight: boolean) => Promise<void>;
   deleteMistake: (id: string) => Promise<void>;
+  reset: () => void;
 }
 
 // Spaced Repetition interval calculation (in days): Stage 0 -> 1d, Stage 1 -> 3d, Stage 2 -> 7d, Stage 3 -> 14d, Stage 4 -> 30d
@@ -97,12 +98,13 @@ export const useMistakeStore = create<MistakeState>((set, get) => ({
   fetchMistakes: async (userId: string) => {
     set({ loading: true });
     try {
-      // Check localStorage first
+      let localList: MistakeLog[] = [];
       try {
         const local = localStorage.getItem(`workflow_mistakes_${userId}`);
         if (local) {
           const parsed = JSON.parse(local);
-          if (Array.isArray(parsed) && parsed.length > 0) {
+          if (Array.isArray(parsed)) {
+            localList = parsed;
             set({ mistakes: parsed });
           }
         }
@@ -115,18 +117,20 @@ export const useMistakeStore = create<MistakeState>((set, get) => ({
           .eq('user_id', userId)
           .order('created_at', { ascending: false });
 
-        if (!error && data && data.length > 0) {
-          set({ mistakes: data });
+        if (!error && Array.isArray(data)) {
+          const unsyncedLocal = localList.filter((m) => String(m.id).startsWith('mistake-'));
+          const merged = [...unsyncedLocal, ...(data as MistakeLog[])];
+          set({ mistakes: merged });
           try {
-            localStorage.setItem(`workflow_mistakes_${userId}`, JSON.stringify(data));
+            localStorage.setItem(`workflow_mistakes_${userId}`, JSON.stringify(merged));
           } catch (e) {}
           return;
         }
+        return;
       }
 
-      // If no data exists, populate with realistic defaults
       if (get().mistakes.length === 0) {
-        const initial = DEFAULT_SAMPLE_MISTAKES.map(m => ({ ...m, user_id: userId }));
+        const initial = DEFAULT_SAMPLE_MISTAKES.map((m) => ({ ...m, user_id: userId }));
         set({ mistakes: initial });
         try {
           localStorage.setItem(`workflow_mistakes_${userId}`, JSON.stringify(initial));
@@ -134,9 +138,6 @@ export const useMistakeStore = create<MistakeState>((set, get) => ({
       }
     } catch (err) {
       console.warn('Mistakes fetch note:', err);
-      if (get().mistakes.length === 0) {
-        set({ mistakes: DEFAULT_SAMPLE_MISTAKES });
-      }
     } finally {
       set({ loading: false });
     }
@@ -249,5 +250,7 @@ export const useMistakeStore = create<MistakeState>((set, get) => ({
         console.warn('Error deleting mistake on server:', err);
       }
     }
-  }
+  },
+
+  reset: () => set({ mistakes: [], loading: false }),
 }));

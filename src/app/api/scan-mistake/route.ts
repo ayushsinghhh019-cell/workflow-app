@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { GoogleGenAI, Type } from '@google/genai';
 import { checkRateLimit, requireSupabaseUser } from '@/lib/api-security';
-import { consumeFlowCredits } from '@/lib/flow-credits-server';
+import { consumeFlowCredits, refundFlowCredits } from '@/lib/flow-credits-server';
 
 export const maxDuration = 45; // Allow ample time for vision processing
 
@@ -10,6 +10,10 @@ const ALLOWED_IMAGE_MIME = new Set(['image/jpeg', 'image/png', 'image/webp']);
 const MAX_IMAGE_BASE64_CHARS = 8_000_000; // ~6 MB decoded binary ceiling
 
 export async function POST(req: Request) {
+  let chargedUserId: string | null = null;
+  let chargedRequestId = '';
+  let chargedCredits = 0;
+
   try {
     const auth = await requireSupabaseUser(req);
     if ('error' in auth) {
@@ -24,7 +28,11 @@ export async function POST(req: Request) {
       );
     }
 
-    const { imageBase64, mimeType } = await req.json();
+    const parsedBody = await req.json().catch(() => null);
+    if (!parsedBody || typeof parsedBody !== 'object') {
+      return NextResponse.json({ error: 'Invalid JSON request body.' }, { status: 400 });
+    }
+    const { imageBase64, mimeType } = parsedBody as { imageBase64?: unknown; mimeType?: unknown };
 
     if (typeof imageBase64 !== 'string' || !imageBase64) {
       return NextResponse.json({ error: 'No image data provided' }, { status: 400 });
@@ -35,7 +43,7 @@ export async function POST(req: Request) {
 
     // Clean base64 string if it contains data URI header
     const cleanBase64 = imageBase64.replace(/^data:image\/[a-zA-Z+]+;base64,/, '');
-    const cleanMimeType = ALLOWED_IMAGE_MIME.has(mimeType) ? mimeType : 'image/jpeg';
+    const cleanMimeType = ALLOWED_IMAGE_MIME.has(String(mimeType)) ? String(mimeType) : 'image/jpeg';
 
     const requestId = req.headers.get('x-request-id')?.trim() || crypto.randomUUID();
     const charge = await consumeFlowCredits({
@@ -50,13 +58,24 @@ export async function POST(req: Request) {
         { status: charge.status },
       );
     }
+    chargedUserId = auth.user.id;
+    chargedRequestId = requestId;
+    chargedCredits = charge.creditsSpent;
 
     const startedAt = Date.now();
 
     const apiKey = process.env.GEMINI_API_KEY;
     if (!apiKey) {
+      const refundedBalance = await refundFlowCredits({
+        userId: auth.user.id,
+        requestId,
+        feature: 'scan_mistake',
+        credits: chargedCredits,
+      });
       // Fallback response for offline or missing key
       return NextResponse.json({
+        creditsRemaining: refundedBalance ?? charge.creditsRemaining,
+        creditsSpent: 0,
         data: {
           subject: 'Physics',
           chapter: 'Rotational Dynamics',
@@ -171,9 +190,19 @@ Return the result strictly as a valid JSON object matching the requested schema.
     });
   } catch (error: any) {
     console.error("Scan Mistake API Error:", error?.message || error);
+    const refundedBalance =
+      chargedUserId && chargedRequestId && chargedCredits > 0
+        ? await refundFlowCredits({
+            userId: chargedUserId,
+            requestId: chargedRequestId,
+            feature: 'scan_mistake',
+            credits: chargedCredits,
+          })
+        : null;
     return NextResponse.json(
       { 
         error: 'Unable to analyze this image right now. Review or enter the problem details below.',
+        ...(refundedBalance !== null ? { creditsRemaining: refundedBalance, creditsSpent: 0 } : {}),
         fallbackData: {
           subject: 'Physics',
           chapter: 'General Problem',

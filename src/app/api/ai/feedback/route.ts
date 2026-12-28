@@ -22,7 +22,10 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'Too many feedback submissions.' }, { status: 429 });
     }
 
-    const body = await req.json();
+    const body = await req.json().catch(() => null);
+    if (!body || typeof body !== 'object') {
+      return NextResponse.json({ error: 'Invalid JSON request body.' }, { status: 400 });
+    }
     const feature = String(body?.feature || 'chat_tutor').slice(0, 60);
     const rating = VALID_RATINGS.has(body?.rating) ? body.rating : 'up';
     const issueCategory = String(body?.issueCategory || 'general').slice(0, 50);

@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { GoogleGenAI, Type } from '@google/genai';
 import { checkRateLimit, isRetryableGeminiError, requireSupabaseUser, sleep } from '@/lib/api-security';
-import { consumeFlowCredits } from '@/lib/flow-credits-server';
+import { consumeFlowCredits, refundFlowCredits } from '@/lib/flow-credits-server';
 
 // Smart offline schedule fallback when Gemini is overloaded
 const generateFallbackSchedule = (goal: string) => [
@@ -31,8 +31,11 @@ export async function POST(req: Request) {
       );
     }
 
-    const body = await req.json();
-    const goal = String(body?.goal || '').trim().slice(0, 300);
+    const body = await req.json().catch(() => null);
+    if (!body || typeof body !== 'object') {
+      return NextResponse.json({ error: 'Invalid JSON request body.' }, { status: 400 });
+    }
+    const goal = String((body as Record<string, unknown>)?.goal || '').trim().slice(0, 300);
 
     const requestId = req.headers.get('x-request-id')?.trim() || crypto.randomUUID();
     const charge = await consumeFlowCredits({
@@ -52,7 +55,17 @@ export async function POST(req: Request) {
 
     const apiKey = process.env.GEMINI_API_KEY;
     if (!apiKey) {
-      return NextResponse.json({ schedule: generateFallbackSchedule(goal) });
+      const refundedBalance = await refundFlowCredits({
+        userId: auth.user.id,
+        requestId,
+        feature: 'generate_plan',
+        credits: charge.creditsSpent,
+      });
+      return NextResponse.json({
+        schedule: generateFallbackSchedule(goal),
+        creditsRemaining: refundedBalance ?? charge.creditsRemaining,
+        creditsSpent: 0,
+      });
     }
 
     const ai = new GoogleGenAI({ apiKey });
@@ -103,12 +116,22 @@ export async function POST(req: Request) {
       }
     }
 
-    // All retries failed — return smart offline fallback instead of crashing
-    console.warn('Gemini unavailable — using offline schedule fallback');
-    return NextResponse.json({ schedule: generateFallbackSchedule(goal) });
+    // All retries failed — refund credits cleanly and return offline fallback instead of crashing
+    console.warn('Gemini unavailable — refunding credits and using offline schedule fallback');
+    const refundedBalance = await refundFlowCredits({
+      userId: auth.user.id,
+      requestId,
+      feature: 'generate_plan',
+      credits: charge.creditsSpent,
+    });
+    return NextResponse.json({
+      schedule: generateFallbackSchedule(goal),
+      creditsRemaining: refundedBalance ?? charge.creditsRemaining,
+      creditsSpent: 0,
+    });
 
   } catch (error: any) {
     console.error('Generate plan error:', error?.message || error);
-    return NextResponse.json({ schedule: generateFallbackSchedule('') });
+    return NextResponse.json({ error: 'Failed to generate study schedule. Please try again.' }, { status: 500 });
   }
 }

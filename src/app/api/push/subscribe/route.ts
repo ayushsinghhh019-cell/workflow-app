@@ -43,7 +43,10 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const body = await req.json();
+    const body = await req.json().catch(() => null);
+    if (!body || typeof body !== 'object') {
+      return NextResponse.json({ error: 'Invalid JSON request body.' }, { status: 400 });
+    }
     const subscription = body?.subscription;
     if (!subscription || typeof subscription.endpoint !== 'string' || !subscription.keys) {
       return NextResponse.json({ error: 'Valid PushSubscription object is required.' }, { status: 400 });
