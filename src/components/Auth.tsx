@@ -17,7 +17,9 @@ import {
   AlertCircle,
   Copy,
   Check,
+  Users,
 } from 'lucide-react';
+import { readPendingInviteMeta, type StudyInviteMeta } from '@/lib/study-invite';
 
 const FEATURES = [
   'AI-powered study planner',
@@ -87,6 +89,7 @@ export default function Auth({
   const [showResend, setShowResend]         = useState(false);
   const [inAppBrowser, setInAppBrowser]     = useState(false);
   const [copiedUrl, setCopiedUrl]           = useState(false);
+  const [pendingInvite, setPendingInvite]   = useState<StudyInviteMeta | null>(null);
   const [error, setError]                   = useState<string | null>(null);
   const [success, setSuccess]               = useState<string | null>(initialNotice || null);
 
@@ -94,6 +97,7 @@ export default function Auth({
   useEffect(() => {
     if (typeof window === 'undefined') return;
     setInAppBrowser(detectEmbeddedWebView());
+    setPendingInvite(readPendingInviteMeta());
 
     const hash = new URLSearchParams(window.location.hash.replace(/^#/, ''));
     const search = new URLSearchParams(window.location.search);
@@ -426,6 +430,52 @@ export default function Auth({
               {subtitle}
             </p>
           </div>
+
+          {/* Batchmate Live Study Invite Banner (when opened via ?room= or ?duel=) */}
+          {pendingInvite && (
+            <motion.div
+              initial={{ opacity: 0, y: -6 }}
+              animate={{ opacity: 1, y: 0 }}
+              className="mb-5 p-3.5 rounded-xl border flex items-start gap-3"
+              style={{
+                background: 'var(--accent-subtle)',
+                borderColor: 'var(--accent-border)',
+              }}
+            >
+              <div
+                className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0 mt-0.5"
+                style={{ background: 'var(--accent)', color: '#fff' }}
+              >
+                <Users size={15} />
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  <span
+                    className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider"
+                    style={{ color: 'var(--accent)' }}
+                  >
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                    {pendingInvite.kind === 'duel' ? '1v1 Focus Duel Invite' : 'Live Study Room Invite'}
+                  </span>
+                </div>
+                <p className="text-xs font-bold mt-0.5" style={{ color: 'var(--text-1)' }}>
+                  {pendingInvite.hostName
+                    ? `${pendingInvite.hostName} invited you to lock in live`
+                    : 'Your study partner invited you to lock in live'}
+                </p>
+                <p className="text-[11px] mt-0.5" style={{ color: 'var(--text-2)' }}>
+                  {[
+                    pendingInvite.durationMins ? `${pendingInvite.durationMins}m session` : null,
+                    pendingInvite.subject || null,
+                    `Room ${pendingInvite.code}`,
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}{' '}
+                  — sign in below to join their desk right away.
+                </p>
+              </div>
+            </motion.div>
+          )}
 
           {/* Embedded in-app browser safeguard */}
           {inAppBrowser && mode !== 'forgot' && (

@@ -33,8 +33,19 @@ import {
   SkipForward,
   LogOut,
   Feather,
+  Users,
+  Share2,
+  Copy,
 } from 'lucide-react';
 import type { PageId } from '@/components/Sidebar';
+import { supabase } from '@/lib/supabase';
+import {
+  sanitizeRoomCode,
+  generateBatchRoomCode,
+  buildStudyInviteUrl,
+  buildStudyInviteMessage,
+  shareStudyInvite,
+} from '@/lib/study-invite';
 import { useTimerStore, AtmosphereId } from '@/store/useTimerStore';
 import { useCreditsStore } from '@/store/useCreditsStore';
 import { useJournalStore } from '@/store/useJournalStore';
@@ -112,6 +123,7 @@ export default function FocusSanctuary({
     spotifyUrl,
     zenMode,
     penalties,
+    coopRoomCode,
     lastSessionSummary,
     focusGarden,
     toggleTimer,
@@ -130,6 +142,8 @@ export default function FocusSanctuary({
     setSoftPeekNav,
     setSpotifyOpen,
     setSpotifyUrl,
+    setCoopRoomCode,
+    setCoopPeerCount,
     clearLastSessionSummary,
     hydrateSettings,
     finishEarly,
@@ -151,7 +165,129 @@ export default function FocusSanctuary({
   const [jotOpen, setJotOpen] = useState(false);
   const [jotDraft, setJotDraft] = useState('');
   const [savingJot, setSavingJot] = useState(false);
+  const [inviteOpen, setInviteOpen] = useState(false);
+  const [coopRoomInput, setCoopRoomInput] = useState('');
+  const [coopPeers, setCoopPeers] = useState<Array<{ key: string; name: string; subject: string; status: string }>>([]);
+  const [copiedCoop, setCopiedCoop] = useState(false);
   const [novaSpeaking, setNovaSpeaking] = useState(false);
+
+  const coopChannelRef = useRef<any>(null);
+  const coopClientKeyRef = useRef<string>(`studio_${Math.random().toString(36).slice(2, 10)}`);
+  const focusStartedAtRef = useRef<number | null>(null);
+
+  const studioPlayerName =
+    (typeof window !== 'undefined' &&
+      (localStorage.getItem(user?.id ? `workflow_name_${user.id}` : 'workflow_name') ||
+        localStorage.getItem('workflow_name'))) ||
+    user?.user_metadata?.full_name ||
+    user?.email?.split('@')[0] ||
+    'Scholar';
+
+  const studioPlayerExam =
+    (typeof window !== 'undefined' &&
+      (localStorage.getItem(user?.id ? `workflow_exam_${user.id}` : 'workflow_exam') ||
+        localStorage.getItem('workflow_exam'))) ||
+    user?.user_metadata?.target_exam ||
+    '';
+
+  useEffect(() => {
+    if (isActive && !focusStartedAtRef.current) {
+      focusStartedAtRef.current = Date.now() - elapsedSeconds * 1000;
+    } else if (!isActive) {
+      focusStartedAtRef.current = null;
+    }
+  }, [isActive, elapsedSeconds]);
+
+  // Quiet live Supabase Realtime Presence sync inside Focus Studio
+  useEffect(() => {
+    if (!coopRoomCode) {
+      if (coopChannelRef.current) {
+        void coopChannelRef.current.untrack();
+        supabase.removeChannel(coopChannelRef.current);
+        coopChannelRef.current = null;
+      }
+      setCoopPeers([]);
+      setCoopPeerCount(0);
+      return;
+    }
+
+    const myKey = user?.id ? `studio_${user.id}` : coopClientKeyRef.current;
+    coopClientKeyRef.current = myKey;
+    const channel = supabase.channel(`library_room_${coopRoomCode}`, {
+      config: { presence: { key: myKey } },
+    });
+
+    const buildPresence = () => ({
+      clientKey: myKey,
+      name: studioPlayerName,
+      exam: studioPlayerExam,
+      subject: selectedSubject,
+      goal: topic || '',
+      status: isActive ? 'focusing' : 'lobby',
+      startedAtMs: isActive ? focusStartedAtRef.current || Date.now() : null,
+      durationMins: Math.max(5, Math.min(240, Math.round(initialTime / 60))),
+      strictPact: zenMode,
+      tabSlips: penalties,
+    });
+
+    channel
+      .on('presence', { event: 'sync' }, () => {
+        const state = channel.presenceState() as Record<string, any[]>;
+        const list: Array<{ key: string; name: string; subject: string; status: string }> = [];
+        Object.entries(state).forEach(([key, arr]) => {
+          if (key !== myKey && Array.isArray(arr) && arr.length > 0) {
+            list.push({
+              key,
+              name: String(arr[0]?.name || 'Scholar'),
+              subject: String(arr[0]?.subject || 'Focus'),
+              status: String(arr[0]?.status || 'lobby'),
+            });
+          }
+        });
+        setCoopPeers(list);
+        setCoopPeerCount(list.length);
+      })
+      .subscribe(async (subStatus) => {
+        if (subStatus === 'SUBSCRIBED') {
+          await channel.track(buildPresence());
+        }
+      });
+
+    coopChannelRef.current = channel;
+    return () => {
+      void channel.untrack();
+      supabase.removeChannel(channel);
+      coopChannelRef.current = null;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [coopRoomCode]);
+
+  useEffect(() => {
+    if (!coopChannelRef.current || !coopRoomCode) return;
+    const myKey = coopClientKeyRef.current;
+    void coopChannelRef.current.track({
+      clientKey: myKey,
+      name: studioPlayerName,
+      exam: studioPlayerExam,
+      subject: selectedSubject,
+      goal: topic || '',
+      status: isActive ? 'focusing' : 'lobby',
+      startedAtMs: isActive ? focusStartedAtRef.current || Date.now() : null,
+      durationMins: Math.max(5, Math.min(240, Math.round(initialTime / 60))),
+      strictPact: zenMode,
+      tabSlips: penalties,
+    });
+  }, [
+    coopRoomCode,
+    studioPlayerName,
+    studioPlayerExam,
+    selectedSubject,
+    topic,
+    isActive,
+    initialTime,
+    zenMode,
+    penalties,
+  ]);
 
   useEffect(() => {
     return subscribeNovaSpeech(setNovaSpeaking);
@@ -445,6 +581,93 @@ export default function FocusSanctuary({
     }
   };
 
+  const ensureCoopRoom = (): string => {
+    if (coopRoomCode) return coopRoomCode;
+    const nextCode = generateBatchRoomCode(selectedSubject);
+    setCoopRoomCode(nextCode);
+    return nextCode;
+  };
+
+  const handleToggleInvitePopover = () => {
+    setJotOpen(false);
+    if (!inviteOpen && !coopRoomCode) {
+      ensureCoopRoom();
+    }
+    setInviteOpen((prev) => !prev);
+  };
+
+  const handleJoinCustomCoop = (e: React.FormEvent) => {
+    e.preventDefault();
+    const clean = sanitizeRoomCode(coopRoomInput);
+    if (!clean) return;
+    setCoopRoomCode(clean);
+    setCoopRoomInput('');
+    showNotification('Joined Co-Focus Room', `Studying live in Room ${clean}`, 'success');
+  };
+
+  const handleShareCoop = async () => {
+    const code = ensureCoopRoom();
+    const durationMins = Math.max(5, Math.min(240, Math.round(initialTime / 60)));
+    const result = await shareStudyInvite({
+      roomCode: code,
+      hostName: studioPlayerName,
+      subject: selectedSubject,
+      durationMins,
+    });
+    if (result.outcome === 'shared') {
+      showNotification('Invite Sent', `Shared Room ${code} with your batchmates.`, 'success');
+    } else if (result.outcome === 'copied') {
+      setCopiedCoop(true);
+      setTimeout(() => setCopiedCoop(false), 2200);
+      showNotification('Invite Link Copied', `Paste Room ${code} in WhatsApp, Telegram, or Instagram.`, 'success');
+    }
+  };
+
+  const handleWhatsAppCoop = () => {
+    if (typeof window === 'undefined') return;
+    const code = ensureCoopRoom();
+    const durationMins = Math.max(5, Math.min(240, Math.round(initialTime / 60)));
+    const url = buildStudyInviteUrl({
+      origin: window.location.origin,
+      roomCode: code,
+      hostName: studioPlayerName,
+      subject: selectedSubject,
+      durationMins,
+    });
+    const msg = buildStudyInviteMessage({
+      roomCode: code,
+      url,
+      hostName: studioPlayerName,
+      subject: selectedSubject,
+      durationMins,
+    });
+    window.open(`https://api.whatsapp.com/send?text=${encodeURIComponent(msg)}`, '_blank');
+  };
+
+  const handleCopyCoop = () => {
+    if (typeof window === 'undefined') return;
+    const code = ensureCoopRoom();
+    const durationMins = Math.max(5, Math.min(240, Math.round(initialTime / 60)));
+    const url = buildStudyInviteUrl({
+      origin: window.location.origin,
+      roomCode: code,
+      hostName: studioPlayerName,
+      subject: selectedSubject,
+      durationMins,
+    });
+    const msg = buildStudyInviteMessage({
+      roomCode: code,
+      url,
+      hostName: studioPlayerName,
+      subject: selectedSubject,
+      durationMins,
+    });
+    void navigator.clipboard?.writeText(msg);
+    setCopiedCoop(true);
+    setTimeout(() => setCopiedCoop(false), 2200);
+    showNotification('Room Invite Copied', `Share Room ${code} anywhere.`, 'success');
+  };
+
   const handleExitFullscreen = () => {
     if (zenMode && isActive) {
       setShowExitConfirm(true);
@@ -556,10 +779,47 @@ export default function FocusSanctuary({
             ) : null}
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={() => setJotOpen(true)}
+              onClick={handleToggleInvitePopover}
+              className="px-3 py-1.5 rounded-full text-xs font-semibold flex items-center gap-1.5 border backdrop-blur-md transition-colors"
+              style={{
+                background: coopRoomCode
+                  ? isDarkFocusScene
+                    ? 'rgba(16, 185, 129, 0.16)'
+                    : 'rgba(5, 150, 105, 0.1)'
+                  : sceneCardBg,
+                borderColor: inviteOpen
+                  ? sceneAccent
+                  : coopRoomCode
+                  ? 'rgba(16, 185, 129, 0.42)'
+                  : sceneCardBorder,
+                color: coopRoomCode ? (isDarkFocusScene ? '#6EE7B7' : '#047857') : sceneTextSecondary,
+              }}
+              title="Invite batchmates to study alongside you quietly inside Focus Studio"
+            >
+              {coopRoomCode ? (
+                <>
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                  <span>
+                    {coopRoomCode} · {coopPeers.length + 1} live
+                  </span>
+                </>
+              ) : (
+                <>
+                  <Users size={13} />
+                  <span>Invite Friends</span>
+                </>
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setInviteOpen(false);
+                setJotOpen(true);
+              }}
               className="px-3 py-1.5 rounded-full text-xs font-semibold flex items-center gap-1.5 border backdrop-blur-md transition-colors"
               style={{ background: sceneCardBg, borderColor: sceneCardBorder, color: sceneTextSecondary }}
               title="Jot a quick thought into Today's Journal without breaking focus"
@@ -584,6 +844,176 @@ export default function FocusSanctuary({
             </button>
           </div>
         </div>
+
+        {/* ── BATCHMATE CO-FOCUS INVITE POPOVER ── */}
+        <AnimatePresence>
+          {inviteOpen && coopRoomCode && (
+            <motion.div
+              initial={{ opacity: 0, y: -8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -8 }}
+              className="w-full max-w-xl mx-auto"
+            >
+              <div
+                className="rounded-2xl p-4 border shadow-lg space-y-3 backdrop-blur-md"
+                style={{
+                  background: sceneCardBg,
+                  borderColor: sceneCardBorder,
+                }}
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="text-xs font-bold flex items-center gap-1.5" style={{ color: sceneTextPrimary }}>
+                        <Users size={13} style={{ color: sceneAccent }} />
+                        Study With Me · Room <span className="font-mono">{coopRoomCode}</span>
+                      </span>
+                      <span
+                        className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full"
+                        style={{
+                          background: isDarkFocusScene ? 'rgba(16,185,129,0.16)' : 'rgba(5,150,105,0.12)',
+                          color: isDarkFocusScene ? '#6EE7B7' : '#047857',
+                        }}
+                      >
+                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                        {coopPeers.length === 0 ? 'Waiting for batchmates' : `${coopPeers.length + 1} studying live`}
+                      </span>
+                    </div>
+                    <p className="text-[11px] mt-0.5" style={{ color: sceneTextSecondary }}>
+                      Zero noisy chat — friends join your timer quietly and sync into the same study room.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setInviteOpen(false)}
+                    className="p-1 rounded-lg"
+                    style={{ color: sceneTextSecondary }}
+                    aria-label="Close co-focus invite"
+                  >
+                    <X size={14} />
+                  </button>
+                </div>
+
+                {/* Live Peer Avatars (quiet pills) */}
+                {coopPeers.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5">
+                    {coopPeers.slice(0, 5).map((peer) => (
+                      <span
+                        key={peer.key}
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium border"
+                        style={{
+                          background: isDarkFocusScene ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.04)',
+                          borderColor: sceneCardBorder,
+                          color: sceneTextPrimary,
+                        }}
+                      >
+                        <span
+                          className={`w-1.5 h-1.5 rounded-full ${
+                            peer.status === 'focusing' ? 'bg-emerald-400' : 'bg-amber-400'
+                          }`}
+                        />
+                        {peer.name} · {peer.subject}
+                      </span>
+                    ))}
+                    {coopPeers.length > 5 && (
+                      <span className="text-[11px] px-2 py-1" style={{ color: sceneTextSecondary }}>
+                        +{coopPeers.length - 5} more
+                      </span>
+                    )}
+                  </div>
+                )}
+
+                {/* 1-Tap Share Actions */}
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => void handleShareCoop()}
+                    className="px-3.5 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 transition-transform active:scale-95"
+                    style={{
+                      background: sceneAccent,
+                      color: isDarkFocusScene ? '#09090B' : '#FFFFFF',
+                    }}
+                  >
+                    <Share2 size={13} />
+                    Share Invite
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleWhatsAppCoop}
+                    className="px-3 py-2 rounded-xl text-xs font-bold border inline-flex items-center gap-1.5"
+                    style={{
+                      background: isDarkFocusScene ? 'rgba(16,185,129,0.14)' : 'rgba(5,150,105,0.08)',
+                      borderColor: 'rgba(16,185,129,0.35)',
+                      color: isDarkFocusScene ? '#6EE7B7' : '#047857',
+                    }}
+                  >
+                    WhatsApp
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleCopyCoop}
+                    className="px-3 py-2 rounded-xl text-xs font-semibold border inline-flex items-center gap-1.5"
+                    style={{ borderColor: sceneCardBorder, color: sceneTextPrimary }}
+                  >
+                    {copiedCoop ? <Check size={13} style={{ color: '#10B981' }} /> : <Copy size={13} />}
+                    {copiedCoop ? 'Copied!' : 'Copy Link'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setInviteOpen(false);
+                      setCurrentPage('duel');
+                    }}
+                    className="px-3 py-2 rounded-xl text-xs font-semibold border inline-flex items-center gap-1.5 ml-auto"
+                    style={{ borderColor: sceneCardBorder, color: sceneTextSecondary }}
+                  >
+                    Open Study Desks →
+                  </button>
+                </div>
+
+                {/* Join classmate room code or leave */}
+                <form
+                  onSubmit={handleJoinCustomCoop}
+                  className="pt-2.5 border-t flex flex-wrap items-center gap-2"
+                  style={{ borderColor: sceneCardBorder }}
+                >
+                  <input
+                    type="text"
+                    value={coopRoomInput}
+                    onChange={(e) => setCoopRoomInput(e.target.value.toUpperCase())}
+                    placeholder="Join friend's room code (e.g. PHY-482)"
+                    className="flex-1 min-w-[160px] px-3 py-1.5 rounded-xl border text-xs font-mono uppercase outline-none"
+                    style={{
+                      background: isDarkFocusScene ? 'rgba(0,0,0,0.32)' : '#FFFFFF',
+                      borderColor: sceneCardBorder,
+                      color: sceneTextPrimary,
+                    }}
+                  />
+                  <button
+                    type="submit"
+                    disabled={!coopRoomInput.trim()}
+                    className="px-3 py-1.5 rounded-xl text-xs font-bold border disabled:opacity-45"
+                    style={{ borderColor: sceneCardBorder, color: sceneTextPrimary }}
+                  >
+                    Switch Room
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCoopRoomCode(null);
+                      setInviteOpen(false);
+                    }}
+                    className="px-2.5 py-1.5 rounded-xl text-xs font-semibold inline-flex items-center gap-1"
+                    style={{ color: sceneTextSecondary }}
+                    title="Leave Co-Focus Room"
+                  >
+                    <LogOut size={12} /> Leave
+                  </button>
+                </form>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
 
         {/* ── QUICK JOT THOUGHT POPOVER ── */}
         <AnimatePresence>

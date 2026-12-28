@@ -250,8 +250,12 @@ interface TimerState {
   sessions: StudySessionRecord[];
   sessionsLoaded: boolean;
   tutorMistakeDraft: MistakeLog | null;
+  coopRoomCode: string | null;
+  coopPeerCount: number;
 
   // Actions
+  setCoopRoomCode: (code: string | null) => void;
+  setCoopPeerCount: (count: number) => void;
   setUser: (user: any) => void;
   showNotification: (message: string, subtext?: string, type?: 'success' | 'warning' | 'error') => void;
   clearNotification: () => void;
@@ -322,6 +326,11 @@ export const useTimerStore = create<TimerState>((set, get) => ({
   sessions: [],
   sessionsLoaded: false,
   tutorMistakeDraft: null,
+  coopRoomCode: null,
+  coopPeerCount: 0,
+
+  setCoopRoomCode: (code: string | null) => set({ coopRoomCode: code }),
+  setCoopPeerCount: (count: number) => set({ coopPeerCount: Math.max(0, count) }),
 
   hydrateSettings: () => {
     const uid = get().user?.id;

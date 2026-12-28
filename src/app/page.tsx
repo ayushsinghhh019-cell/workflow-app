@@ -28,6 +28,7 @@ import { useNotifications } from '@/hooks/useNotifications';
 import { soundscapeEngine, SoundscapeId } from '@/lib/soundscape';
 import { flushPendingNovaAlarm } from '@/lib/nova-alarm';
 import { hasPendingSpotifyCallback, exchangeSpotifyCode } from '@/lib/spotify';
+import { captureInviteParamsFromWindow } from '@/lib/study-invite';
 
 const ACTIVE_PROFILE_CACHE_KEYS = [
   'workflow_session',
@@ -150,33 +151,14 @@ export default function Home() {
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const params = new URLSearchParams(window.location.search);
-    const duel = params.get('duel');
-    const room = params.get('room');
-    try {
-      if (room) {
-        sessionStorage.setItem('workflow_pending_room', room);
-        sessionStorage.removeItem('workflow_pending_duel');
-      } else if (duel) {
-        sessionStorage.setItem('workflow_pending_duel', duel);
-        sessionStorage.removeItem('workflow_pending_room');
-      }
-
-      const activeRoom = room || sessionStorage.getItem('workflow_pending_room');
-      const activeDuel = duel || sessionStorage.getItem('workflow_pending_duel');
-
-      if (activeRoom) {
-        setUrlLibraryRoom(activeRoom);
+    const invite = captureInviteParamsFromWindow();
+    if (invite) {
+      if (invite.kind === 'room') {
+        setUrlLibraryRoom(invite.code);
+        useTimerStore.getState().setCoopRoomCode(invite.code);
         setCurrentPage('duel');
-      } else if (activeDuel) {
-        setUrlDuelCode(activeDuel);
-        setCurrentPage('duel');
-      }
-    } catch {
-      if (room) {
-        setUrlLibraryRoom(room);
-        setCurrentPage('duel');
-      } else if (duel) {
-        setUrlDuelCode(duel);
+      } else if (invite.kind === 'duel') {
+        setUrlDuelCode(invite.code);
         setCurrentPage('duel');
       }
     }
@@ -411,7 +393,12 @@ export default function Home() {
       case 'timer':
         return <StudyTimer setCurrentPage={setCurrentPage} />;
       case 'duel':
-        return <FocusDuel initialRoomCode={urlDuelCode} initialLibraryRoom={urlLibraryRoom} />;
+        return (
+          <FocusDuel
+            initialRoomCode={urlDuelCode}
+            initialLibraryRoom={urlLibraryRoom || useTimerStore.getState().coopRoomCode}
+          />
+        );
       case 'yaar':
         return <AiTutor initialInteractionMode="voice" setCurrentPage={setCurrentPage} />;
       case 'planner':

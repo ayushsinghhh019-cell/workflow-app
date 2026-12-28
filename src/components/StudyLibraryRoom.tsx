@@ -21,6 +21,15 @@ import {
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { useTimerStore } from '@/store/useTimerStore';
+import {
+  sanitizeRoomCode,
+  generateBatchRoomCode,
+  buildStudyInviteUrl,
+  buildStudyInviteMessage,
+  shareStudyInvite,
+  readPendingInviteMeta,
+  clearPendingInviteMeta,
+} from '@/lib/study-invite';
 import confetti from 'canvas-confetti';
 
 interface StudyLibraryRoomProps {
@@ -56,15 +65,6 @@ const PRESET_HALLS = [
 const SUBJECT_LIST = ['Physics', 'Chemistry', 'Mathematics', 'Biology', 'NCERT Revision', 'Deep Work'];
 const DURATION_OPTIONS = [25, 45, 60, 90];
 
-function sanitizeRoomId(raw: string): string {
-  return raw
-    .trim()
-    .toUpperCase()
-    .replace(/[^A-Z0-9_-]/g, '-')
-    .replace(/-+/g, '-')
-    .slice(0, 28);
-}
-
 function formatRemaining(startedAtMs: number | null, durationMins: number, nowMs: number): string {
   if (!startedAtMs) return `${durationMins}:00`;
   const totalSec = Math.max(0, Math.ceil((startedAtMs + durationMins * 60_000 - nowMs) / 1000));
@@ -74,7 +74,7 @@ function formatRemaining(startedAtMs: number | null, durationMins: number, nowMs
 }
 
 export default function StudyLibraryRoom({ initialRoomCode }: StudyLibraryRoomProps) {
-  const { user, updateXP, recordCompletedSession, updateStreak, showNotification } = useTimerStore();
+  const { user, coopRoomCode, setCoopRoomCode, updateXP, recordCompletedSession, updateStreak, showNotification } = useTimerStore();
 
   const playerName =
     (typeof window !== 'undefined' &&
@@ -92,7 +92,8 @@ export default function StudyLibraryRoom({ initialRoomCode }: StudyLibraryRoomPr
     '';
 
   const [activeRoom, setActiveRoom] = useState<string | null>(() => {
-    if (initialRoomCode) return sanitizeRoomId(initialRoomCode);
+    const seed = initialRoomCode || coopRoomCode;
+    if (seed) return sanitizeRoomCode(seed);
     return null;
   });
   const [customRoomInput, setCustomRoomInput] = useState('');
@@ -100,6 +101,22 @@ export default function StudyLibraryRoom({ initialRoomCode }: StudyLibraryRoomPr
   const [goal, setGoal] = useState('');
   const [durationMins, setDurationMins] = useState(45);
   const [strictPact, setStrictPact] = useState(true);
+
+  useEffect(() => {
+    const meta = readPendingInviteMeta();
+    if (!meta || meta.kind !== 'room') return;
+    if (meta.subject && SUBJECT_LIST.includes(meta.subject)) {
+      setSubject(meta.subject);
+    }
+    if (meta.durationMins && DURATION_OPTIONS.includes(meta.durationMins)) {
+      setDurationMins(meta.durationMins);
+    }
+    clearPendingInviteMeta();
+  }, []);
+
+  useEffect(() => {
+    setCoopRoomCode(activeRoom);
+  }, [activeRoom, setCoopRoomCode]);
 
   const [status, setStatus] = useState<'lobby' | 'focusing' | 'completed'>('lobby');
   const [startedAtMs, setStartedAtMs] = useState<number | null>(null);
@@ -123,10 +140,8 @@ export default function StudyLibraryRoom({ initialRoomCode }: StudyLibraryRoomPr
 
   useEffect(() => {
     if (initialRoomCode) {
-      setActiveRoom(sanitizeRoomId(initialRoomCode));
-      try {
-        sessionStorage.removeItem('workflow_pending_room');
-      } catch {}
+      setActiveRoom(sanitizeRoomCode(initialRoomCode));
+      clearPendingInviteMeta();
     }
   }, [initialRoomCode]);
 
@@ -367,7 +382,7 @@ export default function StudyLibraryRoom({ initialRoomCode }: StudyLibraryRoomPr
   }, [subject, goal, durationMins, strictPact, activeRoom, buildMyPresence]);
 
   const handleJoinRoom = (id: string) => {
-    const clean = sanitizeRoomId(id);
+    const clean = sanitizeRoomCode(id);
     if (!clean) return;
     setStatus('lobby');
     setStartedAtMs(null);
@@ -378,8 +393,8 @@ export default function StudyLibraryRoom({ initialRoomCode }: StudyLibraryRoomPr
   };
 
   const handleCreateCustomRoom = () => {
-    const typed = sanitizeRoomId(customRoomInput);
-    const nextCode = typed || `LIB-${Math.floor(1000 + Math.random() * 9000)}`;
+    const typed = sanitizeRoomCode(customRoomInput);
+    const nextCode = typed || generateBatchRoomCode(subject);
     setCustomRoomInput('');
     handleJoinRoom(nextCode);
   };
@@ -429,19 +444,59 @@ export default function StudyLibraryRoom({ initialRoomCode }: StudyLibraryRoomPr
 
   const handleCopyInvite = () => {
     if (!activeRoom || typeof window === 'undefined') return;
-    const url = `${window.location.origin}/?room=${activeRoom}`;
-    void navigator.clipboard?.writeText(
-      `Join my live Study Room (${activeRoom}) on Study Flow AI—let's study ${durationMins}m together!\n${url}`,
-    );
+    const url = buildStudyInviteUrl({
+      origin: window.location.origin,
+      roomCode: activeRoom,
+      hostName: playerName,
+      subject,
+      durationMins,
+    });
+    const msg = buildStudyInviteMessage({
+      roomCode: activeRoom,
+      url,
+      hostName: playerName,
+      subject,
+      durationMins,
+    });
+    void navigator.clipboard?.writeText(msg);
     setCopiedInvite(true);
     setTimeout(() => setCopiedInvite(false), 2200);
     showNotification('Room Invite Copied', `Share ${activeRoom} with classmates.`, 'success');
   };
 
+  const handleNativeShare = async () => {
+    if (!activeRoom) return;
+    const result = await shareStudyInvite({
+      roomCode: activeRoom,
+      hostName: playerName,
+      subject,
+      durationMins,
+    });
+    if (result.outcome === 'shared') {
+      showNotification('Invite Shared', `Batchmates can tap your link to enter ${activeRoom}.`, 'success');
+    } else if (result.outcome === 'copied') {
+      setCopiedInvite(true);
+      setTimeout(() => setCopiedInvite(false), 2200);
+      showNotification('Room Invite Copied', `Share ${activeRoom} in WhatsApp, Telegram, or Instagram.`, 'success');
+    }
+  };
+
   const handleWhatsAppInvite = () => {
     if (!activeRoom || typeof window === 'undefined') return;
-    const url = `${window.location.origin}/?room=${activeRoom}`;
-    const msg = `Join my live Study Flow AI Study Room (${activeRoom}) — let's lock in together for ${durationMins}m! ${url}`;
+    const url = buildStudyInviteUrl({
+      origin: window.location.origin,
+      roomCode: activeRoom,
+      hostName: playerName,
+      subject,
+      durationMins,
+    });
+    const msg = buildStudyInviteMessage({
+      roomCode: activeRoom,
+      url,
+      hostName: playerName,
+      subject,
+      durationMins,
+    });
     window.open(`https://api.whatsapp.com/send?text=${encodeURIComponent(msg)}`, '_blank');
   };
 
@@ -551,6 +606,13 @@ export default function StudyLibraryRoom({ initialRoomCode }: StudyLibraryRoomPr
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
+              onClick={() => void handleNativeShare()}
+              className="btn-primary h-9 px-3.5 text-xs"
+            >
+              <Share2 size={14} /> 1-Tap Share
+            </button>
+            <button
+              type="button"
               onClick={handleWhatsAppInvite}
               className="px-3 py-2 rounded-xl text-xs font-bold border inline-flex items-center gap-1.5"
               style={{
@@ -559,7 +621,7 @@ export default function StudyLibraryRoom({ initialRoomCode }: StudyLibraryRoomPr
                 color: 'var(--color-success)',
               }}
             >
-              <Share2 size={14} /> WhatsApp
+              WhatsApp
             </button>
             <button type="button" onClick={handleCopyInvite} className="btn-secondary h-9 px-3 text-xs">
               {copiedInvite ? <Check size={14} style={{ color: 'var(--color-success)' }} /> : <Copy size={14} />}
