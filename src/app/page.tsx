@@ -496,105 +496,108 @@ export default function Home() {
       {/* Global Toast Notification */}
       <AnimatePresence>
         {notification && (
-          <motion.div
-            key={notification.id}
-            initial={{ opacity: 0, y: -50, scale: 0.9 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -20, scale: 0.9 }}
-            className={`fixed top-8 left-1/2 -translate-x-1/2 z-[100] flex items-center gap-3 px-5 py-3.5 rounded-2xl border backdrop-blur-xl shadow-2xl max-w-[92vw] ${
-              notification.type === 'success' ? 'border-emerald-500/45' :
-              notification.type === 'warning' ? 'border-amber-500/45' :
-              'border-red-500/45'
-            }`}
-            style={{
-              background: 'var(--surface-2)',
-              color: 'var(--text-1)',
-            }}
-          >
-            <div
-              className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
-                notification.type === 'success' ? 'bg-emerald-500/15 text-emerald-600' :
-                notification.type === 'warning' ? 'bg-amber-500/15 text-amber-600' :
-                'bg-red-500/15 text-red-600'
+          <div className="fixed top-6 inset-x-0 z-[100] flex justify-center px-3 pointer-events-none">
+            <motion.div
+              key={notification.id}
+              initial={{ opacity: 0, y: -50, scale: 0.9 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: -20, scale: 0.9 }}
+              className={`pointer-events-auto flex items-center gap-3 px-5 py-3.5 rounded-2xl border backdrop-blur-xl shadow-2xl max-w-[92vw] ${
+                notification.type === 'success' ? 'border-emerald-500/45' :
+                notification.type === 'warning' ? 'border-amber-500/45' :
+                'border-red-500/45'
               }`}
+              style={{
+                background: 'var(--surface-2)',
+                color: 'var(--text-1)',
+              }}
             >
-              {notification.type === 'success' && <CheckCircle2 size={20} />}
-              {notification.type === 'warning' && <AlertTriangle size={20} />}
-              {notification.type === 'error' && <XCircle size={20} />}
-            </div>
-            <div className="min-w-0">
-              <div className="font-bold text-sm md:text-base" style={{ color: 'var(--text-1)' }}>
-                {notification.message}
+              <div
+                className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
+                  notification.type === 'success' ? 'bg-emerald-500/15 text-emerald-600' :
+                  notification.type === 'warning' ? 'bg-amber-500/15 text-amber-600' :
+                  'bg-red-500/15 text-red-600'
+                }`}
+              >
+                {notification.type === 'success' && <CheckCircle2 size={20} />}
+                {notification.type === 'warning' && <AlertTriangle size={20} />}
+                {notification.type === 'error' && <XCircle size={20} />}
               </div>
-              {notification.subtext && (
-                <div className="text-xs md:text-sm mt-0.5" style={{ color: 'var(--text-2)' }}>
-                  {notification.subtext}
+              <div className="min-w-0">
+                <div className="font-bold text-sm md:text-base" style={{ color: 'var(--text-1)' }}>
+                  {notification.message}
                 </div>
-              )}
-            </div>
-          </motion.div>
+                {notification.subtext && (
+                  <div className="text-xs md:text-sm mt-0.5" style={{ color: 'var(--text-2)' }}>
+                    {notification.subtext}
+                  </div>
+                )}
+              </div>
+            </motion.div>
+          </div>
         )}
       </AnimatePresence>
 
       {/* Push Notification Permission Banner */}
       <AnimatePresence>
         {showNotifBanner && notifPermission === 'default' && (
-          <motion.div
-            initial={{ opacity: 0, y: 80 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 80 }}
-            transition={{ type: 'spring', stiffness: 300, damping: 28 }}
-            className="fixed bottom-24 left-1/2 -translate-x-1/2 z-[99] flex items-center gap-3 px-5 py-3.5 rounded-2xl border shadow-xl"
-            style={{
-              background: 'var(--surface-2)',
-              borderColor: 'var(--border-default)',
-              color: 'var(--text-1)',
-              maxWidth: '90vw',
-            }}
-          >
-            <div
-              className="w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0"
-              style={{ background: 'var(--accent-subtle)' }}
+          <div className="fixed bottom-24 inset-x-0 z-[99] flex justify-center px-3 pointer-events-none">
+            <motion.div
+              initial={{ opacity: 0, y: 80 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: 80 }}
+              transition={{ type: 'spring', stiffness: 300, damping: 28 }}
+              className="pointer-events-auto flex items-center gap-3 px-5 py-3.5 rounded-2xl border shadow-xl max-w-[92vw]"
+              style={{
+                background: 'var(--surface-2)',
+                borderColor: 'var(--border-default)',
+                color: 'var(--text-1)',
+              }}
             >
-              <Bell size={18} style={{ color: 'var(--accent)' }} />
-            </div>
-            <div className="flex-1 min-w-0">
-              <div className="font-semibold text-sm" style={{ color: 'var(--text-1)' }}>Enable Study Reminders</div>
-              <div className="text-xs mt-0.5" style={{ color: 'var(--text-3)' }}>
-                Get notified when sessions finish &amp; streak reminders at 7 PM
+              <div
+                className="w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0"
+                style={{ background: 'var(--accent-subtle)' }}
+              >
+                <Bell size={18} style={{ color: 'var(--accent)' }} />
               </div>
-            </div>
-            <button
-              onClick={async () => {
-                const granted = await askNotifPermission();
-                if (typeof window !== 'undefined') {
-                  localStorage.setItem('workflow_notif_banner_dismissed', '1');
-                }
-                setShowNotifBanner(false);
-                if (granted) {
-                  showToast('Notifications Enabled', 'Session alerts and reminders are now active.', 'success');
-                } else {
-                  showToast('Notifications Blocked', 'You can change this anytime in Profile → Notifications.', 'warning');
-                }
-              }}
-              className="btn-primary text-xs px-3 py-1.5 rounded-lg flex-shrink-0"
-            >
-              Allow
-            </button>
-            <button
-              onClick={() => {
-                if (typeof window !== 'undefined') {
-                  localStorage.setItem('workflow_notif_banner_dismissed', '1');
-                }
-                setShowNotifBanner(false);
-              }}
-              className="p-1 rounded-lg flex-shrink-0 transition-colors"
-              style={{ color: 'var(--text-3)' }}
-              aria-label="Dismiss"
-            >
-              <X size={16} />
-            </button>
-          </motion.div>
+              <div className="flex-1 min-w-0">
+                <div className="font-semibold text-sm" style={{ color: 'var(--text-1)' }}>Enable Study Reminders</div>
+                <div className="text-xs mt-0.5" style={{ color: 'var(--text-3)' }}>
+                  Get notified when sessions finish &amp; streak reminders at 7 PM
+                </div>
+              </div>
+              <button
+                onClick={async () => {
+                  const granted = await askNotifPermission();
+                  if (typeof window !== 'undefined') {
+                    localStorage.setItem('workflow_notif_banner_dismissed', '1');
+                  }
+                  setShowNotifBanner(false);
+                  if (granted) {
+                    showToast('Notifications Enabled', 'Session alerts and reminders are now active.', 'success');
+                  } else {
+                    showToast('Notifications Blocked', 'You can change this anytime in Profile → Notifications.', 'warning');
+                  }
+                }}
+                className="btn-primary text-xs px-3 py-1.5 rounded-lg flex-shrink-0"
+              >
+                Allow
+              </button>
+              <button
+                onClick={() => {
+                  if (typeof window !== 'undefined') {
+                    localStorage.setItem('workflow_notif_banner_dismissed', '1');
+                  }
+                  setShowNotifBanner(false);
+                }}
+                className="p-1 rounded-lg flex-shrink-0 transition-colors"
+                style={{ color: 'var(--text-3)' }}
+                aria-label="Dismiss"
+              >
+                <X size={16} />
+              </button>
+            </motion.div>
+          </div>
         )}
       </AnimatePresence>
 

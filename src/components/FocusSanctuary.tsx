@@ -534,9 +534,9 @@ export default function FocusSanctuary({
                 onClick={() => setBillingModalOpen(true)}
                 className="px-3 py-1.5 rounded-full text-xs font-bold flex items-center gap-1.5 border backdrop-blur-md transition-colors"
                 style={{
-                  background: 'rgba(245, 158, 11, 0.15)',
-                  borderColor: 'rgba(245, 158, 11, 0.36)',
-                  color: '#FDE68A',
+                  background: isDarkFocusScene ? 'rgba(245, 158, 11, 0.15)' : 'rgba(217, 119, 6, 0.12)',
+                  borderColor: isDarkFocusScene ? 'rgba(245, 158, 11, 0.36)' : 'rgba(180, 83, 9, 0.34)',
+                  color: isDarkFocusScene ? '#FDE68A' : '#92400E',
                 }}
               >
                 <Lock size={12} />
@@ -547,8 +547,8 @@ export default function FocusSanctuary({
                 className="px-3 py-1.5 rounded-full text-[11px] font-semibold border backdrop-blur-md"
                 style={{
                   background: sceneCardBg,
-                  borderColor: 'rgba(245, 158, 11, 0.28)',
-                  color: '#FDE68A',
+                  borderColor: isDarkFocusScene ? 'rgba(245, 158, 11, 0.28)' : 'rgba(180, 83, 9, 0.28)',
+                  color: isDarkFocusScene ? '#FDE68A' : '#92400E',
                 }}
               >
                 Cozy Window Trial · {trialDaysLeft}d left

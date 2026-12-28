@@ -407,62 +407,66 @@ export default function Sidebar({
               style={{ background: 'rgba(8, 9, 16, 0.25)' }}
               onClick={() => setMoreOpen(false)}
             />
-            <motion.div
-              initial={{ opacity: 0, y: 14, scale: 0.97 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: 14, scale: 0.97 }}
-              transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
-              className="fixed left-1/2 -translate-x-1/2 z-50 w-[min(92vw,390px)] rounded-3xl border p-4"
-              style={{
-                bottom: 'calc(76px + env(safe-area-inset-bottom))',
-                background: 'var(--surface-2)',
-                borderColor: 'var(--border-default)',
-                boxShadow: 'var(--shadow-xl)',
-              }}
+            <div
+              className="fixed inset-x-0 z-50 flex justify-center px-3 pointer-events-none"
+              style={{ bottom: 'calc(78px + env(safe-area-inset-bottom))' }}
             >
-              <div className="flex items-center justify-between pb-2.5 mb-2.5 border-b" style={{ borderColor: 'var(--border-subtle)' }}>
-                <span className="section-eyebrow">All Study Tools</span>
-                <button
-                  type="button"
-                  onClick={() => setMoreOpen(false)}
-                  className="p-1 rounded-lg"
-                  style={{ color: 'var(--text-3)' }}
-                  aria-label="Close tools menu"
-                >
-                  <X size={15} />
-                </button>
-              </div>
+              <motion.div
+                initial={{ opacity: 0, y: 14, scale: 0.97 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: 14, scale: 0.97 }}
+                transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+                className="pointer-events-auto w-full max-w-[390px] rounded-3xl border p-4"
+                style={{
+                  background: 'var(--surface-2)',
+                  borderColor: 'var(--border-default)',
+                  boxShadow: 'var(--shadow-xl)',
+                }}
+              >
+                <div className="flex items-center justify-between pb-2.5 mb-2.5 border-b" style={{ borderColor: 'var(--border-subtle)' }}>
+                  <span className="section-eyebrow">All Study Tools</span>
+                  <button
+                    type="button"
+                    onClick={() => setMoreOpen(false)}
+                    className="p-1 rounded-lg"
+                    style={{ color: 'var(--text-3)' }}
+                    aria-label="Close tools menu"
+                  >
+                    <X size={15} />
+                  </button>
+                </div>
 
-              <div className="grid grid-cols-2 gap-2">
-                {ALL_PAGES.filter((p) => (typeof window !== 'undefined' && window.innerWidth < 768 ? MOBILE_MORE_IDS : DESKTOP_MORE_IDS).includes(p.id)).map((tool) => {
-                  const active = activePage === tool.id;
-                  return (
-                    <button
-                      key={tool.id}
-                      type="button"
-                      onClick={() => navigateTo(tool.id)}
-                      className="p-2.5 rounded-2xl border text-left flex items-center gap-2.5 transition-colors hover:border-[var(--accent)]"
-                      style={{
-                        background: active ? 'var(--accent-subtle)' : 'var(--surface-1)',
-                        borderColor: active ? 'var(--accent)' : 'var(--border-subtle)',
-                        color: active ? 'var(--accent)' : 'var(--text-1)',
-                      }}
-                    >
-                      <div
-                        className="w-8 h-8 rounded-xl flex items-center justify-center shrink-0"
+                <div className="grid grid-cols-2 gap-2">
+                  {ALL_PAGES.filter((p) => (typeof window !== 'undefined' && window.innerWidth < 768 ? MOBILE_MORE_IDS : DESKTOP_MORE_IDS).includes(p.id)).map((tool) => {
+                    const active = activePage === tool.id;
+                    return (
+                      <button
+                        key={tool.id}
+                        type="button"
+                        onClick={() => navigateTo(tool.id)}
+                        className="p-2.5 rounded-2xl border text-left flex items-center gap-2.5 transition-colors hover:border-[var(--accent)]"
                         style={{
-                          background: active ? 'var(--accent)' : 'var(--surface-3)',
-                          color: active ? '#fff' : 'var(--text-2)',
+                          background: active ? 'var(--accent-subtle)' : 'var(--surface-1)',
+                          borderColor: active ? 'var(--accent)' : 'var(--border-subtle)',
+                          color: active ? 'var(--accent)' : 'var(--text-1)',
                         }}
                       >
-                        <tool.icon size={15} />
-                      </div>
-                      <span className="text-xs font-semibold truncate">{tool.label}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </motion.div>
+                        <div
+                          className="w-8 h-8 rounded-xl flex items-center justify-center shrink-0"
+                          style={{
+                            background: active ? 'var(--accent)' : 'var(--surface-3)',
+                            color: active ? '#fff' : 'var(--text-2)',
+                          }}
+                        >
+                          <tool.icon size={15} />
+                        </div>
+                        <span className="text-xs font-semibold truncate">{tool.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </motion.div>
+            </div>
           </>
         )}
       </AnimatePresence>
