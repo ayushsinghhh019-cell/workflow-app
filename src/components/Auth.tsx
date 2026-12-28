@@ -723,12 +723,21 @@ export default function Auth({
             </button>
           </div>
 
-          <p className="text-xs text-center mt-6" style={{ color: 'var(--text-3)' }}>
-            By continuing you agree to our{' '}
-            <a href="/terms" className="underline underline-offset-2" style={{ color: 'var(--text-2)' }}>Terms</a>
-            {' '}and{' '}
-            <a href="/privacy" className="underline underline-offset-2" style={{ color: 'var(--text-2)' }}>Privacy Policy</a>.
-          </p>
+          <div className="text-xs text-center mt-6 space-y-2" style={{ color: 'var(--text-3)' }}>
+            <p>
+              By continuing you agree to our{' '}
+              <a href="/terms" className="underline underline-offset-2" style={{ color: 'var(--text-2)' }}>Terms</a>
+              {' '}and{' '}
+              <a href="/privacy" className="underline underline-offset-2" style={{ color: 'var(--text-2)' }}>Privacy Policy</a>.
+            </p>
+            <p className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[11px]">
+              <a href="/pricing" className="underline underline-offset-2" style={{ color: 'var(--text-2)' }}>Pricing (INR)</a>
+              <span>·</span>
+              <a href="/refunds" className="underline underline-offset-2" style={{ color: 'var(--text-2)' }}>Refund Policy</a>
+              <span>·</span>
+              <a href="mailto:workflowai070@gmail.com" className="underline underline-offset-2" style={{ color: 'var(--text-2)' }}>Contact Support</a>
+            </p>
+          </div>
         </motion.div>
       </div>
     </div>

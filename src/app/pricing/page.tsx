@@ -15,6 +15,7 @@ const PLANS = [
     period: '/month',
     badge: 'Core Always Free',
     features: [
+      '7-day free trial of Cozy Rainy Study Window',
       'Focus Studio timer, Pomodoro & soundscapes',
       'Daily Planner, Journal & Attendance Bunk Meter',
       'Mistake Vault with spaced repetition',
@@ -31,6 +32,7 @@ const PLANS = [
     features: [
       '200 Flow Credits / month (~100 Nova chats or ~24m live voice)',
       'Up to 6 Nova Live bilingual voice calls/day (8m max)',
+      'Cozy Rainy Study Window & Ambient Scenes',
       'Detailed AI Mistake Breakdown & Vision OCR',
       'AI Daily Study Schedule Generation',
       'Cancel auto-renewal anytime before next cycle',
@@ -44,6 +46,7 @@ const PLANS = [
     features: [
       '600 Flow Credits / month (~300 Nova chats or ~74m live voice)',
       'Up to 15 Nova Live bilingual voice calls/day (15m max)',
+      'All Cozy Window & Realistic Focus Scenes',
       'Extended Vision OCR & Feynman Viva Coaching',
       'Full Progress Telemetry & Priority AI Capacity',
       'Cancel auto-renewal anytime before next cycle',
