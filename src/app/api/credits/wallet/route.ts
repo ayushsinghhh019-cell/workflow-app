@@ -6,6 +6,7 @@ import {
   setWalletPrivacyPrefs,
 } from '@/lib/flow-credits-server';
 import { getRazorpayConfig } from '@/lib/razorpay-server';
+import { isSanctuaryExemptUser } from '@/lib/founder-auth';
 import { computeSanctuaryEntitlement } from '@/lib/sanctuary-entitlement';
 
 export const dynamic = 'force-dynamic';
@@ -25,6 +26,7 @@ export async function GET(req: Request) {
     userCreatedAt: auth.user.created_at,
     tierId: wallet.tierId,
     subscriptionStatus: wallet.subscription?.status,
+    isExempt: isSanctuaryExemptUser(auth.user.email, auth.user.email_confirmed_at),
   });
 
   return NextResponse.json({

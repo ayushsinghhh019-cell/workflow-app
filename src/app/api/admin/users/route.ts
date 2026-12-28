@@ -1,19 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
+import { isConfirmedFounderEmail } from '@/lib/founder-auth';
 
 export const dynamic = 'force-dynamic';
-
-const DEFAULT_FOUNDERS = ['ayushraj.builds@gmail.com', 'ayushsinghhh019@gmail.com'];
-
-function getAllowedFounders(): string[] {
-  const fromEnv = [process.env.FOUNDER_EMAIL, process.env.FOUNDER_EMAILS]
-    .filter(Boolean)
-    .join(',')
-    .split(',')
-    .map((e) => e.trim().toLowerCase())
-    .filter(Boolean);
-  return Array.from(new Set([...DEFAULT_FOUNDERS, ...fromEnv]));
-}
 
 export async function GET(req: NextRequest) {
   try {
@@ -40,10 +29,7 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: 'Invalid or expired session.' }, { status: 401 });
     }
 
-    const callerEmail = (userData.user.email || '').toLowerCase();
-    const isVerifiedEmail = Boolean(userData.user.email_confirmed_at);
-    const allowedFounders = getAllowedFounders();
-    if (!isVerifiedEmail || !allowedFounders.includes(callerEmail)) {
+    if (!isConfirmedFounderEmail(userData.user.email, userData.user.email_confirmed_at)) {
       return NextResponse.json(
         { error: 'Founder access required.' },
         { status: 403 }

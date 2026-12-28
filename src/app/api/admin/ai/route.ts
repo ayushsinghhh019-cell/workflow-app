@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
+import { isConfirmedFounderEmail } from '@/lib/founder-auth';
 import {
   getCreditsConfig,
   getServiceSupabase,
@@ -7,18 +8,6 @@ import {
 } from '@/lib/flow-credits-server';
 
 export const dynamic = 'force-dynamic';
-
-const DEFAULT_FOUNDERS = ['ayushraj.builds@gmail.com', 'ayushsinghhh019@gmail.com'];
-
-function getAllowedFounders(): string[] {
-  const fromEnv = [process.env.FOUNDER_EMAIL, process.env.FOUNDER_EMAILS]
-    .filter(Boolean)
-    .join(',')
-    .split(',')
-    .map((e) => e.trim().toLowerCase())
-    .filter(Boolean);
-  return Array.from(new Set([...DEFAULT_FOUNDERS, ...fromEnv]));
-}
 
 async function authorizeFounder(req: Request) {
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -37,8 +26,7 @@ async function authorizeFounder(req: Request) {
   const { data, error } = await userClient.auth.getUser(token);
   if (error || !data?.user) return { error: 'Invalid or expired session.', status: 401 as const };
 
-  const email = (data.user.email || '').toLowerCase();
-  if (!data.user.email_confirmed_at || !getAllowedFounders().includes(email)) {
+  if (!isConfirmedFounderEmail(data.user.email, data.user.email_confirmed_at)) {
     return { error: 'Founder access required.', status: 403 as const };
   }
 

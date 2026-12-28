@@ -19,12 +19,13 @@ export function computeSanctuaryEntitlement(params: {
   userCreatedAt?: string | null;
   tierId?: string | null;
   subscriptionStatus?: string | null;
+  isExempt?: boolean;
   nowMs?: number;
 }): SanctuaryEntitlement {
   const tier = String(params.tierId || 'free').trim().toLowerCase();
   const subStatus = String(params.subscriptionStatus || '').trim().toLowerCase();
 
-  if (PAID_TIERS.has(tier) || ACTIVE_SUB_STATUSES.has(subStatus)) {
+  if (params.isExempt || PAID_TIERS.has(tier) || ACTIVE_SUB_STATUSES.has(subStatus)) {
     return {
       hasSanctuaryAccess: true,
       isTrialActive: false,
