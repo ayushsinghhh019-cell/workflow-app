@@ -208,7 +208,7 @@ export default function Profile() {
 
   return (
     <div className="page-shell space-y-6">
-      <header className="pr-11 md:pr-0">
+      <header>
         <p className="section-eyebrow">Profile &amp; Preferences</p>
         <h1 className="page-title mt-1">Scholar Identity</h1>
       </header>

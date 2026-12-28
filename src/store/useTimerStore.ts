@@ -239,6 +239,7 @@ interface TimerState {
   activeSound: string | null;
   volume: number;
   novaVoiceEnabled: boolean;
+  softPeekNav: boolean;
   spotifyOpen: boolean;
   spotifyUrl: string;
   zenMode: boolean;
@@ -267,6 +268,7 @@ interface TimerState {
   setSound: (soundId: string | null) => void;
   setVolume: (volume: number) => void;
   setNovaVoiceEnabled: (enabled: boolean) => void;
+  setSoftPeekNav: (enabled: boolean) => void;
   setSpotifyOpen: (open: boolean) => void;
   setSpotifyUrl: (url: string) => void;
   clearLastSessionSummary: () => void;
@@ -309,6 +311,7 @@ export const useTimerStore = create<TimerState>((set, get) => ({
   activeSound: null,
   volume: 0.45,
   novaVoiceEnabled: true,
+  softPeekNav: false,
   spotifyOpen: false,
   spotifyUrl: DEFAULT_SPOTIFY,
   zenMode: false,
@@ -330,6 +333,7 @@ export const useTimerStore = create<TimerState>((set, get) => ({
     const savedTopic = readLocal(userKey('workflow_topic', uid), '', 'workflow_topic');
     const savedVol = Number(readLocal(userKey('workflow_volume', uid), '0.45', 'workflow_volume'));
     const savedNovaVoice = readLocal(userKey('workflow_nova_voice', uid), '1', 'workflow_nova_voice');
+    const savedSoftPeek = readLocal(userKey('workflow_soft_peek_nav', uid), '0', 'workflow_soft_peek_nav');
     const savedSpotify = readLocal(userKey('workflow_spotify_url', uid), DEFAULT_SPOTIFY, 'workflow_spotify_url');
     const localSessions = loadLocalSessions(uid);
     const savedTimer = readActiveTimerSnapshot(uid);
@@ -377,6 +381,7 @@ export const useTimerStore = create<TimerState>((set, get) => ({
       topic: savedTopic,
       volume: Number.isFinite(savedVol) ? Math.max(0, Math.min(1, savedVol)) : 0.45,
       novaVoiceEnabled: savedNovaVoice !== '0',
+      softPeekNav: savedSoftPeek === '1',
       spotifyUrl: savedSpotify || DEFAULT_SPOTIFY,
       focusGarden: loadGarden(uid),
       sessions: localSessions.length > 0 ? localSessions : get().sessions,
@@ -570,6 +575,11 @@ export const useTimerStore = create<TimerState>((set, get) => ({
     writeLocal(userKey('workflow_nova_voice', get().user?.id), enabled ? '1' : '0');
     if (!enabled) stopNovaAlarm();
     set({ novaVoiceEnabled: enabled });
+  },
+
+  setSoftPeekNav: (enabled: boolean) => {
+    writeLocal(userKey('workflow_soft_peek_nav', get().user?.id), enabled ? '1' : '0');
+    set({ softPeekNav: enabled });
   },
 
   setSpotifyOpen: (open: boolean) => set({ spotifyOpen: open }),

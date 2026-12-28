@@ -38,6 +38,7 @@ const FALLBACK_TIERS = [
     features: [
       '200 Flow Credits / month',
       'Up to 6 Nova Live calls/day (8m max)',
+      'Cozy Rainy Study Window & Ambient Scenes',
       'Detailed AI Mistake Breakdown & Planner',
     ],
   },
@@ -51,6 +52,7 @@ const FALLBACK_TIERS = [
     features: [
       '600 Flow Credits / month',
       'Up to 15 Nova Live calls/day (15m max)',
+      'All Cozy Window & Realistic Focus Scenes',
       'Extended Vision OCR & Priority AI',
     ],
   },
@@ -240,7 +242,7 @@ export default function BillingModal() {
               StudyFlow Premium Plans
             </h2>
             <p className="text-xs mt-1" style={{ color: 'var(--text-2)' }}>
-              Focus Studio, Planner, Journal, Attendance &amp; Mistake Vault stay free forever. Upgrade for higher Nova AI &amp; Live Voice allowances.
+              Core timer, Planner, Journal, Attendance &amp; Mistake Vault stay free forever. Upgrade for higher Nova AI, Live Voice &amp; Cozy Rainy Window scenes after your 7-day trial.
             </p>
           </div>
           <button

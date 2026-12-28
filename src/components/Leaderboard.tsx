@@ -96,7 +96,7 @@ export default function Leaderboard() {
 
   return (
     <div className="page-shell space-y-6">
-      <header className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pr-11 md:pr-0">
+      <header className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
           <p className="section-eyebrow">Community Standings</p>
           <h1 className="page-title mt-1">Global Leaderboard</h1>

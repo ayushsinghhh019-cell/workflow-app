@@ -555,7 +555,7 @@ export default function StudyFlowYaar({ setCurrentPage, embedded = false }: Stud
 
       {/* Header (Standalone only; embedded uses Nova unified header) */}
       {!embedded ? (
-        <header className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pr-11 md:pr-0">
+        <header className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
           <div>
             <p className="section-eyebrow">Nova · Zero-Lag Voice</p>
             <h1 className="page-title mt-1">Nova Live</h1>

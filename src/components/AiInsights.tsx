@@ -120,7 +120,7 @@ export default function AiInsights() {
   return (
     <motion.div variants={stagger} initial="hidden" animate="show" className="page-shell space-y-6">
       {/* Header */}
-      <motion.header variants={fadeUp} className="flex flex-col md:flex-row md:items-end justify-between gap-4 pr-11 md:pr-0">
+      <motion.header variants={fadeUp} className="flex flex-col md:flex-row md:items-end justify-between gap-4">
         <div>
           <div className="flex items-center gap-2">
             <span className="section-eyebrow">Study Analytics</span>

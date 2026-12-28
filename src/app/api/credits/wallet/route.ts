@@ -6,6 +6,7 @@ import {
   setWalletPrivacyPrefs,
 } from '@/lib/flow-credits-server';
 import { getRazorpayConfig } from '@/lib/razorpay-server';
+import { computeSanctuaryEntitlement } from '@/lib/sanctuary-entitlement';
 
 export const dynamic = 'force-dynamic';
 
@@ -20,9 +21,19 @@ export async function GET(req: Request) {
     getCreditsConfig(),
   ]);
   const rzp = getRazorpayConfig();
+  const sanctuary = computeSanctuaryEntitlement({
+    userCreatedAt: auth.user.created_at,
+    tierId: wallet.tierId,
+    subscriptionStatus: wallet.subscription?.status,
+  });
 
   return NextResponse.json({
-    wallet,
+    wallet: {
+      ...wallet,
+      hasSanctuaryAccess: sanctuary.hasSanctuaryAccess,
+      isTrialActive: sanctuary.isTrialActive,
+      trialDaysLeft: sanctuary.trialDaysLeft,
+    },
     subscription: wallet.subscription || null,
     tiers: config.tiers,
     costs: config.costs,

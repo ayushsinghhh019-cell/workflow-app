@@ -1,201 +1,581 @@
 'use client';
 
-import { motion } from 'framer-motion';
+import { useEffect, useMemo, useState } from 'react';
+import { motion, AnimatePresence } from 'framer-motion';
 import {
-  LayoutDashboard, Timer, Calendar, BarChart3, Sparkles,
-  Target, User, Trophy, CalendarCheck, BookMarked, Swords, Sun, Moon, Feather,
+  LayoutDashboard,
+  Timer,
+  Calendar,
+  BarChart3,
+  Sparkles,
+  Target,
+  User,
+  Trophy,
+  CalendarCheck,
+  BookMarked,
+  Swords,
+  Sun,
+  Moon,
+  Feather,
+  MoreHorizontal,
+  Search,
+  X,
+  Flame,
+  Mic,
+  Play,
 } from 'lucide-react';
 import { useTimerStore } from '@/store/useTimerStore';
 import { useThemeStore } from '@/store/useThemeStore';
-import { useEffect } from 'react';
+import { useStreakStore } from '@/store/useStreakStore';
+import FoundersHub from '@/components/FoundersHub';
 
 export type PageId =
-  | 'dashboard' | 'timer' | 'duel' | 'yaar' | 'planner' | 'journal' | 'insights'
-  | 'tutor' | 'focus' | 'leaderboard' | 'attendance' | 'mistake_book' | 'profile';
+  | 'dashboard'
+  | 'timer'
+  | 'duel'
+  | 'yaar'
+  | 'planner'
+  | 'journal'
+  | 'insights'
+  | 'tutor'
+  | 'focus'
+  | 'leaderboard'
+  | 'attendance'
+  | 'mistake_book'
+  | 'profile';
+
+export type NavVisibility = 'visible' | 'soft-fade' | 'hidden';
 
 interface SidebarProps {
   currentPage: PageId;
   setCurrentPage: (page: PageId) => void;
+  navVisibility?: NavVisibility;
 }
 
-const NAV_ITEMS: { id: PageId; icon: React.ElementType; label: string; groupStart?: boolean }[] = [
-  { id: 'dashboard',    icon: LayoutDashboard, label: 'Dashboard'   },
-  { id: 'timer',        icon: Timer,           label: 'Focus Studio'},
-  { id: 'duel',         icon: Swords,          label: 'Study Rooms' },
-  { id: 'tutor',        icon: Sparkles,        label: 'Nova'        },
-  { id: 'planner',      icon: Calendar,        label: 'Planner',      groupStart: true },
-  { id: 'journal',      icon: Feather,         label: 'Journal'     },
-  { id: 'mistake_book', icon: BookMarked,      label: 'Mistake Vault'},
-  { id: 'leaderboard',  icon: Trophy,          label: 'Leaderboard',  groupStart: true },
-  { id: 'attendance',   icon: CalendarCheck,   label: 'Attendance'  },
-  { id: 'insights',     icon: BarChart3,       label: 'Insights'    },
-  { id: 'focus',        icon: Target,          label: 'Zen Lock'    },
-  { id: 'profile',      icon: User,            label: 'Profile'     },
+interface NavEntry {
+  id: PageId;
+  icon: React.ElementType;
+  label: string;
+  shortLabel: string;
+  hint: string;
+}
+
+const ALL_PAGES: NavEntry[] = [
+  { id: 'dashboard', icon: LayoutDashboard, label: 'Dashboard', shortLabel: 'Home', hint: 'Daily workspace & study overview' },
+  { id: 'timer', icon: Timer, label: 'Focus Studio', shortLabel: 'Focus', hint: 'Cozy Rainy Window & deep timer' },
+  { id: 'tutor', icon: Sparkles, label: 'Nova AI', shortLabel: 'Nova', hint: 'Chat, Snap & Solve, or Live Voice' },
+  { id: 'planner', icon: Calendar, label: 'Planner', shortLabel: 'Planner', hint: 'Daily study blocks & calendar' },
+  { id: 'mistake_book', icon: BookMarked, label: 'Mistake Vault', shortLabel: 'Vault', hint: 'Spaced repetition error tracker' },
+  { id: 'journal', icon: Feather, label: 'Journal', shortLabel: 'Journal', hint: 'Distraction-free thoughts & logs' },
+  { id: 'duel', icon: Swords, label: 'Study Rooms', shortLabel: 'Rooms', hint: 'Focus duels & quiet libraries' },
+  { id: 'insights', icon: BarChart3, label: 'Insights', shortLabel: 'Insights', hint: 'Weekly hours & subject split' },
+  { id: 'attendance', icon: CalendarCheck, label: 'Bunk Meter', shortLabel: 'Bunk', hint: '75% attendance safety shield' },
+  { id: 'leaderboard', icon: Trophy, label: 'Leaderboard', shortLabel: 'Ranks', hint: 'Peer focus & XP rankings' },
+  { id: 'focus', icon: Target, label: 'Zen Lock', shortLabel: 'Zen', hint: 'Fullscreen lock-in studio' },
+  { id: 'profile', icon: User, label: 'Profile & Settings', shortLabel: 'Profile', hint: 'Account, notifications & plans' },
 ];
 
+const DESKTOP_DOCK_IDS: PageId[] = ['dashboard', 'timer', 'tutor', 'planner', 'mistake_book'];
+const MOBILE_DOCK_IDS: PageId[] = ['dashboard', 'timer', 'tutor', 'planner'];
+
+const DESKTOP_MORE_IDS: PageId[] = ['journal', 'duel', 'insights', 'attendance', 'leaderboard', 'focus', 'profile'];
+const MOBILE_MORE_IDS: PageId[] = ['mistake_book', 'journal', 'duel', 'insights', 'attendance', 'leaderboard', 'focus', 'profile'];
+
 function formatMiniTime(seconds: number) {
-  const mins = Math.floor(seconds / 60);
+  const hrs = Math.floor(seconds / 3600);
+  const mins = Math.floor((seconds % 3600) / 60);
   const secs = seconds % 60;
-  return `${mins}:${secs.toString().padStart(2, '0')}`;
+  if (hrs > 0) {
+    return `${hrs}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+  }
+  return `${mins}:${String(secs).padStart(2, '0')}`;
 }
 
-export default function Sidebar({ currentPage, setCurrentPage }: SidebarProps) {
-  const { isActive, timeLeft } = useTimerStore();
+export default function Sidebar({
+  currentPage,
+  setCurrentPage,
+  navVisibility = 'visible',
+}: SidebarProps) {
+  const { user, isActive, timeLeft, currentStreak: backendStreak, launchFocusTask } = useTimerStore();
+  const { currentStreak: localStreak } = useStreakStore();
   const { theme, toggleTheme, _load } = useThemeStore();
-  const isLight = theme === 'light';
 
-  useEffect(() => { _load(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const [moreOpen, setMoreOpen] = useState(false);
+  const [cmdOpen, setCmdOpen] = useState(false);
+  const [cmdQuery, setCmdQuery] = useState('');
+
+  const isLight = theme === 'light';
+  const streak = Math.max(backendStreak || 0, localStreak || 0);
+  const activePage = currentPage === 'yaar' ? 'tutor' : currentPage;
+
+  useEffect(() => {
+    _load();
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Close overlays cleanly when switching views or entering immersive hide
+  useEffect(() => {
+    if (navVisibility === 'hidden') {
+      setMoreOpen(false);
+    }
+  }, [navVisibility]);
+
+  useEffect(() => {
+    setMoreOpen(false);
+  }, [currentPage]);
+
+  // Global Cmd/Ctrl + K Quick Jump shortcut
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setMoreOpen(false);
+        setCmdOpen((prev) => !prev);
+      } else if (e.key === 'Escape') {
+        setCmdOpen(false);
+        setMoreOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
+  const userInitial = useMemo(() => {
+    if (typeof window !== 'undefined') {
+      const saved = localStorage.getItem('workflow_name');
+      if (saved?.trim()) return saved.trim()[0].toUpperCase();
+    }
+    const metaName = user?.user_metadata?.full_name || user?.email || 'A';
+    return String(metaName).trim()[0]?.toUpperCase() || 'A';
+  }, [user]);
+
+  const filteredPages = useMemo(() => {
+    const q = cmdQuery.trim().toLowerCase();
+    if (!q) return ALL_PAGES;
+    return ALL_PAGES.filter(
+      (p) => p.label.toLowerCase().includes(q) || p.hint.toLowerCase().includes(q),
+    );
+  }, [cmdQuery]);
+
+  const navigateTo = (id: PageId) => {
+    setMoreOpen(false);
+    setCmdOpen(false);
+    setCmdQuery('');
+    setCurrentPage(id);
+  };
+
+  const chromeVisibilityClass =
+    navVisibility === 'hidden'
+      ? 'opacity-0 pointer-events-none'
+      : navVisibility === 'soft-fade'
+      ? 'opacity-25 hover:opacity-100 focus-within:opacity-100'
+      : 'opacity-100';
+
+  const topTranslateClass = navVisibility === 'hidden' ? '-translate-y-full' : 'translate-y-0';
+  const dockTranslateClass = navVisibility === 'hidden' ? 'translate-y-24' : 'translate-y-0';
+
+  const desktopMoreActive = DESKTOP_MORE_IDS.includes(activePage);
+  const mobileMoreActive = MOBILE_MORE_IDS.includes(activePage);
 
   return (
-    <div
-      className="fixed bottom-0 left-0 w-full min-h-[66px] md:top-0 md:h-full md:w-[74px] flex flex-row md:flex-col items-center py-1.5 md:py-5 z-50 justify-between md:justify-start border-t md:border-t-0 md:border-r"
-      style={{
-        background: 'var(--surface-1)',
-        borderColor: 'var(--border-default)',
-        boxShadow: 'var(--shadow-sm)',
-        paddingBottom: 'max(6px, env(safe-area-inset-bottom))',
-      }}
-    >
-      {/* ── Logo ── */}
-      <motion.div
-        whileHover={{ scale: 1.08 }}
-        whileTap={{ scale: 0.95 }}
-        onClick={() => setCurrentPage('dashboard')}
-        title="Study Flow AI"
-        className="hidden md:flex relative w-10 h-10 rounded-2xl items-center justify-center mb-5 shadow-md flex-shrink-0 cursor-pointer overflow-hidden border"
-        style={{ background: '#13161E', borderColor: 'var(--border-default)' }}
+    <>
+      {/* ── MINIMAL TOP UTILITY BAR ── */}
+      <header
+        className={`fixed top-0 left-0 right-0 z-40 px-3 sm:px-6 pt-2.5 sm:pt-3 transition-all duration-500 ${chromeVisibilityClass} ${topTranslateClass}`}
       >
-        <img
-          src="/logo.png"
-          alt="Study Flow AI"
-          className="w-full h-full object-cover"
-        />
-        {isActive && currentPage !== 'timer' && (
-          <motion.div
-            initial={{ scale: 0 }}
-            animate={{ scale: 1 }}
-            className="absolute -bottom-2 -right-1 text-white text-[9px] font-bold px-1.5 py-0.5 rounded-full shadow"
-            style={{ background: 'var(--color-success)', fontSize: 8 }}
-          >
-            {formatMiniTime(timeLeft)}
-          </motion.div>
-        )}
-      </motion.div>
-
-      {/* ── Nav Items ── */}
-      <nav className="flex-1 flex flex-row md:flex-col justify-start gap-0.5 md:gap-1 w-full px-2 md:px-2.5 overflow-x-auto md:overflow-visible no-scrollbar">
-        {NAV_ITEMS.map((item) => {
-          const activePage = currentPage === 'yaar' ? 'tutor' : currentPage;
-          const isActive2 = activePage === item.id;
-          return (
-            <div key={item.id} className="relative group flex flex-col items-center">
-              {item.groupStart && (
-                <div
-                  className="hidden md:block w-6 h-px my-1.5"
-                  style={{ background: 'var(--border-default)' }}
-                />
-              )}
-              <motion.button
-                onClick={() => setCurrentPage(item.id)}
-                whileTap={{ scale: 0.9 }}
-                className="relative p-2.5 md:p-2.5 rounded-xl transition-colors duration-150 flex items-center justify-center"
-                style={{ color: isActive2 ? 'var(--accent)' : 'var(--text-3)' }}
-              >
-                {isActive2 && (
-                  <motion.div
-                    layoutId="active-nav-pill"
-                    className="absolute inset-0 rounded-xl"
-                    style={{
-                      background: 'var(--accent-subtle)',
-                      border: '1px solid var(--border-default)',
-                    }}
-                    transition={{ type: 'spring', stiffness: 400, damping: 32 }}
-                  />
-                )}
-                {isActive2 && (
-                  <span
-                    className="hidden md:block absolute -left-2.5 top-2 bottom-2 w-[3px] rounded-r-full"
-                    style={{ background: 'var(--accent)' }}
-                  />
-                )}
-                <item.icon
-                  size={19}
-                  strokeWidth={isActive2 ? 2.3 : 1.75}
-                  className="relative z-10"
-                />
-              </motion.button>
-
-              {/* Tooltip — desktop only */}
+        <div
+          className="atelier-chrome max-w-[1080px] mx-auto h-12 px-3 sm:px-4 rounded-2xl border flex items-center justify-between gap-2"
+        >
+          {/* Left: Brand + Live Running Timer Pill */}
+          <div className="flex items-center gap-2.5 min-w-0">
+            <button
+              type="button"
+              onClick={() => navigateTo('dashboard')}
+              className="flex items-center gap-2.5 group text-left"
+              title="Go to Dashboard"
+            >
               <div
-                className="hidden md:block absolute left-14 top-1/2 -translate-y-1/2 text-xs font-semibold px-3 py-1.5 rounded-xl opacity-0 group-hover:opacity-100 pointer-events-none whitespace-nowrap transition-all duration-150 border z-50"
+                className="w-8 h-8 rounded-xl overflow-hidden border shrink-0 shadow-sm transition-transform group-hover:scale-105"
+                style={{ background: '#13161E', borderColor: 'var(--border-default)' }}
+              >
+                <img src="/logo.png" alt="Study Flow AI" className="w-full h-full object-cover" />
+              </div>
+              <span
+                className="font-display text-sm sm:text-base font-bold tracking-tight truncate"
+                style={{ color: 'var(--text-1)' }}
+              >
+                Study Flow AI
+              </span>
+            </button>
+
+            {isActive && activePage !== 'timer' && activePage !== 'focus' && (
+              <button
+                type="button"
+                onClick={() => navigateTo('timer')}
+                className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold font-mono-stat border transition-colors"
                 style={{
-                  background: 'var(--surface-2)',
-                  color: 'var(--text-1)',
-                  borderColor: 'var(--border-default)',
-                  boxShadow: 'var(--shadow-md)',
+                  background: 'rgba(16, 185, 129, 0.12)',
+                  borderColor: 'rgba(16, 185, 129, 0.28)',
+                  color: 'var(--color-success)',
                 }}
               >
-                {item.label}
-              </div>
-            </div>
-          );
-        })}
-      </nav>
+                <span className="w-1.5 h-1.5 rounded-full animate-pulse" style={{ background: 'var(--color-success)' }} />
+                {formatMiniTime(timeLeft)}
+              </button>
+            )}
+          </div>
 
-      {/* ── Theme Toggle — Desktop ── */}
-      <div className="hidden md:flex flex-col items-center pb-2 mt-2">
-        <div className="relative group">
-          <motion.button
-            onClick={toggleTheme}
-            whileHover={{ scale: 1.08 }}
-            whileTap={{ scale: 0.9 }}
-            title={isLight ? 'Switch to Dark' : 'Switch to Light'}
-            className="w-9 h-9 rounded-xl flex items-center justify-center"
-            style={{
-              background: 'var(--surface-3)',
-              border: '1px solid var(--border-default)',
-              color: isLight ? '#f59e0b' : '#a5b4fc',
-            }}
-          >
-            <motion.div
-              key={theme}
-              initial={{ rotate: -90, opacity: 0, scale: 0.5 }}
-              animate={{ rotate: 0,  opacity: 1, scale: 1 }}
-              transition={{ type: 'spring', stiffness: 300, damping: 20 }}
+          {/* Right: Cmd+K Quick Jump + Streak + Theme + Founder Menu + Avatar */}
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                setMoreOpen(false);
+                setCmdOpen(true);
+              }}
+              className="h-8 px-2.5 sm:px-3 rounded-xl border text-xs font-medium inline-flex items-center gap-2 transition-colors hover:border-[var(--accent)]"
+              style={{
+                background: 'var(--surface-1)',
+                borderColor: 'var(--border-default)',
+                color: 'var(--text-2)',
+              }}
+              aria-label="Quick jump search"
+              title="Quick Jump (Ctrl+K)"
             >
-              {isLight ? <Sun size={15} /> : <Moon size={15} />}
-            </motion.div>
-          </motion.button>
-          <div
-            className="absolute left-14 text-xs font-semibold px-2.5 py-1.5 rounded-xl opacity-0 group-hover:opacity-100 pointer-events-none whitespace-nowrap transition-all duration-150 border z-50 shadow-md"
-            style={{
-              background: 'var(--surface-2)',
-              color: 'var(--text-1)',
-              borderColor: 'var(--border-default)',
-              boxShadow: 'var(--shadow-md)',
-            }}
-          >
-            {isLight ? 'Light Mode' : 'Dark Mode'}
+              <Search size={13} />
+              <span className="hidden sm:inline">Search or Jump</span>
+              <kbd
+                className="hidden md:inline-block px-1.5 py-0.5 rounded text-[10px] font-mono-stat border"
+                style={{
+                  background: 'var(--surface-3)',
+                  borderColor: 'var(--border-default)',
+                  color: 'var(--text-3)',
+                }}
+              >
+                ⌘K
+              </kbd>
+            </button>
+
+            <div
+              className="hidden xs:inline-flex sm:inline-flex items-center gap-1 h-8 px-2.5 rounded-xl border text-xs font-bold font-mono-stat"
+              style={{
+                background: streak > 0 ? 'rgba(217,119,6,0.10)' : 'var(--surface-1)',
+                borderColor: streak > 0 ? 'rgba(217,119,6,0.28)' : 'var(--border-default)',
+                color: streak > 0 ? 'var(--color-warning)' : 'var(--text-2)',
+              }}
+              title="Daily study streak"
+            >
+              <Flame size={13} />
+              <span>{streak}d</span>
+            </div>
+
+            <button
+              type="button"
+              onClick={toggleTheme}
+              title={isLight ? 'Switch to Midnight Obsidian' : 'Switch to Light Ivory'}
+              aria-label="Toggle color theme"
+              className="w-8 h-8 rounded-xl border flex items-center justify-center transition-colors hover:border-[var(--accent)]"
+              style={{
+                background: 'var(--surface-1)',
+                borderColor: 'var(--border-default)',
+                color: isLight ? '#d97706' : '#a5b4fc',
+              }}
+            >
+              {isLight ? <Sun size={14} /> : <Moon size={14} />}
+            </button>
+
+            <FoundersHub inline setCurrentPage={setCurrentPage} />
+
+            <button
+              type="button"
+              onClick={() => navigateTo('profile')}
+              title="Profile & Settings"
+              aria-label="Open Profile"
+              className="w-8 h-8 rounded-full font-bold text-xs flex items-center justify-center text-white shadow-sm transition-transform hover:scale-105"
+              style={{ background: 'var(--accent-grad)' }}
+            >
+              {userInitial}
+            </button>
           </div>
         </div>
-      </div>
+      </header>
 
-      {/* ── Theme Toggle — Mobile ── */}
-      <motion.button
-        onClick={toggleTheme}
-        whileTap={{ scale: 0.9 }}
-        className="flex md:hidden p-2.5 rounded-xl flex-shrink-0 mr-1"
-        style={{ color: isLight ? '#f59e0b' : '#a5b4fc', background: 'var(--surface-3)' }}
+      {/* ── CENTERED FLOATING BOTTOM DOCK (DESKTOP & MOBILE) ── */}
+      <nav
+        aria-label="Primary navigation"
+        className={`fixed left-0 right-0 z-50 flex justify-center px-3 transition-all duration-500 ${chromeVisibilityClass} ${dockTranslateClass}`}
+        style={{ bottom: 'max(12px, env(safe-area-inset-bottom))' }}
       >
-        <motion.div
-          key={`mob-${theme}`}
-          initial={{ rotate: -90, opacity: 0 }}
-          animate={{ rotate: 0, opacity: 1 }}
-          transition={{ type: 'spring', stiffness: 300, damping: 20 }}
+        <div
+          className="atelier-chrome relative flex items-center gap-1 sm:gap-1.5 px-2 py-1.5 rounded-2xl border max-w-full"
         >
-          {isLight ? <Sun size={19} /> : <Moon size={19} />}
-        </motion.div>
-      </motion.button>
-    </div>
+          {/* Desktop Dock Items (5 core routes) */}
+          <div className="hidden md:flex items-center gap-1">
+            {DESKTOP_DOCK_IDS.map((id) => {
+              const item = ALL_PAGES.find((p) => p.id === id)!;
+              const active = activePage === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => navigateTo(item.id)}
+                  className="relative px-3.5 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-2 transition-colors"
+                  style={{
+                    color: active ? '#ffffff' : 'var(--text-2)',
+                  }}
+                >
+                  {active && (
+                    <motion.span
+                      layoutId="floating-dock-active-desktop"
+                      className="absolute inset-0 rounded-xl shadow-sm"
+                      style={{ background: 'var(--accent)' }}
+                      transition={{ type: 'spring', stiffness: 420, damping: 34 }}
+                    />
+                  )}
+                  <item.icon size={15} className="relative z-10" strokeWidth={active ? 2.2 : 1.85} />
+                  <span className="relative z-10">{item.shortLabel}</span>
+                </button>
+              );
+            })}
+
+            <div className="w-px h-5 mx-0.5" style={{ background: 'var(--border-default)' }} />
+
+            <button
+              type="button"
+              onClick={() => setMoreOpen((v) => !v)}
+              className="relative px-3 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
+              style={{
+                background: moreOpen || desktopMoreActive ? 'var(--accent-subtle)' : 'transparent',
+                color: moreOpen || desktopMoreActive ? 'var(--accent)' : 'var(--text-2)',
+              }}
+              aria-expanded={moreOpen}
+            >
+              <MoreHorizontal size={15} />
+              <span>More</span>
+            </button>
+          </div>
+
+          {/* Mobile Dock Items (4 core + More sheet, crisp thumb labels) */}
+          <div className="flex md:hidden items-center gap-0.5">
+            {MOBILE_DOCK_IDS.map((id) => {
+              const item = ALL_PAGES.find((p) => p.id === id)!;
+              const active = activePage === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => navigateTo(item.id)}
+                  className="relative px-3 py-1.5 rounded-xl flex flex-col items-center justify-center min-w-[58px] transition-colors"
+                  style={{ color: active ? '#ffffff' : 'var(--text-2)' }}
+                >
+                  {active && (
+                    <motion.span
+                      layoutId="floating-dock-active-mobile"
+                      className="absolute inset-0 rounded-xl shadow-sm"
+                      style={{ background: 'var(--accent)' }}
+                      transition={{ type: 'spring', stiffness: 420, damping: 34 }}
+                    />
+                  )}
+                  <item.icon size={16} className="relative z-10" strokeWidth={active ? 2.2 : 1.8} />
+                  <span className="relative z-10 text-[10px] font-semibold mt-0.5">{item.shortLabel}</span>
+                </button>
+              );
+            })}
+
+            <button
+              type="button"
+              onClick={() => setMoreOpen((v) => !v)}
+              className="px-3 py-1.5 rounded-xl flex flex-col items-center justify-center min-w-[58px] transition-colors"
+              style={{
+                background: moreOpen || mobileMoreActive ? 'var(--accent-subtle)' : 'transparent',
+                color: moreOpen || mobileMoreActive ? 'var(--accent)' : 'var(--text-2)',
+              }}
+              aria-expanded={moreOpen}
+            >
+              <MoreHorizontal size={16} />
+              <span className="text-[10px] font-semibold mt-0.5">More</span>
+            </button>
+          </div>
+        </div>
+      </nav>
+
+      {/* ── MORE TOOLS SHEET / POPOVER ── */}
+      <AnimatePresence>
+        {moreOpen && (
+          <>
+            <div
+              className="fixed inset-0 z-40"
+              style={{ background: 'rgba(8, 9, 16, 0.25)' }}
+              onClick={() => setMoreOpen(false)}
+            />
+            <motion.div
+              initial={{ opacity: 0, y: 14, scale: 0.97 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: 14, scale: 0.97 }}
+              transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+              className="fixed left-1/2 -translate-x-1/2 z-50 w-[min(92vw,390px)] rounded-3xl border p-4"
+              style={{
+                bottom: 'calc(76px + env(safe-area-inset-bottom))',
+                background: 'var(--surface-2)',
+                borderColor: 'var(--border-default)',
+                boxShadow: 'var(--shadow-xl)',
+              }}
+            >
+              <div className="flex items-center justify-between pb-2.5 mb-2.5 border-b" style={{ borderColor: 'var(--border-subtle)' }}>
+                <span className="section-eyebrow">All Study Tools</span>
+                <button
+                  type="button"
+                  onClick={() => setMoreOpen(false)}
+                  className="p-1 rounded-lg"
+                  style={{ color: 'var(--text-3)' }}
+                  aria-label="Close tools menu"
+                >
+                  <X size={15} />
+                </button>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                {ALL_PAGES.filter((p) => (typeof window !== 'undefined' && window.innerWidth < 768 ? MOBILE_MORE_IDS : DESKTOP_MORE_IDS).includes(p.id)).map((tool) => {
+                  const active = activePage === tool.id;
+                  return (
+                    <button
+                      key={tool.id}
+                      type="button"
+                      onClick={() => navigateTo(tool.id)}
+                      className="p-2.5 rounded-2xl border text-left flex items-center gap-2.5 transition-colors hover:border-[var(--accent)]"
+                      style={{
+                        background: active ? 'var(--accent-subtle)' : 'var(--surface-1)',
+                        borderColor: active ? 'var(--accent)' : 'var(--border-subtle)',
+                        color: active ? 'var(--accent)' : 'var(--text-1)',
+                      }}
+                    >
+                      <div
+                        className="w-8 h-8 rounded-xl flex items-center justify-center shrink-0"
+                        style={{
+                          background: active ? 'var(--accent)' : 'var(--surface-3)',
+                          color: active ? '#fff' : 'var(--text-2)',
+                        }}
+                      >
+                        <tool.icon size={15} />
+                      </div>
+                      <span className="text-xs font-semibold truncate">{tool.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </motion.div>
+          </>
+        )}
+      </AnimatePresence>
+
+      {/* ── CMD+K QUICK JUMP PALETTE ── */}
+      <AnimatePresence>
+        {cmdOpen && (
+          <div
+            className="fixed inset-0 z-[100] flex items-start justify-center pt-[12vh] px-4"
+            style={{ background: 'rgba(8, 9, 16, 0.55)', backdropFilter: 'blur(6px)' }}
+            onClick={() => setCmdOpen(false)}
+          >
+            <motion.div
+              initial={{ opacity: 0, scale: 0.96, y: -10 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.96, y: -10 }}
+              transition={{ duration: 0.16 }}
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-md rounded-3xl border overflow-hidden"
+              style={{
+                background: 'var(--surface-1)',
+                borderColor: 'var(--border-default)',
+                boxShadow: 'var(--shadow-xl)',
+              }}
+            >
+              <div className="flex items-center gap-2.5 px-4 py-3 border-b" style={{ borderColor: 'var(--border-default)' }}>
+                <Search size={16} style={{ color: 'var(--accent)' }} />
+                <input
+                  type="text"
+                  autoFocus
+                  value={cmdQuery}
+                  onChange={(e) => setCmdQuery(e.target.value)}
+                  placeholder="Jump to Focus, Nova, Mistake Vault, Planner..."
+                  className="flex-1 bg-transparent outline-none text-sm"
+                  style={{ color: 'var(--text-1)' }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && filteredPages.length > 0) {
+                      navigateTo(filteredPages[0].id);
+                    }
+                  }}
+                />
+                <button
+                  type="button"
+                  onClick={() => setCmdOpen(false)}
+                  className="p-1 rounded-lg"
+                  style={{ color: 'var(--text-3)' }}
+                  aria-label="Close quick jump"
+                >
+                  <X size={15} />
+                </button>
+              </div>
+
+              <div className="p-2.5 max-h-[55vh] overflow-y-auto custom-scrollbar space-y-1">
+                {!cmdQuery.trim() && (
+                  <div className="grid grid-cols-2 gap-1.5 pb-2 mb-2 border-b" style={{ borderColor: 'var(--border-subtle)' }}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        launchFocusTask({ title: 'Deep Work Block', minutes: 25 });
+                        navigateTo('timer');
+                      }}
+                      className="p-2.5 rounded-xl text-left text-xs font-bold flex items-center gap-2"
+                      style={{ background: 'var(--accent)', color: '#fff' }}
+                    >
+                      <Play size={13} fill="currentColor" /> Start 25m Focus
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => navigateTo('yaar')}
+                      className="p-2.5 rounded-xl text-left text-xs font-bold border flex items-center gap-2"
+                      style={{ background: 'var(--surface-2)', borderColor: 'var(--border-default)', color: 'var(--text-1)' }}
+                    >
+                      <Mic size={13} style={{ color: 'var(--accent)' }} /> Nova Live Voice
+                    </button>
+                  </div>
+                )}
+
+                {filteredPages.map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => navigateTo(p.id)}
+                    className="w-full px-3 py-2.5 rounded-xl text-left flex items-center justify-between gap-3 transition-colors hover:bg-[var(--surface-3)]"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <p.icon size={15} style={{ color: activePage === p.id ? 'var(--accent)' : 'var(--text-2)' }} />
+                      <div className="min-w-0">
+                        <div className="text-xs font-semibold truncate" style={{ color: 'var(--text-1)' }}>
+                          {p.label}
+                        </div>
+                        <div className="text-[11px] truncate" style={{ color: 'var(--text-3)' }}>
+                          {p.hint}
+                        </div>
+                      </div>
+                    </div>
+                    {activePage === p.id && (
+                      <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full" style={{ background: 'var(--accent-subtle)', color: 'var(--accent)' }}>
+                        Here
+                      </span>
+                    )}
+                  </button>
+                ))}
+
+                {filteredPages.length === 0 && (
+                  <div className="py-6 text-center text-xs" style={{ color: 'var(--text-3)' }}>
+                    No matching study tools found.
+                  </div>
+                )}
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+    </>
   );
 }

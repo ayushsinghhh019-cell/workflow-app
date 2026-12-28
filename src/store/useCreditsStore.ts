@@ -20,6 +20,9 @@ export interface WalletInfo {
   yaarMaxMinutes: number;
   aiImprovementConsent: boolean;
   isUnderageSafe: boolean;
+  hasSanctuaryAccess?: boolean;
+  isTrialActive?: boolean;
+  trialDaysLeft?: number;
   subscription?: SubscriptionInfo | null;
 }
 

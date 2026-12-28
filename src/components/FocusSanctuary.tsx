@@ -16,6 +16,9 @@ import {
   Volume2,
   VolumeX,
   Coffee,
+  Eye,
+  EyeOff,
+  Lock,
   Music,
   Check,
   Edit3,
@@ -33,9 +36,11 @@ import {
 } from 'lucide-react';
 import type { PageId } from '@/components/Sidebar';
 import { useTimerStore, AtmosphereId } from '@/store/useTimerStore';
+import { useCreditsStore } from '@/store/useCreditsStore';
 import { useJournalStore } from '@/store/useJournalStore';
 import { subscribeNovaSpeech, triggerNovaCompletionAlarm, stopNovaAlarm } from '@/lib/nova-alarm';
-import { ATMOSPHERES, AtmosphereCanvas, GrowingTreePot, getSanctuaryMaturity } from '@/components/GrowingTreePot';
+import { ATMOSPHERES, getSanctuaryMaturity } from '@/components/GrowingTreePot';
+import { CozyWindowCanvas, AtelierMinimalChrono } from '@/components/CozyWindowCanvas';
 import {
   isSpotifyOAuthConfigured,
   startSpotifyLogin,
@@ -102,6 +107,7 @@ export default function FocusSanctuary({
     activeSound,
     volume,
     novaVoiceEnabled,
+    softPeekNav,
     spotifyOpen,
     spotifyUrl,
     zenMode,
@@ -121,6 +127,7 @@ export default function FocusSanctuary({
     setSound,
     setVolume,
     setNovaVoiceEnabled,
+    setSoftPeekNav,
     setSpotifyOpen,
     setSpotifyUrl,
     clearLastSessionSummary,
@@ -128,6 +135,11 @@ export default function FocusSanctuary({
     finishEarly,
     showNotification,
   } = useTimerStore();
+
+  const { wallet, setBillingModalOpen } = useCreditsStore();
+  const hasSanctuaryAccess = wallet?.hasSanctuaryAccess ?? true;
+  const isTrialActive = Boolean(wallet?.isTrialActive);
+  const trialDaysLeft = wallet?.trialDaysLeft ?? 7;
 
   const [subjects, setSubjects] = useState<string[]>(DEFAULT_SUBJECTS);
   const [editingBoard, setEditingBoard] = useState(false);
@@ -444,7 +456,19 @@ export default function FocusSanctuary({
     setCurrentPage('timer');
   };
 
-  const hudOpacity = isIdle && isFullscreenMode && isActive ? 0.22 : 1;
+  const hudOpacity = isIdle && isActive ? 0.25 : 1;
+  const topClearanceClass =
+    isFullscreenMode || (isActive && !softPeekNav)
+      ? 'pt-5 pb-8'
+      : 'pt-16 sm:pt-[72px] pb-24 sm:pb-28';
+
+  const displayMainTime = h !== '00' ? `${h} : ${m} : ${s}` : `${m} : ${s}`;
+  const isDarkFocusScene = hasSanctuaryAccess || !theme.isLightSurface;
+  const sceneTextPrimary = isDarkFocusScene ? '#FAF8F3' : theme.textPrimary;
+  const sceneTextSecondary = isDarkFocusScene ? 'rgba(245, 240, 230, 0.72)' : theme.textSecondary;
+  const sceneCardBg = hasSanctuaryAccess ? 'rgba(14, 15, 22, 0.56)' : theme.cardBg;
+  const sceneCardBorder = hasSanctuaryAccess ? 'rgba(255, 255, 255, 0.14)' : theme.cardBorder;
+  const sceneAccent = hasSanctuaryAccess ? '#F59E0B' : theme.accent;
 
   return (
     <div
@@ -452,40 +476,92 @@ export default function FocusSanctuary({
       onTouchStart={wakeHud}
       onKeyDown={wakeHud}
       className={`${
-        isFullscreenMode ? 'fixed inset-0 z-50 overflow-y-auto' : 'min-h-[calc(100dvh-68px)] md:min-h-[100dvh] w-full'
+        isFullscreenMode ? 'fixed inset-0 z-50 overflow-y-auto' : 'min-h-[100dvh] w-full'
       } relative flex flex-col justify-between transition-colors duration-700`}
       style={{
-        background: theme.bgGradient,
-        color: theme.textPrimary,
+        background: hasSanctuaryAccess ? '#0B1622' : theme.bgGradient,
+        color: sceneTextPrimary,
       }}
     >
-      <AtmosphereCanvas atmosphere={atmosphere} isActive={isActive} />
+      {hasSanctuaryAccess ? (
+        <CozyWindowCanvas atmosphere={atmosphere} isActive={isActive} />
+      ) : (
+        <AtelierMinimalChrono isActive={isActive} isLightSurface={theme.isLightSurface} />
+      )}
 
-      <div className="relative z-10 w-full max-w-4xl mx-auto px-4 sm:px-6 pt-4 pb-6 md:py-7 flex-1 flex flex-col justify-between gap-4">
+      <div className={`relative z-10 w-full max-w-4xl mx-auto px-4 sm:px-6 ${topClearanceClass} flex-1 flex flex-col justify-between gap-4 transition-all duration-500`}>
         {/* ── 1. CALM MINIMAL HUD BAR ── */}
         <div
-          className="flex flex-wrap items-center justify-between gap-2 transition-opacity duration-500 pr-11 md:pr-0"
+          className="flex flex-wrap items-center justify-between gap-2 transition-opacity duration-500"
           style={{ opacity: hudOpacity }}
         >
-          <button
-            onClick={toggleZenMode}
-            className="px-3 py-1.5 rounded-full text-xs font-semibold flex items-center gap-1.5 border transition-colors"
-            style={{
-              background: zenMode ? 'rgba(239, 68, 68, 0.14)' : theme.cardBg,
-              borderColor: zenMode ? 'rgba(239, 68, 68, 0.4)' : theme.cardBorder,
-              color: zenMode ? '#FCA5A5' : theme.textSecondary,
-            }}
-          >
-            {zenMode ? <ShieldCheck size={14} /> : <ShieldAlert size={14} />}
-            <span>Zen Lock {zenMode ? 'ON' : 'OFF'}</span>
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              onClick={toggleZenMode}
+              className="px-3 py-1.5 rounded-full text-xs font-semibold flex items-center gap-1.5 border backdrop-blur-md transition-colors"
+              style={{
+                background: zenMode ? 'rgba(239, 68, 68, 0.18)' : sceneCardBg,
+                borderColor: zenMode ? 'rgba(239, 68, 68, 0.4)' : sceneCardBorder,
+                color: zenMode ? '#FCA5A5' : sceneTextSecondary,
+              }}
+            >
+              {zenMode ? <ShieldCheck size={14} /> : <ShieldAlert size={14} />}
+              <span>Zen Lock {zenMode ? 'ON' : 'OFF'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setSoftPeekNav(!softPeekNav)}
+              className="px-3 py-1.5 rounded-full text-xs font-semibold flex items-center gap-1.5 border backdrop-blur-md transition-colors"
+              style={{
+                background: sceneCardBg,
+                borderColor: softPeekNav ? sceneAccent : sceneCardBorder,
+                color: softPeekNav ? sceneAccent : sceneTextSecondary,
+              }}
+              title={
+                softPeekNav
+                  ? 'Soft Peek ON: top bar & dock stay softly dimmed while studying'
+                  : 'Immersive Hide ON: top bar & dock hide cleanly while studying'
+              }
+            >
+              {softPeekNav ? <Eye size={13} /> : <EyeOff size={13} />}
+              <span>{softPeekNav ? 'Soft Peek' : 'Immersive'}</span>
+            </button>
+
+            {wallet && !hasSanctuaryAccess ? (
+              <button
+                type="button"
+                onClick={() => setBillingModalOpen(true)}
+                className="px-3 py-1.5 rounded-full text-xs font-bold flex items-center gap-1.5 border backdrop-blur-md transition-colors"
+                style={{
+                  background: 'rgba(245, 158, 11, 0.15)',
+                  borderColor: 'rgba(245, 158, 11, 0.36)',
+                  color: '#FDE68A',
+                }}
+              >
+                <Lock size={12} />
+                <span>Unlock Cozy Window · ₹79/mo</span>
+              </button>
+            ) : isTrialActive ? (
+              <span
+                className="px-3 py-1.5 rounded-full text-[11px] font-semibold border backdrop-blur-md"
+                style={{
+                  background: sceneCardBg,
+                  borderColor: 'rgba(245, 158, 11, 0.28)',
+                  color: '#FDE68A',
+                }}
+              >
+                Cozy Window Trial · {trialDaysLeft}d left
+              </span>
+            ) : null}
+          </div>
 
           <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={() => setJotOpen(true)}
-              className="px-3 py-1.5 rounded-full text-xs font-semibold flex items-center gap-1.5 border transition-colors"
-              style={{ background: theme.cardBg, borderColor: theme.cardBorder, color: theme.textSecondary }}
+              className="px-3 py-1.5 rounded-full text-xs font-semibold flex items-center gap-1.5 border backdrop-blur-md transition-colors"
+              style={{ background: sceneCardBg, borderColor: sceneCardBorder, color: sceneTextSecondary }}
               title="Jot a quick thought into Today's Journal without breaking focus"
             >
               <Feather size={13} />
@@ -500,8 +576,8 @@ export default function FocusSanctuary({
                   setCurrentPage('focus');
                 }
               }}
-              className="px-3 py-1.5 rounded-full text-xs font-semibold flex items-center gap-1.5 border transition-colors"
-              style={{ background: theme.cardBg, borderColor: theme.cardBorder, color: theme.textPrimary }}
+              className="px-3 py-1.5 rounded-full text-xs font-semibold flex items-center gap-1.5 border backdrop-blur-md transition-colors"
+              style={{ background: sceneCardBg, borderColor: sceneCardBorder, color: sceneTextPrimary }}
             >
               {isFullscreenMode ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
               <span>{isFullscreenMode ? 'Exit Zen' : 'Fullscreen'}</span>
@@ -522,20 +598,20 @@ export default function FocusSanctuary({
                 onSubmit={(e) => void handleSaveJot(e)}
                 className="rounded-2xl p-4 border shadow-lg space-y-2.5 backdrop-blur-md"
                 style={{
-                  background: theme.cardBg,
-                  borderColor: theme.cardBorder,
+                  background: sceneCardBg,
+                  borderColor: sceneCardBorder,
                 }}
               >
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-semibold flex items-center gap-1.5" style={{ color: theme.textPrimary }}>
-                    <Feather size={13} style={{ color: theme.accent }} />
+                  <span className="text-xs font-semibold flex items-center gap-1.5" style={{ color: sceneTextPrimary }}>
+                    <Feather size={13} style={{ color: sceneAccent }} />
                     Quick Capture → Today’s Journal
                   </span>
                   <button
                     type="button"
                     onClick={() => setJotOpen(false)}
                     className="p-1 rounded-lg"
-                    style={{ color: theme.textSecondary }}
+                    style={{ color: sceneTextSecondary }}
                     aria-label="Close quick jot"
                   >
                     <X size={14} />
@@ -550,9 +626,9 @@ export default function FocusSanctuary({
                     autoFocus
                     className="flex-1 px-3 py-2 rounded-xl border text-base sm:text-sm outline-none"
                     style={{
-                      background: theme.isLightSurface ? '#FFFFFF' : 'rgba(0,0,0,0.28)',
-                      borderColor: theme.cardBorder,
-                      color: theme.textPrimary,
+                      background: isDarkFocusScene ? 'rgba(0,0,0,0.32)' : '#FFFFFF',
+                      borderColor: sceneCardBorder,
+                      color: sceneTextPrimary,
                     }}
                   />
                   <button
@@ -560,8 +636,8 @@ export default function FocusSanctuary({
                     disabled={!jotDraft.trim() || savingJot}
                     className="px-3.5 py-2 rounded-xl text-xs font-bold shrink-0 disabled:opacity-50"
                     style={{
-                      background: theme.accent,
-                      color: theme.isLightSurface ? '#fff' : '#09090B',
+                      background: sceneAccent,
+                      color: isDarkFocusScene ? '#09090B' : '#fff',
                     }}
                   >
                     {savingJot ? 'Saving...' : 'Save'}
@@ -575,8 +651,8 @@ export default function FocusSanctuary({
         {/* ── 2. COZY STUDY TOPIC BOARD ── */}
         <div className="w-full max-w-xl mx-auto">
           <div
-            className="rounded-2xl p-3 sm:p-4 border transition-colors"
-            style={{ background: theme.cardBg, borderColor: theme.cardBorder }}
+            className="rounded-2xl p-3 sm:p-4 border backdrop-blur-md transition-colors"
+            style={{ background: sceneCardBg, borderColor: sceneCardBorder }}
           >
             {editingBoard ? (
               <form onSubmit={handleBoardSave} className="space-y-3">
@@ -590,9 +666,9 @@ export default function FocusSanctuary({
                         onClick={() => setSubject(sub)}
                         className="px-2.5 py-1 rounded-lg text-xs font-semibold border transition-colors"
                         style={{
-                          background: active ? theme.accent : 'transparent',
-                          borderColor: active ? theme.accent : theme.cardBorder,
-                          color: active ? (theme.isLightSurface ? '#fff' : '#09090B') : theme.textSecondary,
+                          background: active ? sceneAccent : 'transparent',
+                          borderColor: active ? sceneAccent : sceneCardBorder,
+                          color: active ? (isDarkFocusScene ? '#09090B' : '#fff') : sceneTextSecondary,
                         }}
                       >
                         {sub}
@@ -609,17 +685,17 @@ export default function FocusSanctuary({
                     autoFocus
                     className="flex-1 px-3 py-2 rounded-xl border text-base sm:text-sm outline-none"
                     style={{
-                      background: theme.isLightSurface ? '#FFFFFF' : 'rgba(0,0,0,0.28)',
-                      borderColor: theme.cardBorder,
-                      color: theme.textPrimary,
+                      background: isDarkFocusScene ? 'rgba(0,0,0,0.32)' : '#FFFFFF',
+                      borderColor: sceneCardBorder,
+                      color: sceneTextPrimary,
                     }}
                   />
                   <button
                     type="submit"
                     className="px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-1 shrink-0"
                     style={{
-                      background: theme.accent,
-                      color: theme.isLightSurface ? '#fff' : '#09090B',
+                      background: sceneAccent,
+                      color: isDarkFocusScene ? '#09090B' : '#fff',
                     }}
                   >
                     <Check size={14} /> Set
@@ -638,22 +714,22 @@ export default function FocusSanctuary({
                   <span
                     className="px-2.5 py-1 rounded-lg text-[11px] font-bold uppercase tracking-wider shrink-0"
                     style={{
-                      background: theme.isLightSurface ? 'rgba(79,70,229,0.1)' : 'rgba(255,255,255,0.12)',
-                      color: theme.accent,
+                      background: isDarkFocusScene ? 'rgba(255,255,255,0.12)' : 'rgba(79,70,229,0.1)',
+                      color: sceneAccent,
                     }}
                   >
                     {selectedSubject}
                   </span>
                   <span
                     className="text-sm sm:text-base font-bold truncate"
-                    style={{ color: topic ? theme.textPrimary : theme.textSecondary }}
+                    style={{ color: topic ? sceneTextPrimary : sceneTextSecondary }}
                   >
                     {topic || 'Tap to write what you are studying...'}
                   </span>
                 </div>
                 <span
                   className="text-xs font-semibold px-2.5 py-1 rounded-lg border shrink-0 flex items-center gap-1"
-                  style={{ borderColor: theme.cardBorder, color: theme.textSecondary }}
+                  style={{ borderColor: sceneCardBorder, color: sceneTextSecondary }}
                 >
                   <Edit3 size={12} /> Edit
                 </span>
@@ -669,20 +745,20 @@ export default function FocusSanctuary({
               initial={{ opacity: 0, y: -10 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -10 }}
-              className="w-full max-w-xl mx-auto rounded-2xl p-4 border flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-              style={{ background: theme.cardBg, borderColor: theme.accent }}
+              className="w-full max-w-xl mx-auto rounded-2xl p-4 border backdrop-blur-md flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+              style={{ background: sceneCardBg, borderColor: sceneAccent }}
             >
               <div className="space-y-0.5">
-                <div className="text-xs font-bold flex items-center gap-1.5" style={{ color: theme.accent }}>
+                <div className="text-xs font-bold flex items-center gap-1.5" style={{ color: sceneAccent }}>
                   <Sparkles size={14} className={novaSpeaking ? 'animate-pulse' : ''} />
                   <span>
                     Nova: Locked in! · {lastSessionSummary.minutes}m Done · +{lastSessionSummary.xpEarned} XP
                   </span>
                 </div>
-                <p className="text-xs" style={{ color: theme.textSecondary }}>
+                <p className="text-xs" style={{ color: sceneTextSecondary }}>
                   Logged {lastSessionSummary.subject}
                   {lastSessionSummary.topic ? ` (${lastSessionSummary.topic})` : ''}.{' '}
-                  {novaSpeaking ? 'Nova is hyping you up...' : 'Main character discipline — your bonsai grew.'}
+                  {novaSpeaking ? 'Nova is hyping you up...' : 'Main character discipline — your sanctuary grew.'}
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -706,7 +782,7 @@ export default function FocusSanctuary({
                     }
                   }}
                   className="px-2.5 py-1.5 rounded-xl text-xs font-semibold border flex items-center gap-1"
-                  style={{ borderColor: theme.cardBorder, color: theme.textPrimary }}
+                  style={{ borderColor: sceneCardBorder, color: sceneTextPrimary }}
                   title="Hear Nova completion voice & chime"
                 >
                   {novaSpeaking ? <VolumeX size={13} /> : <Volume2 size={13} />}
@@ -720,7 +796,7 @@ export default function FocusSanctuary({
                     toggleTimer();
                   }}
                   className="px-2.5 py-1.5 rounded-xl text-xs font-semibold border flex items-center gap-1"
-                  style={{ borderColor: theme.cardBorder, color: theme.textPrimary }}
+                  style={{ borderColor: sceneCardBorder, color: sceneTextPrimary }}
                 >
                   <Coffee size={13} /> 5m Break
                 </button>
@@ -731,8 +807,8 @@ export default function FocusSanctuary({
                   }}
                   className="px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5"
                   style={{
-                    background: theme.accent,
-                    color: theme.isLightSurface ? '#fff' : '#09090B',
+                    background: sceneAccent,
+                    color: isDarkFocusScene ? '#09090B' : '#fff',
                   }}
                 >
                   <BookMarked size={13} /> Log Mistake
@@ -740,7 +816,7 @@ export default function FocusSanctuary({
                 <button
                   onClick={clearLastSessionSummary}
                   className="p-1.5 rounded-lg"
-                  style={{ color: theme.textSecondary }}
+                  style={{ color: sceneTextSecondary }}
                   aria-label="Dismiss debrief"
                 >
                   <X size={15} />
@@ -750,13 +826,13 @@ export default function FocusSanctuary({
           )}
         </AnimatePresence>
 
-        {/* ── 4. CENTERPIECE: GROWING BONSAI TREE & STONEWARE POT TIMER ── */}
-        <div className="flex flex-col items-center justify-center py-1">
+        {/* ── 4. CENTERPIECE: UNOBSTRUCTED EDITORIAL CHRONO OVER COZY WINDOW ── */}
+        <div className="flex flex-col items-center justify-center py-4 sm:py-6 text-center select-none">
           {penalties > 0 && (
             <div
-              className="mb-2 px-3 py-1 rounded-full text-xs font-bold flex items-center gap-1.5 border"
+              className="mb-3 px-3 py-1 rounded-full text-xs font-bold flex items-center gap-1.5 border backdrop-blur-md"
               style={{
-                background: 'rgba(220,38,38,0.16)',
+                background: 'rgba(220,38,38,0.18)',
                 borderColor: 'rgba(239,68,68,0.4)',
                 color: '#FCA5A5',
               }}
@@ -765,17 +841,55 @@ export default function FocusSanctuary({
             </div>
           )}
 
-          <GrowingTreePot
-            progress={progress}
-            h={h}
-            m={m}
-            s={s}
-            atmosphere={theme.id}
-            isActive={isActive}
-            isUrgent={isUrgent}
-            mode={mode}
-            totalSessions={focusGarden.length}
-          />
+          <div
+            className="px-3.5 py-1 rounded-full text-[11px] font-bold uppercase tracking-[0.18em] border backdrop-blur-md mb-4"
+            style={{
+              background: sceneCardBg,
+              borderColor: sceneCardBorder,
+              color: isDarkFocusScene ? '#FDE68A' : sceneAccent,
+            }}
+          >
+            {selectedSubject}
+            {topic.trim() ? ` · ${topic.trim().slice(0, 36)}` : ''}
+          </div>
+
+          <div
+            className="font-display font-semibold tracking-tight leading-none timer-text drop-shadow-sm"
+            style={{
+              color: isUrgent ? '#FCA5A5' : sceneTextPrimary,
+              fontSize: 'clamp(3.35rem, 11vw, 6.2rem)',
+            }}
+          >
+            {displayMainTime}
+          </div>
+
+          {/* Minimal Horizon Progress Line */}
+          <div
+            className="w-56 sm:w-80 h-1 rounded-full overflow-hidden mt-5"
+            style={{ background: isDarkFocusScene ? 'rgba(255,255,255,0.16)' : 'rgba(22,21,35,0.10)' }}
+          >
+            <motion.div
+              className="h-full rounded-full"
+              style={{ background: isUrgent ? '#EF4444' : sceneAccent }}
+              animate={{ width: `${Math.max(mode === 'focus' || mode === 'break' ? 3 : 0, Math.min(100, progress))}%` }}
+              transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
+            />
+          </div>
+
+          <p
+            className="mt-3 text-[11px] font-bold uppercase tracking-[0.2em]"
+            style={{ color: sceneTextSecondary }}
+          >
+            {isActive
+              ? mode === 'break'
+                ? 'Break · Rest your eyes'
+                : softPeekNav
+                ? 'Focusing · Soft Peek active'
+                : 'Locked in · Distractions hidden'
+              : mode === 'stopwatch'
+              ? 'Open Flow Stopwatch'
+              : 'Paused · Tap Start to lock in'}
+          </p>
         </div>
 
         {/* ── 5. TIMER CONTROLS, MODES & PRESETS ── */}
@@ -786,8 +900,8 @@ export default function FocusSanctuary({
           <div className="flex items-center gap-4">
             <button
               onClick={resetTimer}
-              className="w-11 h-11 rounded-full border flex items-center justify-center transition-transform active:scale-95"
-              style={{ background: theme.cardBg, borderColor: theme.cardBorder, color: theme.textSecondary }}
+              className="w-11 h-11 rounded-full border backdrop-blur-md flex items-center justify-center transition-transform active:scale-95"
+              style={{ background: sceneCardBg, borderColor: sceneCardBorder, color: sceneTextSecondary }}
               title="Reset"
               aria-label="Reset Timer"
             >
@@ -800,8 +914,8 @@ export default function FocusSanctuary({
               whileHover={{ scale: 1.04 }}
               className="w-16 h-16 rounded-full flex items-center justify-center shadow-lg"
               style={{
-                background: isUrgent ? '#EF4444' : theme.accent,
-                color: theme.isLightSurface ? '#fff' : '#09090B',
+                background: isUrgent ? '#EF4444' : sceneAccent,
+                color: isDarkFocusScene ? '#09090B' : '#fff',
               }}
               aria-label={isActive ? 'Pause' : 'Start'}
             >
@@ -811,9 +925,9 @@ export default function FocusSanctuary({
             {elapsedSeconds >= 60 && mode !== 'break' ? (
               <button
                 onClick={finishEarly}
-                className="px-3.5 h-11 rounded-full border text-xs font-bold flex items-center gap-1.5 transition-colors"
-                style={{ background: theme.cardBg, borderColor: theme.accent, color: theme.accent }}
-                title="Save session & plant tree"
+                className="px-3.5 h-11 rounded-full border backdrop-blur-md text-xs font-bold flex items-center gap-1.5 transition-colors"
+                style={{ background: sceneCardBg, borderColor: sceneAccent, color: sceneAccent }}
+                title="Save session cleanly"
               >
                 <Check size={15} /> Finish ({Math.max(1, Math.round(elapsedSeconds / 60))}m)
               </button>
@@ -824,8 +938,8 @@ export default function FocusSanctuary({
 
           <div className="flex flex-wrap items-center justify-center gap-2">
             <div
-              className="flex p-1 rounded-full border"
-              style={{ background: theme.cardBg, borderColor: theme.cardBorder }}
+              className="flex p-1 rounded-full border backdrop-blur-md"
+              style={{ background: sceneCardBg, borderColor: sceneCardBorder }}
             >
               {[
                 { id: 'focus', label: 'Focus' },
@@ -839,8 +953,8 @@ export default function FocusSanctuary({
                     onClick={() => setMode(mItem.id as any)}
                     className="px-3 py-1 rounded-full text-xs font-semibold transition-colors"
                     style={{
-                      background: active ? theme.accent : 'transparent',
-                      color: active ? (theme.isLightSurface ? '#fff' : '#09090B') : theme.textSecondary,
+                      background: active ? sceneAccent : 'transparent',
+                      color: active ? (isDarkFocusScene ? '#09090B' : '#fff') : sceneTextSecondary,
                     }}
                   >
                     {mItem.label}
@@ -851,14 +965,14 @@ export default function FocusSanctuary({
 
             {mode === 'focus' && (
               <div
-                className="flex items-center gap-1 p-1 rounded-full border"
-                style={{ background: theme.cardBg, borderColor: theme.cardBorder }}
+                className="flex items-center gap-1 p-1 rounded-full border backdrop-blur-md"
+                style={{ background: sceneCardBg, borderColor: sceneCardBorder }}
               >
                 <button
                   onClick={() => adjustTime(-5)}
                   disabled={isActive}
                   className="w-7 h-7 rounded-full flex items-center justify-center disabled:opacity-35"
-                  style={{ color: theme.textSecondary }}
+                  style={{ color: sceneTextSecondary }}
                   aria-label="Decrease 5 minutes"
                 >
                   <Minus size={13} />
@@ -872,8 +986,8 @@ export default function FocusSanctuary({
                       disabled={isActive}
                       className="px-2.5 py-1 rounded-full text-xs font-bold transition-colors disabled:opacity-50"
                       style={{
-                        background: active ? theme.accent : 'transparent',
-                        color: active ? (theme.isLightSurface ? '#fff' : '#09090B') : theme.textSecondary,
+                        background: active ? sceneAccent : 'transparent',
+                        color: active ? (isDarkFocusScene ? '#09090B' : '#fff') : sceneTextSecondary,
                       }}
                     >
                       {mins >= 60 ? `${mins / 60}h` : `${mins}m`}
@@ -884,7 +998,7 @@ export default function FocusSanctuary({
                   onClick={() => adjustTime(5)}
                   disabled={isActive}
                   className="w-7 h-7 rounded-full flex items-center justify-center disabled:opacity-35"
-                  style={{ color: theme.textSecondary }}
+                  style={{ color: sceneTextSecondary }}
                   aria-label="Increase 5 minutes"
                 >
                   <Plus size={13} />
@@ -900,10 +1014,10 @@ export default function FocusSanctuary({
           style={{ opacity: hudOpacity }}
         >
           <div
-            className="rounded-2xl p-3 border flex flex-col lg:flex-row items-center justify-between gap-3"
-            style={{ background: theme.cardBg, borderColor: theme.cardBorder }}
+            className="rounded-2xl p-3 border backdrop-blur-md flex flex-col lg:flex-row items-center justify-between gap-3"
+            style={{ background: sceneCardBg, borderColor: sceneCardBorder }}
           >
-            {/* 4 Minimal Atmospheres */}
+            {/* 4 Minimal Moods */}
             <div className="flex flex-wrap items-center justify-center gap-1.5">
               {(Object.keys(ATMOSPHERES) as AtmosphereId[]).map((id) => {
                 const a = ATMOSPHERES[id];
@@ -915,9 +1029,9 @@ export default function FocusSanctuary({
                     title={a.scienceHint}
                     className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-xs font-semibold border transition-all"
                     style={{
-                      background: active ? (theme.isLightSurface ? '#18181B' : 'rgba(255,255,255,0.14)') : 'transparent',
-                      borderColor: active ? a.accent : theme.cardBorder,
-                      color: active ? '#FFFFFF' : theme.textSecondary,
+                      background: active ? (isDarkFocusScene ? 'rgba(255,255,255,0.14)' : '#18181B') : 'transparent',
+                      borderColor: active ? a.accent : sceneCardBorder,
+                      color: active ? '#FFFFFF' : sceneTextSecondary,
                     }}
                   >
                     <span
@@ -930,7 +1044,7 @@ export default function FocusSanctuary({
               })}
             </div>
 
-            {/* Focus Frequencies + Spotify Toggle */}
+            {/* Focus Frequencies + Nova Alarm + Spotify Toggle */}
             <div className="flex flex-wrap items-center justify-center gap-1.5">
               {SOUNDSCAPES.map((snd) => {
                 const active = activeSound === snd.id;
@@ -940,9 +1054,9 @@ export default function FocusSanctuary({
                     onClick={() => setSound(active ? null : snd.id)}
                     className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-xs font-semibold border transition-colors"
                     style={{
-                      background: active ? theme.accent : 'transparent',
-                      borderColor: active ? theme.accent : theme.cardBorder,
-                      color: active ? (theme.isLightSurface ? '#fff' : '#09090B') : theme.textSecondary,
+                      background: active ? sceneAccent : 'transparent',
+                      borderColor: active ? sceneAccent : sceneCardBorder,
+                      color: active ? (isDarkFocusScene ? '#09090B' : '#fff') : sceneTextSecondary,
                     }}
                   >
                     <snd.icon size={13} />
@@ -953,7 +1067,7 @@ export default function FocusSanctuary({
 
               {activeSound && (
                 <div className="flex items-center gap-1.5 px-2">
-                  <Volume2 size={13} style={{ color: theme.accent }} />
+                  <Volume2 size={13} style={{ color: sceneAccent }} />
                   <input
                     type="range"
                     min={0.05}
@@ -962,7 +1076,7 @@ export default function FocusSanctuary({
                     value={volume}
                     onChange={(e) => setVolume(Number(e.target.value))}
                     className="w-16 cursor-pointer"
-                    style={{ accentColor: theme.accent }}
+                    style={{ accentColor: sceneAccent }}
                     aria-label="Soundscape volume"
                   />
                 </div>
@@ -983,12 +1097,12 @@ export default function FocusSanctuary({
                 title="Nova AI celebrates aloud with a chime when your focus session finishes"
                 className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-xs font-semibold border transition-colors"
                 style={{
-                  background: novaVoiceEnabled ? 'rgba(99, 102, 241, 0.16)' : 'transparent',
-                  borderColor: novaVoiceEnabled ? theme.accent : theme.cardBorder,
-                  color: novaVoiceEnabled ? theme.textPrimary : theme.textSecondary,
+                  background: novaVoiceEnabled ? 'rgba(245, 158, 11, 0.16)' : 'transparent',
+                  borderColor: novaVoiceEnabled ? sceneAccent : sceneCardBorder,
+                  color: novaVoiceEnabled ? sceneTextPrimary : sceneTextSecondary,
                 }}
               >
-                {novaVoiceEnabled ? <Volume2 size={13} style={{ color: theme.accent }} /> : <VolumeX size={13} />}
+                {novaVoiceEnabled ? <Volume2 size={13} style={{ color: sceneAccent }} /> : <VolumeX size={13} />}
                 <span>Nova Alarm {novaVoiceEnabled ? 'ON' : 'OFF'}</span>
               </button>
 
@@ -997,8 +1111,8 @@ export default function FocusSanctuary({
                 className="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold border transition-colors"
                 style={{
                   background: spotifyOpen || spotifyUser ? '#1DB954' : 'transparent',
-                  borderColor: spotifyOpen || spotifyUser ? '#1DB954' : theme.cardBorder,
-                  color: spotifyOpen || spotifyUser ? '#000' : theme.textPrimary,
+                  borderColor: spotifyOpen || spotifyUser ? '#1DB954' : sceneCardBorder,
+                  color: spotifyOpen || spotifyUser ? '#000' : sceneTextPrimary,
                 }}
               >
                 <Music size={13} />
@@ -1017,15 +1131,15 @@ export default function FocusSanctuary({
                 className="overflow-hidden"
               >
                 <div
-                  className="rounded-2xl p-4 border space-y-3"
-                  style={{ background: theme.cardBg, borderColor: theme.cardBorder }}
+                  className="rounded-2xl p-4 border backdrop-blur-md space-y-3"
+                  style={{ background: sceneCardBg, borderColor: sceneCardBorder }}
                 >
                   {/* Header: Connected Profile, Beta OAuth CTA, or Clean Public Study Player Badge */}
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     {spotifyUser ? (
                       <div className="flex items-center gap-2.5">
                         <span className="w-2.5 h-2.5 rounded-full bg-[#1DB954]" />
-                        <span className="text-xs font-bold" style={{ color: theme.textPrimary }}>
+                        <span className="text-xs font-bold" style={{ color: sceneTextPrimary }}>
                           Connected as {spotifyUser.display_name}
                         </span>
                         <span
@@ -1045,7 +1159,7 @@ export default function FocusSanctuary({
                           <Music size={13} />
                           Connect Spotify Account
                         </button>
-                        <span className="text-[11px]" style={{ color: theme.textSecondary }}>
+                        <span className="text-[11px]" style={{ color: sceneTextSecondary }}>
                           Sign in to load your own playlists &amp; controls
                         </span>
                       </div>
@@ -1053,7 +1167,7 @@ export default function FocusSanctuary({
                       <div className="flex flex-wrap items-center justify-between gap-2 w-full">
                         <div className="flex items-center gap-2">
                           <span className="w-2 h-2 rounded-full bg-[#1DB954]" />
-                          <span className="text-xs font-bold" style={{ color: theme.textPrimary }}>
+                          <span className="text-xs font-bold" style={{ color: sceneTextPrimary }}>
                             Spotify Focus Player
                           </span>
                           <span
@@ -1063,7 +1177,7 @@ export default function FocusSanctuary({
                             Instant Playback
                           </span>
                         </div>
-                        <span className="text-[11px]" style={{ color: theme.textSecondary }}>
+                        <span className="text-[11px]" style={{ color: sceneTextSecondary }}>
                           Pick a study mix or paste any Spotify link below
                         </span>
                       </div>
@@ -1074,14 +1188,14 @@ export default function FocusSanctuary({
                         <button
                           onClick={() => setShowEmbedFallback(!showEmbedFallback)}
                           className="text-[11px] font-semibold underline underline-offset-2"
-                          style={{ color: theme.textSecondary }}
+                          style={{ color: sceneTextSecondary }}
                         >
                           {showEmbedFallback ? 'Native Controls' : 'Mini Embed'}
                         </button>
                         <button
                           onClick={handleDisconnectSpotify}
                           className="text-xs font-semibold flex items-center gap-1 px-2 py-1 rounded-lg border"
-                          style={{ borderColor: theme.cardBorder, color: theme.textSecondary }}
+                          style={{ borderColor: sceneCardBorder, color: sceneTextSecondary }}
                         >
                           <LogOut size={12} /> Disconnect
                         </button>
@@ -1096,8 +1210,8 @@ export default function FocusSanctuary({
                       <div
                         className="p-3 rounded-xl border flex items-center justify-between gap-3"
                         style={{
-                          background: theme.isLightSurface ? 'rgba(0,0,0,0.04)' : 'rgba(0,0,0,0.28)',
-                          borderColor: theme.cardBorder,
+                          background: isDarkFocusScene ? 'rgba(0,0,0,0.32)' : 'rgba(0,0,0,0.04)',
+                          borderColor: sceneCardBorder,
                         }}
                       >
                         <div className="flex items-center gap-3 min-w-0">
@@ -1113,10 +1227,10 @@ export default function FocusSanctuary({
                             </div>
                           )}
                           <div className="min-w-0">
-                            <div className="text-xs font-bold truncate" style={{ color: theme.textPrimary }}>
+                            <div className="text-xs font-bold truncate" style={{ color: sceneTextPrimary }}>
                               {nowPlaying?.track_name || 'Pick a playlist below to play'}
                             </div>
-                            <div className="text-[11px] truncate" style={{ color: theme.textSecondary }}>
+                            <div className="text-[11px] truncate" style={{ color: sceneTextSecondary }}>
                               {nowPlaying?.artist_name ||
                                 (spotifyDeviceId ? 'Study Flow Web Player Ready' : 'Uses active Spotify app or Web SDK')}
                             </div>
@@ -1127,7 +1241,7 @@ export default function FocusSanctuary({
                           <button
                             onClick={() => handleSkipSpotify('previous')}
                             className="p-2 rounded-full border"
-                            style={{ borderColor: theme.cardBorder, color: theme.textPrimary }}
+                            style={{ borderColor: sceneCardBorder, color: sceneTextPrimary }}
                             aria-label="Previous track"
                           >
                             <SkipBack size={14} />
@@ -1143,7 +1257,7 @@ export default function FocusSanctuary({
                           <button
                             onClick={() => handleSkipSpotify('next')}
                             className="p-2 rounded-full border"
-                            style={{ borderColor: theme.cardBorder, color: theme.textPrimary }}
+                            style={{ borderColor: sceneCardBorder, color: sceneTextPrimary }}
                             aria-label="Next track"
                           >
                             <SkipForward size={14} />
@@ -1154,7 +1268,7 @@ export default function FocusSanctuary({
                       {/* User Playlists Strip */}
                       {spotifyPlaylists.length > 0 && (
                         <div className="space-y-1.5">
-                          <div className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: theme.textSecondary }}>
+                          <div className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: sceneTextSecondary }}>
                             Your Spotify Playlists
                           </div>
                           <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1">
@@ -1163,7 +1277,7 @@ export default function FocusSanctuary({
                                 key={pl.id}
                                 onClick={() => handlePlayPlaylist(pl)}
                                 className="flex items-center gap-2 px-2.5 py-1.5 rounded-xl border shrink-0 transition-colors"
-                                style={{ borderColor: theme.cardBorder, background: 'transparent', color: theme.textPrimary }}
+                                style={{ borderColor: sceneCardBorder, background: 'transparent', color: sceneTextPrimary }}
                               >
                                 {pl.image_url && (
                                   // eslint-disable-next-line @next/next/no-img-element
@@ -1190,8 +1304,8 @@ export default function FocusSanctuary({
                                 className="px-2.5 py-1 rounded-lg text-xs font-semibold border transition-colors"
                                 style={{
                                   background: active ? '#1DB954' : 'transparent',
-                                  borderColor: active ? '#1DB954' : theme.cardBorder,
-                                  color: active ? '#000' : theme.textSecondary,
+                                  borderColor: active ? '#1DB954' : sceneCardBorder,
+                                  color: active ? '#000' : sceneTextSecondary,
                                 }}
                               >
                                 {p.label}
@@ -1208,9 +1322,9 @@ export default function FocusSanctuary({
                             placeholder="Paste Spotify playlist/track link..."
                             className="px-3 py-1.5 rounded-lg border text-base sm:text-xs outline-none w-full sm:w-56"
                             style={{
-                              background: theme.isLightSurface ? '#FFFFFF' : 'rgba(0,0,0,0.28)',
-                              borderColor: theme.cardBorder,
-                              color: theme.textPrimary,
+                              background: isDarkFocusScene ? 'rgba(0,0,0,0.32)' : '#FFFFFF',
+                              borderColor: sceneCardBorder,
+                              color: sceneTextPrimary,
                             }}
                           />
                           <button
@@ -1226,7 +1340,7 @@ export default function FocusSanctuary({
                       {spotifyErr && <p className="text-xs font-medium text-red-400">{spotifyErr}</p>}
 
                       <iframe
-                        src={`${spotifyUrl}?utm_source=generator&theme=${theme.isLightSurface ? '1' : '0'}`}
+                        src={`${spotifyUrl}?utm_source=generator&theme=${isDarkFocusScene ? '0' : '1'}`}
                         width="100%"
                         height="152"
                         frameBorder="0"
@@ -1243,10 +1357,10 @@ export default function FocusSanctuary({
           </AnimatePresence>
 
           {/* Science Hint + Calm Botanical Garden Maturity */}
-          <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-[11px]" style={{ color: theme.textSecondary }}>
+          <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-[11px]" style={{ color: sceneTextSecondary }}>
             <span>{theme.scienceHint}</span>
             <span className="flex items-center gap-1.5 font-semibold">
-              <Trees size={12} style={{ color: theme.accent }} />
+              <Trees size={12} style={{ color: sceneAccent }} />
               {getSanctuaryMaturity(focusGarden.length).label} · {getSanctuaryMaturity(focusGarden.length).subtitle}
             </span>
           </div>

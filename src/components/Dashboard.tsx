@@ -224,7 +224,7 @@ export default function Dashboard({ setCurrentPage }: { setCurrentPage: (p: Page
   return (
     <motion.div variants={container} initial="hidden" animate="show" className="page-shell space-y-5">
       {/* ── COMPACT GREETING & GAMIFICATION BAR ── */}
-      <motion.header variants={item} className="flex flex-wrap items-end justify-between gap-4 pr-11 md:pr-0">
+      <motion.header variants={item} className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <p className="section-eyebrow">{fmtDate()}</p>
           <h1 className="page-title mt-1">
@@ -371,11 +371,11 @@ export default function Dashboard({ setCurrentPage }: { setCurrentPage: (p: Page
                 />
               </div>
               <div className="min-w-0">
-                <div className="font-display text-base font-bold truncate" style={{ color: 'var(--text-1)' }}>
-                  Nova AI · Bestie
+                <div className="font-display text-base font-bold tracking-tight truncate" style={{ color: 'var(--text-1)' }}>
+                  NOVA AI
                 </div>
-                <div className="text-[11px] font-mono-stat" style={{ color: 'var(--text-2)' }}>
-                  Snap doubts or {wallet?.yaarCallsToday ?? 0}/{wallet?.yaarDailyLimit ?? 3} live calls
+                <div className="text-xs font-medium mt-0.5" style={{ color: 'var(--text-2)' }}>
+                  Study Buddy
                 </div>
               </div>
             </div>

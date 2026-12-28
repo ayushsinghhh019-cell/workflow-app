@@ -153,16 +153,31 @@
   /* ── Shared Page Layout & Typography Scale ── */
   .page-shell {
     width: 100%;
-    max-width: 1040px;
+    max-width: 1080px;
     margin-left: auto;
     margin-right: auto;
-    padding: 20px 16px 96px;
+    padding: 74px 16px 104px;
   }
   @media (min-width: 640px) {
-    .page-shell { padding: 28px 24px 96px; }
+    .page-shell { padding: 80px 24px 108px; }
   }
   @media (min-width: 768px) {
-    .page-shell { padding: 36px 40px 48px; }
+    .page-shell { padding: 84px 40px 112px; }
+  }
+
+  .atelier-chrome {
+    background: rgba(255, 254, 251, 0.86);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    border-color: var(--border-default);
+    box-shadow: var(--shadow-md);
+  }
+  :root .atelier-chrome,
+  [data-theme="dark"] .atelier-chrome {
+    background: rgba(21, 23, 37, 0.86);
+  }
+  [data-theme="light"] .atelier-chrome {
+    background: rgba(255, 254, 251, 0.88);
   }
 
   .section-eyebrow {

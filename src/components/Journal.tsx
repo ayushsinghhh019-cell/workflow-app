@@ -356,7 +356,7 @@ export default function Journal() {
 
   return (
     <div
-      className="flex-1 flex h-[calc(100dvh-68px)] md:h-[100dvh] overflow-hidden"
+      className="flex-1 flex h-[100dvh] pt-[60px] sm:pt-[64px] pb-[82px] overflow-hidden"
       style={{ background: 'var(--surface-0)', color: 'var(--text-1)' }}
     >
       {/* ── LEFT INDEX RAIL (Calm, Minimal) ── */}

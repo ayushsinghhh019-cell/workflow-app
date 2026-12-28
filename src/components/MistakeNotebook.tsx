@@ -183,7 +183,7 @@ export default function MistakeNotebook({
   return (
     <div className="page-shell space-y-6">
       {/* Header */}
-      <header className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pr-11 md:pr-0">
+      <header className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div className="flex items-center gap-4">
           <ProgressRing
             value={totalMistakes > 0 ? Math.round((masteredCount / totalMistakes) * 100) : 100}

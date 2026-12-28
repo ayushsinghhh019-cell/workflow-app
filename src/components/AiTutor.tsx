@@ -490,11 +490,11 @@ export default function AiTutor({ initialInteractionMode = 'chat', setCurrentPag
       className={
         isVoice
           ? 'page-shell space-y-6'
-          : 'page-shell h-[calc(100dvh-72px)] md:h-[100dvh] flex flex-col !pb-4'
+          : 'page-shell h-[100dvh] flex flex-col !pb-24 sm:!pb-28'
       }
     >
       {/* Unified Nova Header */}
-      <header className="card px-4 py-3.5 sm:px-5 mb-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3 pr-11 md:pr-5">
+      <header className="card px-4 py-3.5 sm:px-5 mb-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
         <div className="flex items-center gap-3.5">
           {isVoice ? (
             <div

@@ -65,6 +65,7 @@ export default function Home() {
   const mode = useTimerStore((state) => state.mode);
   const activeSound = useTimerStore((state) => state.activeSound);
   const volume = useTimerStore((state) => state.volume);
+  const softPeekNav = useTimerStore((state) => state.softPeekNav);
   const syncClock = useTimerStore((state) => state.syncClock);
 
   // Notifications hook
@@ -543,7 +544,7 @@ export default function Home() {
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 80 }}
             transition={{ type: 'spring', stiffness: 300, damping: 28 }}
-            className="fixed bottom-20 md:bottom-6 left-1/2 -translate-x-1/2 z-[99] flex items-center gap-3 px-5 py-3.5 rounded-2xl border shadow-xl"
+            className="fixed bottom-24 left-1/2 -translate-x-1/2 z-[99] flex items-center gap-3 px-5 py-3.5 rounded-2xl border shadow-xl"
             style={{
               background: 'var(--surface-2)',
               borderColor: 'var(--border-default)',
@@ -599,13 +600,22 @@ export default function Home() {
 
       {currentPage !== 'focus' && (
         <>
-          <Sidebar currentPage={currentPage} setCurrentPage={setCurrentPage} />
-          <FoundersHub setCurrentPage={setCurrentPage} />
+          <Sidebar
+            currentPage={currentPage}
+            setCurrentPage={setCurrentPage}
+            navVisibility={
+              currentPage === 'timer' && isActive
+                ? softPeekNav
+                  ? 'soft-fade'
+                  : 'hidden'
+                : 'visible'
+            }
+          />
           <BillingModal />
         </>
       )}
 
-      <div className={`flex-1 relative z-10 transition-all duration-300 ${currentPage !== 'focus' ? 'pb-[calc(70px+env(safe-area-inset-bottom))] md:pb-0 md:ml-[74px]' : ''} h-[100dvh] overflow-y-auto custom-scrollbar`}>
+      <div className="flex-1 relative z-10 transition-all duration-300 h-[100dvh] overflow-y-auto custom-scrollbar">
         <AnimatePresence mode="wait">
           <motion.div
             key={currentPage}

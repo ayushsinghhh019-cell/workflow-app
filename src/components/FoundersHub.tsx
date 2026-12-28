@@ -14,9 +14,10 @@ import {
 
 interface FoundersHubProps {
   setCurrentPage?: (page: PageId) => void;
+  inline?: boolean;
 }
 
-export default function FoundersHub({}: FoundersHubProps) {
+export default function FoundersHub({ inline = false }: FoundersHubProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [copiedEmail, setCopiedEmail] = useState(false);
 
@@ -28,8 +29,8 @@ export default function FoundersHub({}: FoundersHubProps) {
 
   return (
     <>
-      {/* Top Header Three-Bar Trigger */}
-      <div className="fixed top-3.5 right-3.5 md:top-4 md:right-8 z-40 flex items-center gap-2">
+      {/* Founder / Info Trigger (inline in Top Bar or fallback fixed corner) */}
+      <div className={inline ? 'flex items-center' : 'fixed top-3.5 right-3.5 md:top-4 md:right-8 z-40 flex items-center gap-2'}>
         <motion.button
           whileHover={{ scale: 1.04 }}
           whileTap={{ scale: 0.95 }}
