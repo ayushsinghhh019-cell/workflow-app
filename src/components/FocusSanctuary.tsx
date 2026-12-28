@@ -713,11 +713,12 @@ export default function FocusSanctuary({
       )}
 
       <div className={`relative z-10 w-full max-w-4xl mx-auto px-4 sm:px-6 ${topClearanceClass} flex-1 flex flex-col justify-between gap-4 transition-all duration-500`}>
-        {/* ── 1. CALM MINIMAL HUD BAR ── */}
-        <div
-          className="flex flex-wrap items-center justify-between gap-2 transition-opacity duration-500"
-          style={{ opacity: hudOpacity }}
-        >
+        {/* ── 1. CALM MINIMAL HUD BAR + FLOATING INVITE OVERLAY ── */}
+        <div className="relative">
+          <div
+            className="flex flex-wrap items-center justify-between gap-2 transition-opacity duration-500"
+            style={{ opacity: hudOpacity }}
+          >
           <div className="flex flex-wrap items-center gap-2">
             <button
               onClick={toggleZenMode}
@@ -843,24 +844,25 @@ export default function FocusSanctuary({
               <span>{isFullscreenMode ? 'Exit Zen' : 'Fullscreen'}</span>
             </button>
           </div>
-        </div>
+          </div>
 
-        {/* ── BATCHMATE CO-FOCUS INVITE POPOVER ── */}
-        <AnimatePresence>
-          {inviteOpen && coopRoomCode && (
-            <motion.div
-              initial={{ opacity: 0, y: -8 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -8 }}
-              className="w-full max-w-xl mx-auto"
-            >
-              <div
-                className="rounded-2xl p-4 border shadow-lg space-y-3 backdrop-blur-md"
-                style={{
-                  background: sceneCardBg,
-                  borderColor: sceneCardBorder,
-                }}
-              >
+          {/* ── BATCHMATE CO-FOCUS INVITE POPOVER (floating, zero layout push) ── */}
+          <AnimatePresence>
+            {inviteOpen && coopRoomCode && (
+              <div className="absolute left-0 right-0 top-full mt-2.5 z-30 flex justify-center pointer-events-none">
+                <motion.div
+                  initial={{ opacity: 0, y: -8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -8 }}
+                  className="w-full max-w-xl pointer-events-auto"
+                >
+                  <div
+                    className="rounded-2xl p-4 border shadow-2xl space-y-3 backdrop-blur-xl"
+                    style={{
+                      background: isDarkFocusScene ? 'rgba(11, 22, 34, 0.94)' : 'rgba(255, 255, 255, 0.96)',
+                      borderColor: sceneCardBorder,
+                    }}
+                  >
                 <div className="flex items-start justify-between gap-2">
                   <div>
                     <div className="flex items-center gap-2 flex-wrap">
@@ -1010,10 +1012,12 @@ export default function FocusSanctuary({
                     <LogOut size={12} /> Leave
                   </button>
                 </form>
+                  </div>
+                </motion.div>
               </div>
-            </motion.div>
-          )}
-        </AnimatePresence>
+            )}
+          </AnimatePresence>
+        </div>
 
         {/* ── QUICK JOT THOUGHT POPOVER ── */}
         <AnimatePresence>
