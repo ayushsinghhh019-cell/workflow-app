@@ -676,13 +676,13 @@ export default function FocusSanctuary({
                 <div className="text-xs font-bold flex items-center gap-1.5" style={{ color: theme.accent }}>
                   <Sparkles size={14} className={novaSpeaking ? 'animate-pulse' : ''} />
                   <span>
-                    Nova: Well done! · {lastSessionSummary.minutes}m Focused · +{lastSessionSummary.xpEarned} XP
+                    Nova: Locked in! · {lastSessionSummary.minutes}m Done · +{lastSessionSummary.xpEarned} XP
                   </span>
                 </div>
                 <p className="text-xs" style={{ color: theme.textSecondary }}>
                   Logged {lastSessionSummary.subject}
                   {lastSessionSummary.topic ? ` (${lastSessionSummary.topic})` : ''}.{' '}
-                  {novaSpeaking ? 'Nova is cheering you on...' : 'Your bonsai grew steadily.'}
+                  {novaSpeaking ? 'Nova is hyping you up...' : 'Main character discipline — your bonsai grew.'}
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2 shrink-0">

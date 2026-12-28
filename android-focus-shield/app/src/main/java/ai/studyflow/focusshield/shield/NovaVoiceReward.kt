@@ -23,7 +23,7 @@ class NovaVoiceReward(private val context: Context) {
     fun celebrateCompletion(subject: String, minutes: Int) {
         val safeSubject = subject.trim().ifBlank { "your study block" }
         val safeMinutes = minutes.coerceAtLeast(1)
-        val message = "Well done! $safeMinutes minutes of $safeSubject locked in. One less distraction."
+        val message = "Yo, well done! $safeMinutes minutes of $safeSubject locked in — one less distraction."
 
         mainHandler.post {
             playGentleBell()

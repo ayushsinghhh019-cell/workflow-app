@@ -44,10 +44,10 @@ interface CaptionLine {
 }
 
 const INTENT_OPTIONS: { id: IntentMode; label: string; desc: string; icon: React.ElementType }[] = [
-  { id: 'doubt', label: 'Clear a Doubt', desc: 'Step-by-step intuitive friend breakdown', icon: BookOpen },
-  { id: 'viva', label: 'Feynman Viva', desc: 'Teach back out loud; Nova catches bluffs', icon: Brain },
-  { id: 'mentor', label: 'Quick Mentor', desc: 'Discipline check & smart target pacing', icon: Zap },
-  { id: 'support', label: 'Vent / Stress', desc: 'Calm listener when pressure feels heavy', icon: Heart },
+  { id: 'doubt', label: 'Crack a Doubt', desc: 'No textbook jargon — simple step-by-step', icon: BookOpen },
+  { id: 'viva', label: 'Feynman Viva', desc: 'Teach Nova back; get caught if you bluff', icon: Brain },
+  { id: 'mentor', label: 'Real-Talk Mentor', desc: 'Backlog triage, pacing & focus hype', icon: Zap },
+  { id: 'support', label: 'Vent / Unwind', desc: 'Late-night chill friend when stress peaks', icon: Heart },
 ];
 
 function formatMmSs(totalSec: number): string {

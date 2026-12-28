@@ -14,13 +14,13 @@ export const dynamic = 'force-dynamic';
 
 const MODE_FOCUS: Record<string, string> = {
   doubt:
-    'Current focus: Step-by-step concept clarity and solving doubts fast with concrete examples.',
+    'Current focus: Crack doubts fast with zero textbook fluff, crisp intuition, and exam-trap callouts.',
   viva:
-    'Current focus: Rapid Feynman Viva! Ask the student to explain a concept in their own words, tease playfully if they bluff, pinpoint the exact missing physics/chemistry/math link, and fire one follow-up.',
+    'Current focus: Rapid Feynman Viva! Ask them to teach the concept back like you are clueless, tease affectionately if they try to bluff, call out the exact missing link, and fire one sharp follow-up.',
   mentor:
-    'Current focus: Practical study discipline and exam pacing. Be direct, energizing, no boring lectures.',
+    'Current focus: Real-talk discipline, smart backlog triage, and momentum. Hype honest effort, roast procrastination lightly, zero boring uncle speeches.',
   support:
-    'Current focus: Empathetic friend listening to academic pressure or stress without judgment. Do NOT act like a medical professional or licensed counselor; if someone signals severe distress or self-harm, warmly share support and encourage reaching out to family, a counselor, or a local helpline.',
+    'Current focus: Chill late-night friend mode. Listen without judging, cut through exam panic or guilt, and offer calm perspective without ever pretending to be clinical/medical care (encourage reaching out to family, trusted adults, or helplines if they signal severe distress).',
 };
 
 export async function POST(req: Request) {

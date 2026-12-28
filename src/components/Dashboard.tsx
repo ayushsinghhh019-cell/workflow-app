@@ -32,11 +32,11 @@ import { useNotifications } from '@/hooks/useNotifications';
 
 const greeting = () => {
   const h = new Date().getHours();
-  if (h < 5) return 'Still at it';
+  if (h < 5) return 'Late-night grind';
   if (h < 12) return 'Good morning';
   if (h < 17) return 'Good afternoon';
   if (h < 21) return 'Good evening';
-  return 'Good night';
+  return 'Night owl mode';
 };
 
 const fmtDate = () =>
@@ -372,10 +372,10 @@ export default function Dashboard({ setCurrentPage }: { setCurrentPage: (p: Page
               </div>
               <div className="min-w-0">
                 <div className="font-display text-base font-bold truncate" style={{ color: 'var(--text-1)' }}>
-                  Nova AI
+                  Nova AI · Bestie
                 </div>
                 <div className="text-[11px] font-mono-stat" style={{ color: 'var(--text-2)' }}>
-                  {wallet?.yaarCallsToday ?? 0}/{wallet?.yaarDailyLimit ?? 3} live calls
+                  Snap doubts or {wallet?.yaarCallsToday ?? 0}/{wallet?.yaarDailyLimit ?? 3} live calls
                 </div>
               </div>
             </div>

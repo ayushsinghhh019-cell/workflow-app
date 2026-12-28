@@ -440,18 +440,18 @@ export default function AiTutor({ initialInteractionMode = 'chat', setCurrentPag
     const firstWeak = studentMemory.weakTopics[0];
     const smartFirst = firstWeak
       ? `Drill my ${firstWeak.subject} (${firstWeak.chapter}) weak spot`
-      : "Explain Newton's Third Law with exam traps";
+      : "Break down Newton's Third Law without textbook fluff";
     return [
       smartFirst,
-      'Contrast SN1 vs SN2 reactions clearly',
-      'Walk me through a rotational rolling problem',
+      'Roast my understanding of SN1 vs SN2 until it sticks',
+      'Give me the fastest trick for rolling motion problems',
     ];
   }, [studentMemory.weakTopics]);
 
   const counselorSuggestions = [
-    "I'm feeling overwhelmed before my upcoming test.",
-    'How do I recover after wasting two days?',
-    'Help me reset my study anxiety calmly.',
+    "Syllabus feels massive right now and I'm panicking ngl",
+    'Wasted two days scrolling — help me reset without guilt',
+    'Give me a 15-min zero-friction comeback plan tonight',
   ];
 
   const handleRateMessage = async (
@@ -525,21 +525,21 @@ export default function AiTutor({ initialInteractionMode = 'chat', setCurrentPag
           <div>
             <div className="flex items-center gap-2">
               <h1 className="font-display text-xl sm:text-2xl font-bold" style={{ color: 'var(--text-1)' }}>
-                {isVoice ? 'Nova · Live Voice' : isCounselor ? 'Nova · Counselor' : 'Nova'}
+                {isVoice ? 'Nova · Live Voice' : isCounselor ? 'Nova · Real Talk' : 'Nova'}
               </h1>
               <span
                 className="text-[10px] font-bold uppercase tracking-widest px-2 py-0.5 rounded-full border"
                 style={{ background: 'var(--surface-1)', borderColor: 'var(--border-default)', color: 'var(--accent)' }}
               >
-                Study Flow AI
+                Study Bestie
               </span>
             </div>
             <p className="text-xs sm:text-sm mt-0.5" style={{ color: 'var(--text-2)' }}>
               {isVoice
-                ? 'Talk naturally in English, Hindi or Hinglish — interrupt anytime.'
+                ? 'Talk naturally in English, Hindi, or Hinglish — interrupt anytime.'
                 : isCounselor
-                ? 'Calm support for stress, overwhelm, and exam pressure.'
-                : 'Concept clarity, Mistake Vault breakdowns, or tap Live Voice to talk.'}
+                ? 'Late-night real talk for stress, backlog panic, and burnout.'
+                : 'Snap doubts, drill Mistake Vault traps, or hop on Live Voice.'}
             </p>
           </div>
         </div>
@@ -600,7 +600,7 @@ export default function AiTutor({ initialInteractionMode = 'chat', setCurrentPag
                   color: !isCounselor ? '#ffffff' : 'var(--text-2)',
                 }}
               >
-                <BookOpen size={13} /> Academic
+                <BookOpen size={13} /> Study Mode
               </button>
               <button
                 type="button"
@@ -611,7 +611,7 @@ export default function AiTutor({ initialInteractionMode = 'chat', setCurrentPag
                   color: isCounselor ? '#ffffff' : 'var(--text-2)',
                 }}
               >
-                <Heart size={13} /> Counselor
+                <Heart size={13} /> Real Talk
               </button>
             </div>
           )}
@@ -714,12 +714,12 @@ export default function AiTutor({ initialInteractionMode = 'chat', setCurrentPag
               </div>
             </div>
             <h2 className="font-display text-2xl font-bold mb-1.5" style={{ color: 'var(--text-1)' }}>
-              {isCounselor ? 'How are you feeling today?' : 'What would you like clarified?'}
+              {isCounselor ? "Brain feeling fried? Let's talk it out." : "What's tripping you up?"}
             </h2>
             <p className="text-xs sm:text-sm mb-6 max-w-md" style={{ color: 'var(--text-2)' }}>
               {isCounselor
-                ? 'Share stress, burnout, or pacing worries — judgment-free support anytime.'
-                : 'Snap or paste a question photo, pick a Mistake Vault item above, or tap Talk Live.'}
+                ? 'Stress, backlog panic, or low motivation — zero judgment, zero preachy lectures.'
+                : 'Snap a messy page, paste a PYQ screenshot, or tap Talk Live to vibe-check a concept.'}
             </p>
 
             <div className="flex flex-col gap-2.5 w-full max-w-md">
@@ -770,7 +770,7 @@ export default function AiTutor({ initialInteractionMode = 'chat', setCurrentPag
                     <FormattedTutorText content={msg.content} />
                     <div className="mt-2.5 pt-2 border-t flex flex-wrap items-center justify-between gap-2 text-[11px]" style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-3)' }}>
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <span>Was this clear?</span>
+                        <span>Vibe check:</span>
                         <button
                           type="button"
                           onClick={() => void handleRateMessage(msg, 'up')}
@@ -780,7 +780,7 @@ export default function AiTutor({ initialInteractionMode = 'chat', setCurrentPag
                             color: ratedMessages[msg.id] === 'up' ? 'var(--color-success)' : 'var(--text-2)',
                           }}
                         >
-                          <ThumbsUp size={11} /> Helpful
+                          <ThumbsUp size={11} /> Clean
                         </button>
                         <button
                           type="button"
@@ -791,7 +791,7 @@ export default function AiTutor({ initialInteractionMode = 'chat', setCurrentPag
                             color: ratedMessages[msg.id] === 'down' ? 'var(--color-warning)' : 'var(--text-2)',
                           }}
                         >
-                          <ThumbsDown size={11} /> Confusing
+                          <ThumbsDown size={11} /> Kinda mid
                         </button>
                         <button
                           type="button"
@@ -802,7 +802,7 @@ export default function AiTutor({ initialInteractionMode = 'chat', setCurrentPag
                             color: ratedMessages[msg.id] === 'inaccurate' ? 'var(--color-danger)' : 'var(--text-2)',
                           }}
                         >
-                          <AlertTriangle size={11} /> Incorrect
+                          <AlertTriangle size={11} /> Off track
                         </button>
                       </div>
 

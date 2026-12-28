@@ -42,22 +42,22 @@ export function buildNovaCompletionPhrase(ctx: NovaCompletionContext): string {
   const mins = Math.max(1, Math.round(ctx.minutes ?? 25));
   const subject = (ctx.subject || 'your study block').trim();
   const topic = (ctx.topic || '').trim();
-  const topicClause = topic ? ` on ${topic.slice(0, 40)}` : '';
+  const topicClause = topic ? `, covering ${topic.slice(0, 40)}` : '';
   const xp = Math.max(0, Math.round(ctx.xpEarned ?? mins));
 
   if (ctx.kind === 'break') {
-    return "Break complete! Stretch your shoulders, take a sip of water, and let's dive back into your next focus block.";
+    return "Break time's up! Roll your shoulders, grab a sip of water, and let's lock back in when you're ready.";
   }
 
   if (ctx.kind === 'duel') {
-    return `Well done, champion! You won the focus duel and locked in ${mins} minutes of pure concentration on ${subject}.`;
+    return `Certified clutch! You won the focus duel and locked in ${mins} minutes straight on ${subject}.`;
   }
 
   const variants = [
-    `Well done! ${mins} minutes of ${subject}${topicClause} locked in.${xp > 0 ? ` Plus ${xp} XP banked.` : ''} Take a breather, you earned it!`,
-    `Awesome focus! You stayed steady for ${mins} minutes on ${subject}${topicClause}. Your bonsai grew stronger today.`,
-    `Boom, session complete! ${mins} minutes of ${subject}${topicClause} crushed.${xp > 0 ? ` That is ${xp} more XP toward your goal.` : ''}`,
-    `Solid discipline! ${mins} minutes of ${subject}${topicClause} finished cleanly. Rest your eyes for a moment and celebrate the win!`,
+    `Yo, well done! ${mins} minutes of ${subject}${topicClause} locked in.${xp > 0 ? ` Plus ${xp} XP banked.` : ''} Grab a quick breather, you earned it!`,
+    `Main character focus right there! ${mins} minutes on ${subject}${topicClause} done cleanly — your bonsai just leveled up.`,
+    `Lowkey iconic! You crushed ${mins} minutes of ${subject}${topicClause}.${xp > 0 ? ` That is ${xp} more XP on the board.` : ''}`,
+    `Zero quit in you today! ${mins} minutes of ${subject}${topicClause} complete. Rest your eyes for a sec and celebrate the win!`,
   ];
 
   const idx = Math.floor(Math.random() * variants.length);
