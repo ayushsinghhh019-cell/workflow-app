@@ -1,6 +1,7 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { PageId } from '@/components/Sidebar';
 import {
@@ -20,6 +21,20 @@ interface FoundersHubProps {
 export default function FoundersHub({ inline = false }: FoundersHubProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [copiedEmail, setCopiedEmail] = useState(false);
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setIsOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpen]);
 
   const handleCopyEmail = () => {
     navigator.clipboard.writeText('workflowai070@gmail.com');
@@ -52,31 +67,36 @@ export default function FoundersHub({ inline = false }: FoundersHubProps) {
         </motion.button>
       </div>
 
-      {/* Connect with Founder Modal */}
-      <AnimatePresence>
-        {isOpen && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6">
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              onClick={() => setIsOpen(false)}
-              className="fixed inset-0"
-              style={{ background: 'rgba(6, 6, 12, 0.65)', backdropFilter: 'blur(6px)' }}
-            />
+      {/* Connect with Founder Modal (portaled to body so header transform never traps fixed backdrop) */}
+      {mounted &&
+        createPortal(
+          <AnimatePresence>
+            {isOpen && (
+              <div
+                onClick={() => setIsOpen(false)}
+                className="fixed inset-0 z-[120] flex items-center justify-center p-4 sm:p-6"
+              >
+                <motion.div
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  className="fixed inset-0"
+                  style={{ background: 'rgba(6, 6, 12, 0.65)', backdropFilter: 'blur(6px)' }}
+                />
 
-            <motion.div
-              initial={{ opacity: 0, scale: 0.96, y: 16 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.96, y: 16 }}
-              transition={{ type: 'spring', stiffness: 320, damping: 28 }}
-              className="relative w-full max-w-xl max-h-[90dvh] flex flex-col rounded-3xl overflow-hidden z-10"
-              style={{
-                background: 'var(--surface-1)',
-                border: '1px solid var(--border-default)',
-                boxShadow: 'var(--shadow-xl)',
-              }}
-            >
+                <motion.div
+                  initial={{ opacity: 0, scale: 0.96, y: 12 }}
+                  animate={{ opacity: 1, scale: 1, y: 0 }}
+                  exit={{ opacity: 0, scale: 0.96, y: 12 }}
+                  transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+                  onClick={(e) => e.stopPropagation()}
+                  className="relative w-full max-w-xl max-h-[85dvh] flex flex-col rounded-3xl overflow-hidden z-10"
+                  style={{
+                    background: 'var(--surface-1)',
+                    border: '1px solid var(--border-default)',
+                    boxShadow: 'var(--shadow-xl)',
+                  }}
+                >
               {/* Header */}
               <div
                 className="p-5 sm:p-6 flex items-start justify-between shrink-0"
@@ -110,9 +130,10 @@ export default function FoundersHub({ inline = false }: FoundersHubProps) {
                 </div>
 
                 <button
+                  type="button"
                   onClick={() => setIsOpen(false)}
-                  className="p-2 rounded-xl transition-colors"
-                  style={{ background: 'var(--surface-3)', color: 'var(--text-2)' }}
+                  className="p-2 rounded-xl transition-colors hover:opacity-80 shrink-0"
+                  style={{ background: 'var(--surface-3)', color: 'var(--text-1)' }}
                   aria-label="Close"
                 >
                   <X size={18} />
@@ -172,7 +193,7 @@ export default function FoundersHub({ inline = false }: FoundersHubProps) {
 
               {/* Footer */}
               <div
-                className="px-5 py-3.5 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs shrink-0"
+                className="px-5 py-3.5 flex flex-wrap items-center justify-between gap-2 text-xs shrink-0"
                 style={{
                   background: 'var(--surface-2)',
                   borderTop: '1px solid var(--border-default)',
@@ -180,14 +201,20 @@ export default function FoundersHub({ inline = false }: FoundersHubProps) {
                 }}
               >
                 <span>Study Flow AI • Built by Ayush Raj</span>
-                <span className="font-semibold" style={{ color: 'var(--accent)' }}>
-                  Turn your time into progress.
-                </span>
+                <button
+                  type="button"
+                  onClick={() => setIsOpen(false)}
+                  className="btn-secondary h-8 px-3.5 text-xs"
+                >
+                  Close
+                </button>
               </div>
-            </motion.div>
-          </div>
+                </motion.div>
+              </div>
+            )}
+          </AnimatePresence>,
+          document.body,
         )}
-      </AnimatePresence>
     </>
   );
 }
