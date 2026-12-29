@@ -132,6 +132,66 @@ $$;
 revoke all on function public.consume_flow_credits(uuid, text, text, integer, numeric, integer, text) from public, anon, authenticated;
 grant execute on function public.consume_flow_credits(uuid, text, text, integer, numeric, integer, text) to service_role;
 
+-- Dedicated atomic Flow Credit refund RPC (service_role only, idempotent via p_request_id)
+create or replace function public.refund_flow_credits(
+  p_user_id uuid,
+  p_request_id text,
+  p_feature text,
+  p_credits integer
+)
+returns table (
+  ok boolean,
+  credits_remaining integer
+)
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_existing public.credit_ledger%rowtype;
+  v_wallet public.user_credit_wallets%rowtype;
+  v_next_balance integer;
+begin
+  if p_credits is null or p_credits <= 0 then
+    raise exception 'Invalid credit refund amount';
+  end if;
+
+  select * into v_existing from public.credit_ledger where request_id = p_request_id limit 1;
+  if found then
+    select * into v_wallet from public.user_credit_wallets where user_id = p_user_id;
+    return query select true, coalesce(v_wallet.credits_remaining, v_existing.balance_after);
+    return;
+  end if;
+
+  insert into public.user_credit_wallets (user_id, tier_id, credits_remaining, credits_allowance)
+  values (p_user_id, 'free', 60, 60)
+  on conflict (user_id) do nothing;
+
+  select * into v_wallet
+  from public.user_credit_wallets
+  where user_id = p_user_id
+  for update;
+
+  v_next_balance := coalesce(v_wallet.credits_remaining, 0) + p_credits;
+
+  update public.user_credit_wallets
+  set credits_remaining = v_next_balance,
+      updated_at = now()
+  where user_id = p_user_id;
+
+  insert into public.credit_ledger (
+    request_id, user_id, feature, credits_delta, balance_after, estimated_usd
+  ) values (
+    p_request_id, p_user_id, p_feature, p_credits, v_next_balance, 0
+  );
+
+  return query select true, v_next_balance;
+end;
+$$;
+
+revoke all on function public.refund_flow_credits(uuid, text, text, integer) from public, anon, authenticated;
+grant execute on function public.refund_flow_credits(uuid, text, text, integer) to service_role;
+
 -- ─── 3. Tier-Aware Server Timestamps for Nova Live Session Slots ────────────────
 alter table public.user_credit_wallets
   add column if not exists active_yaar_started_at timestamptz;
@@ -252,11 +312,19 @@ language plpgsql
 as $$
 begin
   if current_setting('role', true) is distinct from 'service_role' then
-    new.xp := old.xp;
-    new.level := old.level;
-    new.current_streak := old.current_streak;
-    new.longest_streak := old.longest_streak;
-    new.last_study_date := old.last_study_date;
+    if tg_op = 'INSERT' then
+      new.xp := 0;
+      new.level := 1;
+      new.current_streak := 0;
+      new.longest_streak := 0;
+      new.last_study_date := null;
+    else
+      new.xp := old.xp;
+      new.level := old.level;
+      new.current_streak := old.current_streak;
+      new.longest_streak := old.longest_streak;
+      new.last_study_date := old.last_study_date;
+    end if;
   end if;
   return new;
 end;
@@ -264,7 +332,7 @@ $$;
 
 drop trigger if exists trg_guard_user_profile_stats on public.user_profiles;
 create trigger trg_guard_user_profile_stats
-  before update on public.user_profiles
+  before insert or update on public.user_profiles
   for each row execute procedure public.guard_user_profile_stats();
 
 -- ─── 5. Sanitized Global Leaderboard RPC (Exposes Display Name/XP Only) ────────

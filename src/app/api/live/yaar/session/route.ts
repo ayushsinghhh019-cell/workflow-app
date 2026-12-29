@@ -6,6 +6,7 @@ import {
   acquireYaarSlot,
   consumeFlowCredits,
   getCreditsConfig,
+  refundFlowCredits,
   releaseYaarSlot,
   sanitizeForDataset,
 } from '@/lib/flow-credits-server';
@@ -26,6 +27,8 @@ const MODE_FOCUS: Record<string, string> = {
 export async function POST(req: Request) {
   let acquiredUserId: string | null = null;
   let sessionId = '';
+  let chargedRequestId = '';
+  let chargedCredits = 0;
 
   try {
     const auth = await requireSupabaseUser(req);
@@ -88,6 +91,8 @@ export async function POST(req: Request) {
         { status: charge.status },
       );
     }
+    chargedRequestId = requestId;
+    chargedCredits = charge.creditsSpent;
 
     // 3. Create Gemini Live Interaction + interaction-scoped ephemeral WebRTC token
     const systemInstruction = [
@@ -184,6 +189,14 @@ export async function POST(req: Request) {
   } catch (err: unknown) {
     if (acquiredUserId && sessionId) {
       await releaseYaarSlot(acquiredUserId, sessionId);
+    }
+    if (acquiredUserId && chargedRequestId && chargedCredits > 0) {
+      await refundFlowCredits({
+        userId: acquiredUserId,
+        requestId: chargedRequestId,
+        feature: 'yaar_start',
+        credits: chargedCredits,
+      });
     }
     const rawMsg = err instanceof Error ? err.message : 'Could not start Nova Live call.';
     console.error('[Nova Live Start Error]:', rawMsg);

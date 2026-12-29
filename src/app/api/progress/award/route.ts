@@ -4,6 +4,8 @@ import { getServiceSupabase } from '@/lib/flow-credits-server';
 
 export const dynamic = 'force-dynamic';
 
+const awardedRequests = new Map<string, number>();
+
 function getIstDateStr(offsetDays = 0): string {
   const ms = Date.now() + 330 * 60_000 + offsetDays * 86_400_000;
   return new Date(ms).toISOString().slice(0, 10);
@@ -16,15 +18,26 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: auth.error }, { status: auth.status });
     }
 
-    const rate = checkRateLimit(`progress:${auth.user.id}`, 12, 60_000);
+    const rate = checkRateLimit(`progress:${auth.user.id}`, 4, 600_000);
     if (!rate.allowed) {
       return NextResponse.json(
-        { error: 'Please wait before logging another progress update.' },
+        { error: 'Please complete a study block before logging another progress award.' },
         { status: 429, headers: { 'Retry-After': String(rate.retryAfterSec) } },
       );
     }
 
     const body = await req.json().catch(() => ({}));
+    const rawReqId = String(req.headers.get('x-request-id') || body?.requestId || '').trim().slice(0, 64);
+    const dedupeKey = rawReqId ? `${auth.user.id}:${rawReqId}` : '';
+    const nowMs = Date.now();
+    if (awardedRequests.size > 1000) {
+      awardedRequests.forEach((ts, k) => {
+        if (ts <= nowMs - 3600_000) awardedRequests.delete(k);
+      });
+    }
+    if (dedupeKey && awardedRequests.has(dedupeKey)) {
+      return NextResponse.json({ ok: true, duplicate: true }, { status: 200 });
+    }
     const rawXp = Number.isFinite(body?.gainedXp) ? Math.trunc(body.gainedXp) : 0;
     const gainedXp = Math.max(0, Math.min(180, rawXp)); // Hard server ceiling per study block
     const markStudiedToday = Boolean(body?.markStudiedToday);
@@ -71,6 +84,10 @@ export async function POST(req: Request) {
 
     if (upErr) {
       return NextResponse.json({ error: 'Could not persist progress.' }, { status: 500 });
+    }
+
+    if (dedupeKey) {
+      awardedRequests.set(dedupeKey, nowMs);
     }
 
     return NextResponse.json({

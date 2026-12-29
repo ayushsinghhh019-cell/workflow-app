@@ -17,6 +17,7 @@ export async function POST(req: Request) {
 
     const body = await req.json().catch(() => ({}));
     const sessionId = String(body?.sessionId || '').trim();
+    const failedHandshake = Boolean(body?.failedHandshake);
     const clientElapsed = Number.isFinite(body?.elapsedSeconds)
       ? Math.max(0, Math.min(1800, Math.trunc(body.elapsedSeconds)))
       : 0;
@@ -30,8 +31,8 @@ export async function POST(req: Request) {
     // Prefer authoritative server duration; only fall back to client duration when schema lacks active_yaar_started_at
     const elapsedSeconds = serverElapsed !== null ? serverElapsed : clientElapsed;
 
-    // Minute 1 is covered by yaar_start; bill additional full minutes cleanly and idempotently
-    const extraMinutes = Math.max(0, Math.floor(elapsedSeconds / 60));
+    // Minute 1 is covered by yaar_start; skip extra-minute billing if handshake failed before live audio connected
+    const extraMinutes = failedHandshake ? 0 : Math.max(0, Math.floor(elapsedSeconds / 60));
     if (extraMinutes > 0 && sessionId) {
       const charge = await consumeFlowCredits({
         userId: auth.user.id,

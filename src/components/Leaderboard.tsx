@@ -29,21 +29,13 @@ const itemVariants = {
 export default function Leaderboard() {
   const [users, setUsers] = useState<LeaderboardUser[]>([]);
   const [loading, setLoading] = useState(true);
-  const currentUser = useTimerStore(state => state.user);
-
-  const SAMPLE_SCHOLARS: LeaderboardUser[] = [
-    { id: 'sc-1', full_name: 'Aarav Sharma (IIT Bombay Aspirant)', avatar_url: '', xp: 1420, level: 15, current_streak: 18 },
-    { id: 'sc-2', full_name: 'Ananya Verma (AIIMS New Delhi Prep)', avatar_url: '', xp: 1280, level: 13, current_streak: 14 },
-    { id: 'sc-3', full_name: 'Dev Patel (JEE Advanced Target)', avatar_url: '', xp: 950, level: 10, current_streak: 9 },
-    { id: 'sc-4', full_name: 'Rohan Mehra', avatar_url: '', xp: 820, level: 9, current_streak: 6 },
-    { id: 'sc-5', full_name: 'Sneha Kulkarni', avatar_url: '', xp: 640, level: 7, current_streak: 5 },
-  ];
+  const currentUser = useTimerStore((state) => state.user);
 
   useEffect(() => {
     async function fetchLeaderboard() {
       try {
         const { data: rpcData, error: rpcErr } = await supabase.rpc('get_public_leaderboard', { p_limit: 25 });
-        if (!rpcErr && Array.isArray(rpcData) && rpcData.length > 0) {
+        if (!rpcErr && Array.isArray(rpcData)) {
           setUsers(
             rpcData.map((r: any, idx: number) => ({
               id: r.is_self && currentUser?.id ? currentUser.id : `rank-${idx}`,
@@ -57,21 +49,10 @@ export default function Leaderboard() {
           );
           return;
         }
-
-        const { data, error } = await supabase
-          .from('user_profiles')
-          .select('id, full_name, avatar_url, xp, level, current_streak')
-          .order('xp', { ascending: false })
-          .limit(25);
-
-        if (!error && data && data.length > 0) {
-          setUsers(data);
-        } else {
-          setUsers(SAMPLE_SCHOLARS);
-        }
+        setUsers([]);
       } catch (err) {
-        console.warn('Leaderboard fetch fallback engaged:', err);
-        setUsers(SAMPLE_SCHOLARS);
+        console.warn('Leaderboard fetch note:', err);
+        setUsers([]);
       } finally {
         setLoading(false);
       }
@@ -116,6 +97,14 @@ export default function Leaderboard() {
           {[1, 2, 3, 4].map((i) => (
             <div key={i} className="h-20 rounded-2xl skeleton" />
           ))}
+        </div>
+      ) : users.length === 0 ? (
+        <div className="card p-10 text-center space-y-2">
+          <Trophy size={32} className="mx-auto" style={{ color: 'var(--text-3)' }} />
+          <h3 className="text-base font-bold" style={{ color: 'var(--text-1)' }}>Rankings will appear after your first focus block</h3>
+          <p className="text-xs sm:text-sm" style={{ color: 'var(--text-3)' }}>
+            Complete a timer sprint or Study Room session to claim your spot on the live board.
+          </p>
         </div>
       ) : (
         <div className="space-y-5">

@@ -408,7 +408,30 @@ export async function consumeFlowCredits(params: {
           tierId: String(row.tier_id || 'free'),
         };
       }
-    } catch {}
+      if (error && process.env.NODE_ENV === 'production') {
+        console.error('[Credits RPC Error]:', error.message);
+        return {
+          ok: false,
+          status: 503,
+          creditsRemaining: 0,
+          creditsSpent: 0,
+          tierId: 'free',
+          error: 'Credit verification temporarily unavailable. Please retry.',
+        };
+      }
+    } catch (err) {
+      if (process.env.NODE_ENV === 'production') {
+        console.error('[Credits RPC Exception]:', err instanceof Error ? err.message : err);
+        return {
+          ok: false,
+          status: 503,
+          creditsRemaining: 0,
+          creditsSpent: 0,
+          tierId: 'free',
+          error: 'Credit verification temporarily unavailable. Please retry.',
+        };
+      }
+    }
   }
 
   // Fallback atomic in-memory idempotent check
@@ -461,21 +484,53 @@ export async function refundFlowCredits(params: {
   }
 
   const db = getServiceSupabase();
+  if (!db && process.env.NODE_ENV === 'production') {
+    return null;
+  }
   if (db && schemaReady) {
     try {
-      const { data, error } = await db.rpc('consume_flow_credits', {
+      const { data, error } = await db.rpc('refund_flow_credits', {
         p_user_id: params.userId,
         p_request_id: refundKey,
         p_feature: `${params.feature}_refund`,
-        p_credits: -refundAmount,
-        p_estimated_usd: 0,
-        p_latency_ms: null,
-        p_model_used: null,
+        p_credits: refundAmount,
       });
       if (!error && Array.isArray(data) && data[0] && data[0].ok) {
         return Number(data[0].credits_remaining ?? 0);
       }
-    } catch {}
+
+      // Safe idempotent service_role fallback when refund_flow_credits SQL RPC isn't migrated yet
+      const { data: walletRow } = await db
+        .from('user_credit_wallets')
+        .select('credits_remaining')
+        .eq('user_id', params.userId)
+        .maybeSingle();
+
+      if (walletRow) {
+        const nextBalance = Number(walletRow.credits_remaining || 0) + refundAmount;
+        const { error: ledgerErr } = await db.from('credit_ledger').insert({
+          request_id: refundKey,
+          user_id: params.userId,
+          feature: `${params.feature}_refund`,
+          credits_delta: refundAmount,
+          balance_after: nextBalance,
+          estimated_usd: 0,
+        });
+        if (!ledgerErr) {
+          await db
+            .from('user_credit_wallets')
+            .update({ credits_remaining: nextBalance, updated_at: new Date().toISOString() })
+            .eq('user_id', params.userId);
+          return nextBalance;
+        }
+        return Number(walletRow.credits_remaining || 0);
+      }
+    } catch (err) {
+      console.warn('[Credits Refund Note]:', err instanceof Error ? err.message : err);
+    }
+    if (process.env.NODE_ENV === 'production') {
+      return null;
+    }
   }
 
   if (fallbackLedger.has(refundKey)) {

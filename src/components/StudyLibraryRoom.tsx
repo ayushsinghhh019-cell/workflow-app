@@ -334,27 +334,28 @@ export default function StudyLibraryRoom({ initialRoomCode }: StudyLibraryRoomPr
         setPeers(list);
       })
       .on('broadcast', { event: 'nudge' }, ({ payload }: any) => {
-        if (!payload) return;
+        if (!payload || typeof payload !== 'object') return;
+        const fromName = String(payload.fromName || 'A classmate').replace(/[\r\n\t]+/g, ' ').trim().slice(0, 32) || 'A classmate';
+        const toName = payload.toName ? String(payload.toName).replace(/[\r\n\t]+/g, ' ').trim().slice(0, 32) : null;
+        const label = String(payload.label || 'Lock in — stay off distractions!').replace(/[\r\n\t]+/g, ' ').trim().slice(0, 80);
         const targetMatch = !payload.toKey || payload.toKey === myKey;
         if (targetMatch && payload.fromKey !== myKey) {
-          showNotification(
-            `${payload.fromName || 'A classmate'} nudged you`,
-            payload.label || 'Lock in — stay off distractions!',
-            'success',
-          );
+          showNotification(`${fromName} nudged you`, label, 'success');
         }
         if (payload.fromKey !== myKey) {
           pushFeed(
-            payload.toName
-              ? `${payload.fromName} sent "${payload.label}" to ${payload.toName}`
-              : `${payload.fromName} pulsed the room: "${payload.label}"`,
+            toName
+              ? `${fromName} sent "${label}" to ${toName}`
+              : `${fromName} pulsed the room: "${label}"`,
             'nudge',
           );
         }
       })
       .on('broadcast', { event: 'room_activity' }, ({ payload }: any) => {
         if (payload?.text) {
-          pushFeed(String(payload.text), payload.tone || 'info');
+          const cleanText = String(payload.text).replace(/[\r\n\t]+/g, ' ').trim().slice(0, 140);
+          const allowedTone = ['info', 'success', 'warn', 'nudge'].includes(payload.tone) ? payload.tone : 'info';
+          if (cleanText) pushFeed(cleanText, allowedTone);
         }
       })
       .subscribe(async (subStatus) => {

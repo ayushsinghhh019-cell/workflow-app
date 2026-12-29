@@ -411,6 +411,22 @@ export default function StudyFlowYaar({ setCurrentPage, embedded = false }: Stud
         audioStreamRef.current.getTracks().forEach((t) => t.stop());
         audioStreamRef.current = null;
       }
+      const failedMeta = activeSessionMetaRef.current;
+      activeSessionMetaRef.current = null;
+      if (failedMeta) {
+        try {
+          const headers = await getAuthedJsonHeaders();
+          await fetch('/api/live/yaar/end', {
+            method: 'POST',
+            headers,
+            body: JSON.stringify({
+              sessionId: failedMeta.sessionId,
+              elapsedSeconds: 0,
+              failedHandshake: true,
+            }),
+          });
+        } catch {}
+      }
       setErrorMsg(err?.message || 'Microphone access or connection failed.');
       setCallState('idle');
       void refreshWallet();

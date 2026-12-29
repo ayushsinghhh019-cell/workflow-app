@@ -978,11 +978,12 @@ export const useTimerStore = create<TimerState>((set, get) => ({
 
     if (!user.id.startsWith('guest-')) {
       try {
-        const headers = await getAuthedJsonHeaders();
+        const reqId = `xp_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+        const headers = await getAuthedJsonHeaders(reqId);
         const res = await fetch('/api/progress/award', {
           method: 'POST',
           headers,
-          body: JSON.stringify({ gainedXp: gainedXP }),
+          body: JSON.stringify({ gainedXp: gainedXP, requestId: reqId }),
         });
         const data = await res.json().catch(() => ({}));
         if (res.ok && Number.isFinite(data?.xp)) {

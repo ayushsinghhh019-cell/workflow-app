@@ -30,6 +30,11 @@ export async function POST(req: Request) {
       );
     }
 
+    const contentLength = Number(req.headers.get('content-length') || 0);
+    if (Number.isFinite(contentLength) && contentLength > 8_500_000) {
+      return NextResponse.json({ error: 'Request payload is too large.' }, { status: 413 });
+    }
+
     const body = await req.json().catch(() => null);
     if (!body || typeof body !== 'object') {
       return NextResponse.json({ error: 'Invalid JSON request body.' }, { status: 400 });

@@ -120,6 +120,10 @@ declare
   v_allowance integer;
   v_next_balance integer;
 begin
+  if p_credits is null or p_credits <= 0 then
+    raise exception 'Invalid credit deduction amount';
+  end if;
+
   -- Idempotency check
   select * into v_existing from public.credit_ledger where request_id = p_request_id limit 1;
   if found then
@@ -197,6 +201,9 @@ begin
   return query select true, false, v_next_balance, v_wallet.tier_id, 'OK';
 end;
 $$;
+
+revoke all on function public.consume_flow_credits(uuid, text, text, integer, numeric, integer, text) from public, anon, authenticated;
+grant execute on function public.consume_flow_credits(uuid, text, text, integer, numeric, integer, text) to service_role;
 
 -- 5. Atomic Subscription State & Credit Grant RPC (service_role only)
 create or replace function public.apply_subscription_state(
