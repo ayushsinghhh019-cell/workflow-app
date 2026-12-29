@@ -36,6 +36,9 @@ import {
   Users,
   Share2,
   Copy,
+  Flame,
+  Sunrise,
+  Layers,
 } from 'lucide-react';
 import type { PageId } from '@/components/Sidebar';
 import { supabase } from '@/lib/supabase';
@@ -71,8 +74,10 @@ import {
 const DEFAULT_SUBJECTS = ['Physics', 'Chemistry', 'Mathematics', 'Biology', 'English', 'Deep Work'];
 const PRESETS = [25, 45, 60, 90];
 
-const SOUNDSCAPES = [
+const SOUNDSCAPES: { id: string; label: string; icon: React.ElementType; premium?: boolean }[] = [
   { id: 'rain', label: 'Cozy Rain', icon: CloudRain },
+  { id: 'fireplace', label: 'Hearth', icon: Flame, premium: true },
+  { id: 'dawn', label: '5 AM Dawn', icon: Sunrise, premium: true },
   { id: 'gamma40', label: '40Hz Gamma', icon: Activity },
   { id: 'alpha10', label: '10Hz Alpha', icon: Radio },
   { id: 'brown', label: 'Brown Noise', icon: Wind },
@@ -116,6 +121,7 @@ export default function FocusSanctuary({
     topic,
     atmosphere,
     activeSound,
+    layeredSound,
     volume,
     novaVoiceEnabled,
     softPeekNav,
@@ -137,6 +143,7 @@ export default function FocusSanctuary({
     setTopic,
     setAtmosphere,
     setSound,
+    setLayeredSound,
     setVolume,
     setNovaVoiceEnabled,
     setSoftPeekNav,
@@ -169,6 +176,7 @@ export default function FocusSanctuary({
   const [coopRoomInput, setCoopRoomInput] = useState('');
   const [coopPeers, setCoopPeers] = useState<Array<{ key: string; name: string; subject: string; status: string }>>([]);
   const [copiedCoop, setCopiedCoop] = useState(false);
+  const [mixMode, setMixMode] = useState(false);
   const [novaSpeaking, setNovaSpeaking] = useState(false);
 
   const coopChannelRef = useRef<any>(null);
@@ -1455,21 +1463,29 @@ export default function FocusSanctuary({
             className="rounded-2xl p-3 border backdrop-blur-md flex flex-col lg:flex-row items-center justify-between gap-3"
             style={{ background: sceneCardBg, borderColor: sceneCardBorder }}
           >
-            {/* 4 Minimal Moods */}
+            {/* 4 Classic + 3 Cozy Plus Moods */}
             <div className="flex flex-wrap items-center justify-center gap-1.5">
               {(Object.keys(ATMOSPHERES) as AtmosphereId[]).map((id) => {
                 const a = ATMOSPHERES[id];
+                const locked = Boolean(a.premium && !hasSanctuaryAccess);
                 const active = theme.id === id;
                 return (
                   <button
                     key={id}
-                    onClick={() => setAtmosphere(id)}
-                    title={a.scienceHint}
+                    onClick={() => {
+                      if (locked) {
+                        setBillingModalOpen(true);
+                        return;
+                      }
+                      setAtmosphere(id);
+                    }}
+                    title={locked ? `${a.label} — Unlock with Flow Plus (₹79/mo)` : a.scienceHint}
                     className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-xs font-semibold border transition-all"
                     style={{
                       background: active ? (isDarkFocusScene ? 'rgba(255,255,255,0.14)' : '#18181B') : 'transparent',
                       borderColor: active ? a.accent : sceneCardBorder,
                       color: active ? '#FFFFFF' : sceneTextSecondary,
+                      opacity: locked ? 0.78 : 1,
                     }}
                   >
                     <span
@@ -1477,31 +1493,95 @@ export default function FocusSanctuary({
                       style={{ background: a.swatchColor }}
                     />
                     <span>{a.label}</span>
+                    {locked && <Lock size={10} className="opacity-80" />}
                   </button>
                 );
               })}
             </div>
 
-            {/* Focus Frequencies + Nova Alarm + Spotify Toggle */}
+            {/* Focus Frequencies + Dual Mix + Nova Alarm + Spotify Toggle */}
             <div className="flex flex-wrap items-center justify-center gap-1.5">
               {SOUNDSCAPES.map((snd) => {
-                const active = activeSound === snd.id;
+                const locked = Boolean(snd.premium && !hasSanctuaryAccess);
+                const isPrimary = activeSound === snd.id;
+                const isLayered = layeredSound === snd.id;
+                const active = isPrimary || isLayered;
                 return (
                   <button
                     key={snd.id}
-                    onClick={() => setSound(active ? null : snd.id)}
+                    onClick={() => {
+                      if (locked) {
+                        setBillingModalOpen(true);
+                        return;
+                      }
+                      if (mixMode && activeSound && activeSound !== snd.id) {
+                        setLayeredSound(isLayered ? null : snd.id);
+                        return;
+                      }
+                      setSound(isPrimary ? null : snd.id);
+                      if (isPrimary) setMixMode(false);
+                    }}
+                    title={
+                      locked
+                        ? `${snd.label} — Unlock with Flow Plus (₹79/mo)`
+                        : mixMode && activeSound && activeSound !== snd.id
+                        ? `Layer ${snd.label} over primary sound`
+                        : snd.label
+                    }
                     className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-xs font-semibold border transition-colors"
                     style={{
-                      background: active ? sceneAccent : 'transparent',
+                      background: isPrimary
+                        ? sceneAccent
+                        : isLayered
+                        ? 'rgba(245, 158, 11, 0.22)'
+                        : 'transparent',
                       borderColor: active ? sceneAccent : sceneCardBorder,
-                      color: active ? (isDarkFocusScene ? '#09090B' : '#fff') : sceneTextSecondary,
+                      color: isPrimary ? (isDarkFocusScene ? '#09090B' : '#fff') : sceneTextSecondary,
+                      opacity: locked ? 0.78 : 1,
                     }}
                   >
                     <snd.icon size={13} />
                     <span>{snd.label}</span>
+                    {locked && <Lock size={10} className="opacity-80" />}
+                    {isLayered && <span className="text-[9px] font-bold opacity-85">+MIX</span>}
                   </button>
                 );
               })}
+
+              {activeSound && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!hasSanctuaryAccess) {
+                      setBillingModalOpen(true);
+                      return;
+                    }
+                    if (layeredSound && !mixMode) {
+                      setLayeredSound(null);
+                      return;
+                    }
+                    setMixMode((v) => !v);
+                  }}
+                  title={
+                    !hasSanctuaryAccess
+                      ? 'Layer two focus soundscapes with Flow Plus (₹79/mo)'
+                      : layeredSound
+                      ? 'Mix active — tap a sound to swap or click to clear'
+                      : 'Blend a second ambient sound cleanly'
+                  }
+                  className="flex items-center gap-1 px-2.5 py-1.5 rounded-full text-xs font-semibold border transition-colors"
+                  style={{
+                    background: mixMode || layeredSound ? 'rgba(16, 185, 129, 0.16)' : 'transparent',
+                    borderColor: mixMode || layeredSound ? '#10B981' : sceneCardBorder,
+                    color: mixMode || layeredSound ? '#6EE7B7' : sceneTextSecondary,
+                  }}
+                >
+                  {!hasSanctuaryAccess ? <Lock size={11} /> : <Layers size={12} />}
+                  <span>
+                    {layeredSound ? 'Mixed' : mixMode ? 'Pick 2nd Sound' : '+ Mix'}
+                  </span>
+                </button>
+              )}
 
               {activeSound && (
                 <div className="flex items-center gap-1.5 px-2">

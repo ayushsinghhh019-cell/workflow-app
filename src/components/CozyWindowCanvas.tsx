@@ -85,6 +85,54 @@ const WINDOW_MOODS: Record<AtmosphereId, ScenePalette> = {
     frameColor: '#2B1E16',
     isLightBase: false,
   },
+  hearth: {
+    skyTop: '#110908',
+    skyMid: '#1F110D',
+    skyBottom: '#2E1810',
+    bokehPrimary: 'rgba(251, 146, 60, 0.22)',
+    bokehSecondary: 'rgba(253, 224, 71, 0.14)',
+    rainColor: 'rgba(254, 215, 170, 0.14)',
+    glassDropColor: 'rgba(255, 237, 213, 0.34)',
+    woodTop: '#4A2B18',
+    woodMid: '#2E190E',
+    woodBottom: '#160B06',
+    lampConeInner: 'rgba(251, 146, 60, 0.48)',
+    lampConeMid: 'rgba(234, 88, 12, 0.18)',
+    frameColor: '#21120B',
+    isLightBase: false,
+  },
+  dawn: {
+    skyTop: '#161A34',
+    skyMid: '#302749',
+    skyBottom: '#6D4250',
+    bokehPrimary: 'rgba(253, 186, 116, 0.22)',
+    bokehSecondary: 'rgba(251, 113, 133, 0.14)',
+    rainColor: 'rgba(254, 226, 226, 0.18)',
+    glassDropColor: 'rgba(255, 241, 242, 0.38)',
+    woodTop: '#4E3629',
+    woodMid: '#33221A',
+    woodBottom: '#19100C',
+    lampConeInner: 'rgba(253, 186, 116, 0.36)',
+    lampConeMid: 'rgba(244, 114, 182, 0.10)',
+    frameColor: '#241B24',
+    isLightBase: false,
+  },
+  monsoon: {
+    skyTop: '#060F19',
+    skyMid: '#0E1F30',
+    skyBottom: '#183148',
+    bokehPrimary: 'rgba(125, 211, 252, 0.18)',
+    bokehSecondary: 'rgba(226, 232, 240, 0.12)',
+    rainColor: 'rgba(186, 230, 253, 0.28)',
+    glassDropColor: 'rgba(224, 242, 254, 0.44)',
+    woodTop: '#2D2421',
+    woodMid: '#1C1614',
+    woodBottom: '#0E0B0A',
+    lampConeInner: 'rgba(253, 230, 138, 0.38)',
+    lampConeMid: 'rgba(56, 189, 248, 0.10)',
+    frameColor: '#121822',
+    isLightBase: false,
+  },
 };
 
 function drawRoundedRectPath(
@@ -131,12 +179,20 @@ export function CozyWindowCanvas({
 
     const palette = WINDOW_MOODS[atmosphere] || WINDOW_MOODS.amber;
 
-    const farRain = Array.from({ length: 82 }, () => ({
+    const farRain = Array.from({ length: atmosphere === 'monsoon' ? 120 : 82 }, () => ({
       x: Math.random(),
       y: Math.random(),
-      len: 10 + Math.random() * 18,
-      speed: 0.0065 + Math.random() * 0.007,
+      len: atmosphere === 'monsoon' ? 14 + Math.random() * 22 : 10 + Math.random() * 18,
+      speed: (atmosphere === 'monsoon' ? 0.0095 : 0.0065) + Math.random() * 0.007,
       alpha: 0.35 + Math.random() * 0.65,
+    }));
+
+    const embers = Array.from({ length: 28 }, () => ({
+      x: 0.12 + Math.random() * 0.76,
+      y: 0.2 + Math.random() * 0.6,
+      r: 1.0 + Math.random() * 1.9,
+      vy: 0.0005 + Math.random() * 0.0008,
+      phase: Math.random() * Math.PI * 2,
     }));
 
     const glassDrops = Array.from({ length: 26 }, () => ({
@@ -214,6 +270,24 @@ export function CozyWindowCanvas({
       ctx.fillStyle = sky;
       ctx.fillRect(0, 0, w, h);
 
+      if (atmosphere === 'dawn') {
+        // Warm sunrise horizon shimmer peeking across lower window glass
+        const horizon = ctx.createRadialGradient(w * 0.54, sillY * 0.92, 10, w * 0.54, sillY * 0.92, w * 0.55);
+        horizon.addColorStop(0, 'rgba(253, 186, 116, 0.26)');
+        horizon.addColorStop(0.5, 'rgba(251, 113, 133, 0.10)');
+        horizon.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        ctx.fillStyle = horizon;
+        ctx.fillRect(0, 0, w, sillY);
+      } else if (atmosphere === 'hearth') {
+        // Cozy fireplace ember reflection cast across lower exterior & desk glass
+        const hearthGlow = ctx.createRadialGradient(w * 0.5, sillY, 12, w * 0.5, sillY, w * 0.48);
+        hearthGlow.addColorStop(0, 'rgba(249, 115, 22, 0.24)');
+        hearthGlow.addColorStop(0.55, 'rgba(234, 88, 12, 0.08)');
+        hearthGlow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        ctx.fillStyle = hearthGlow;
+        ctx.fillRect(0, 0, w, sillY);
+      }
+
       // 2. Soft distant city / foliage bokeh
       for (const b of bokehLights) {
         const bx = b.x * w + Math.sin(t * 0.00035 + b.x * 5) * 6;
@@ -253,6 +327,23 @@ export function CozyWindowCanvas({
         ctx.stroke();
       }
       ctx.globalAlpha = 1;
+
+      if (atmosphere === 'hearth') {
+        for (const em of embers) {
+          em.y -= em.vy * speedMul;
+          if (em.y < 0.05) {
+            em.y = 0.80;
+            em.x = 0.12 + Math.random() * 0.76;
+          }
+          const ex = em.x * w + Math.sin(t * 0.002 + em.phase) * 10;
+          const ey = em.y * sillY;
+          const flicker = 0.45 + 0.55 * (0.5 + 0.5 * Math.sin(t * 0.005 + em.phase));
+          ctx.fillStyle = `rgba(251, 146, 60, ${flicker * 0.72})`;
+          ctx.beginPath();
+          ctx.arc(ex, ey, em.r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
 
       // 4. Water droplets clinging & trailing down window glass
       for (const d of glassDrops) {

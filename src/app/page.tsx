@@ -69,6 +69,7 @@ export default function Home() {
   const timeLeft = useTimerStore((state) => state.timeLeft);
   const mode = useTimerStore((state) => state.mode);
   const activeSound = useTimerStore((state) => state.activeSound);
+  const layeredSound = useTimerStore((state) => state.layeredSound);
   const volume = useTimerStore((state) => state.volume);
   const softPeekNav = useTimerStore((state) => state.softPeekNav);
   const syncClock = useTimerStore((state) => state.syncClock);
@@ -77,14 +78,19 @@ export default function Home() {
   const { permission: notifPermission, prefs: notifPrefs, requestPermission: askNotifPermission } = useNotifications();
   const showToast = useTimerStore((state) => state.showNotification);
 
-  // Global Web Audio soundscape sync — keeps focus frequencies seamless across screens
+  // Global Web Audio soundscape sync — keeps single or dual-mixed focus frequencies seamless across screens
   useEffect(() => {
-    if (activeSound && ['rain', 'gamma40', 'alpha10', 'brown'].includes(activeSound)) {
-      soundscapeEngine.start(activeSound as SoundscapeId, volume);
+    const validIds = ['rain', 'fireplace', 'dawn', 'gamma40', 'alpha10', 'brown'];
+    if (activeSound && validIds.includes(activeSound)) {
+      const secondary =
+        layeredSound && validIds.includes(layeredSound) && layeredSound !== activeSound
+          ? (layeredSound as SoundscapeId)
+          : null;
+      soundscapeEngine.start(activeSound as SoundscapeId, volume, secondary);
     } else {
       soundscapeEngine.stop();
     }
-  }, [activeSound, volume]);
+  }, [activeSound, layeredSound, volume]);
 
   // Show banner once after login if permission not yet decided and not dismissed
   useEffect(() => {

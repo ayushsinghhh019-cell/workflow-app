@@ -8,7 +8,7 @@ import { triggerNovaCompletionAlarm, stopNovaAlarm } from '@/lib/nova-alarm';
 import type { MistakeLog } from '@/store/useMistakeStore';
 
 export type TimerMode = 'focus' | 'break' | 'stopwatch';
-export type AtmosphereId = 'emerald' | 'amber' | 'cobalt' | 'daylight';
+export type AtmosphereId = 'emerald' | 'amber' | 'cobalt' | 'daylight' | 'hearth' | 'dawn' | 'monsoon';
 
 export interface StudySessionRecord {
   id: string;
@@ -237,6 +237,7 @@ interface TimerState {
   topic: string;
   atmosphere: AtmosphereId;
   activeSound: string | null;
+  layeredSound: string | null;
   volume: number;
   novaVoiceEnabled: boolean;
   softPeekNav: boolean;
@@ -270,6 +271,7 @@ interface TimerState {
   setTopic: (topic: string) => void;
   setAtmosphere: (atmosphere: AtmosphereId) => void;
   setSound: (soundId: string | null) => void;
+  setLayeredSound: (soundId: string | null) => void;
   setVolume: (volume: number) => void;
   setNovaVoiceEnabled: (enabled: boolean) => void;
   setSoftPeekNav: (enabled: boolean) => void;
@@ -313,6 +315,7 @@ export const useTimerStore = create<TimerState>((set, get) => ({
   topic: '',
   atmosphere: 'emerald',
   activeSound: null,
+  layeredSound: null,
   volume: 0.45,
   novaVoiceEnabled: true,
   softPeekNav: false,
@@ -336,7 +339,7 @@ export const useTimerStore = create<TimerState>((set, get) => ({
     const uid = get().user?.id;
     const rawAtmos = readLocal(userKey('workflow_atmosphere', uid), 'emerald', 'workflow_atmosphere');
     const mapped = rawAtmos === 'crimson' ? 'amber' : rawAtmos;
-    const validAtmos: AtmosphereId = ['emerald', 'amber', 'cobalt', 'daylight'].includes(mapped)
+    const validAtmos: AtmosphereId = ['emerald', 'amber', 'cobalt', 'daylight', 'hearth', 'dawn', 'monsoon'].includes(mapped)
       ? (mapped as AtmosphereId)
       : 'emerald';
     const savedTopic = readLocal(userKey('workflow_topic', uid), '', 'workflow_topic');
@@ -579,7 +582,13 @@ export const useTimerStore = create<TimerState>((set, get) => ({
     set({ atmosphere });
   },
 
-  setSound: (soundId: string | null) => set({ activeSound: soundId }),
+  setSound: (soundId: string | null) =>
+    set((state) => ({
+      activeSound: soundId,
+      layeredSound: soundId && state.layeredSound !== soundId ? state.layeredSound : null,
+    })),
+
+  setLayeredSound: (soundId: string | null) => set({ layeredSound: soundId }),
 
   setVolume: (volume: number) => {
     const clamped = Math.max(0, Math.min(1, volume));

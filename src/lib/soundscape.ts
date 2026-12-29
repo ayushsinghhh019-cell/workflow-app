@@ -1,15 +1,16 @@
 /**
- * Work Flow AI — Procedural Web Audio Focus Soundscape & Frequency Engine
+ * Work Flow AI — Procedural Web Audio Focus Soundscape & Dual-Layer Engine
  * Zero external MP3 dependencies; works instantaneously offline.
  */
 
-export type SoundscapeId = 'rain' | 'gamma40' | 'alpha10' | 'brown';
+export type SoundscapeId = 'rain' | 'fireplace' | 'dawn' | 'gamma40' | 'alpha10' | 'brown';
 
 class SoundscapeEngine {
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
   private activeNodes: AudioNode[] = [];
-  private activeSourceIds: SoundscapeId | null = null;
+  private activePrimaryId: SoundscapeId | null = null;
+  private activeSecondaryId: SoundscapeId | null = null;
   private currentVolume = 0.45;
 
   private ensureContext(): AudioContext | null {
@@ -26,7 +27,11 @@ class SoundscapeEngine {
     return this.ctx;
   }
 
-  private createNoiseBuffer(ctx: AudioContext, type: 'pink' | 'brown', durationSec = 3): AudioBuffer {
+  private createNoiseBuffer(
+    ctx: AudioContext,
+    type: 'pink' | 'brown' | 'hearth',
+    durationSec = 4,
+  ): AudioBuffer {
     const bufferSize = ctx.sampleRate * durationSec;
     const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
     const output = buffer.getChannelData(0);
@@ -38,6 +43,20 @@ class SoundscapeEngine {
         output[i] = (lastOut + 0.025 * white) / 1.025;
         lastOut = output[i];
         output[i] *= 2.8;
+      }
+    } else if (type === 'hearth') {
+      // Deep warm wood-fire bed punctuated by organic gentle cedar crackle transients
+      let lastOut = 0.0;
+      let popEnv = 0.0;
+      for (let i = 0; i < bufferSize; i++) {
+        const white = Math.random() * 2 - 1;
+        lastOut = (lastOut + 0.03 * white) / 1.03;
+        if (Math.random() < 0.00055) {
+          popEnv = 0.55 + Math.random() * 0.45;
+        }
+        const crackle = popEnv > 0.01 ? (Math.random() * 2 - 1) * popEnv * 0.55 : 0;
+        popEnv *= 0.992;
+        output[i] = lastOut * 2.2 + crackle;
       }
     } else {
       let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0;
@@ -56,24 +75,11 @@ class SoundscapeEngine {
     return buffer;
   }
 
-  public start(id: SoundscapeId, volume = this.currentVolume): void {
-    const ctx = this.ensureContext();
-    if (!ctx) return;
-
-    this.currentVolume = Math.max(0, Math.min(1, volume));
-    if (this.activeSourceIds === id && this.activeNodes.length > 0) {
-      this.setVolume(this.currentVolume);
-      return;
-    }
-
-    this.stop();
-    this.activeSourceIds = id;
-
-    const master = ctx.createGain();
-    master.gain.setValueAtTime(0.001, ctx.currentTime);
-    master.gain.exponentialRampToValueAtTime(Math.max(0.01, this.currentVolume * 0.55), ctx.currentTime + 0.6);
-    master.connect(ctx.destination);
-    this.masterGain = master;
+  private attachSoundLayer(ctx: AudioContext, id: SoundscapeId, dest: AudioNode, layerScale = 1): void {
+    const layerGain = ctx.createGain();
+    layerGain.gain.value = layerScale;
+    layerGain.connect(dest);
+    this.activeNodes.push(layerGain);
 
     if (id === 'brown') {
       const src = ctx.createBufferSource();
@@ -85,7 +91,7 @@ class SoundscapeEngine {
       filter.frequency.value = 340;
 
       src.connect(filter);
-      filter.connect(master);
+      filter.connect(layerGain);
       src.start();
       this.activeNodes.push(src, filter);
     } else if (id === 'rain') {
@@ -101,7 +107,6 @@ class SoundscapeEngine {
       highpass.type = 'highpass';
       highpass.frequency.value = 260;
 
-      // Subtle slow LFO swell simulating rain waves
       const lfo = ctx.createOscillator();
       lfo.frequency.value = 0.12;
       const lfoGain = ctx.createGain();
@@ -111,12 +116,67 @@ class SoundscapeEngine {
 
       src.connect(highpass);
       highpass.connect(lowpass);
-      lowpass.connect(master);
+      lowpass.connect(layerGain);
       src.start();
       lfo.start();
       this.activeNodes.push(src, highpass, lowpass, lfo, lfoGain);
+    } else if (id === 'fireplace') {
+      const src = ctx.createBufferSource();
+      src.buffer = this.createNoiseBuffer(ctx, 'hearth', 5);
+      src.loop = true;
+
+      const lowpass = ctx.createBiquadFilter();
+      lowpass.type = 'lowpass';
+      lowpass.frequency.value = 2100;
+
+      const warmth = ctx.createBiquadFilter();
+      warmth.type = 'lowshelf';
+      warmth.frequency.value = 180;
+      warmth.gain.value = 5;
+
+      src.connect(lowpass);
+      lowpass.connect(warmth);
+      warmth.connect(layerGain);
+      src.start();
+      this.activeNodes.push(src, lowpass, warmth);
+    } else if (id === 'dawn') {
+      // Soft morning wind bed + delicate harmonic chime undertone
+      const src = ctx.createBufferSource();
+      src.buffer = this.createNoiseBuffer(ctx, 'pink', 4);
+      src.loop = true;
+
+      const bandpass = ctx.createBiquadFilter();
+      bandpass.type = 'bandpass';
+      bandpass.frequency.value = 540;
+      bandpass.Q.value = 0.7;
+
+      const windLfo = ctx.createOscillator();
+      windLfo.frequency.value = 0.08;
+      const windLfoGain = ctx.createGain();
+      windLfoGain.gain.value = 160;
+      windLfo.connect(windLfoGain);
+      windLfoGain.connect(bandpass.frequency);
+
+      const bedGain = ctx.createGain();
+      bedGain.gain.value = 0.75;
+
+      src.connect(bandpass);
+      bandpass.connect(bedGain);
+      bedGain.connect(layerGain);
+      src.start();
+      windLfo.start();
+
+      const padOsc = ctx.createOscillator();
+      padOsc.type = 'sine';
+      padOsc.frequency.value = 261.63; // soft C4 warm air shimmer
+      const padGain = ctx.createGain();
+      padGain.gain.value = 0.032;
+      padOsc.connect(padGain);
+      padGain.connect(layerGain);
+      padOsc.start();
+
+      this.activeNodes.push(src, bandpass, windLfo, windLfoGain, bedGain, padOsc, padGain);
     } else if (id === 'gamma40' || id === 'alpha10') {
-      // Soft binaural focus waves + subtle warm brown bed
       const bed = ctx.createBufferSource();
       bed.buffer = this.createNoiseBuffer(ctx, 'brown', 4);
       bed.loop = true;
@@ -129,10 +189,9 @@ class SoundscapeEngine {
       bedGain.gain.value = 0.45;
       bed.connect(bedFilter);
       bedFilter.connect(bedGain);
-      bedGain.connect(master);
+      bedGain.connect(layerGain);
       bed.start();
 
-      // Stereo binaural oscillators
       const baseFreq = id === 'gamma40' ? 200 : 174;
       const beatHz = id === 'gamma40' ? 40 : 10;
 
@@ -161,10 +220,45 @@ class SoundscapeEngine {
         rightOsc.connect(oscGain);
       }
 
-      oscGain.connect(master);
+      oscGain.connect(layerGain);
       leftOsc.start();
       rightOsc.start();
       this.activeNodes.push(bed, bedFilter, bedGain, leftOsc, rightOsc, oscGain);
+    }
+  }
+
+  public start(
+    id: SoundscapeId,
+    volume = this.currentVolume,
+    secondaryId: SoundscapeId | null = null,
+  ): void {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+
+    const cleanSecondary = secondaryId && secondaryId !== id ? secondaryId : null;
+    this.currentVolume = Math.max(0, Math.min(1, volume));
+    if (
+      this.activePrimaryId === id &&
+      this.activeSecondaryId === cleanSecondary &&
+      this.activeNodes.length > 0
+    ) {
+      this.setVolume(this.currentVolume);
+      return;
+    }
+
+    this.stop();
+    this.activePrimaryId = id;
+    this.activeSecondaryId = cleanSecondary;
+
+    const master = ctx.createGain();
+    master.gain.setValueAtTime(0.001, ctx.currentTime);
+    master.gain.exponentialRampToValueAtTime(Math.max(0.01, this.currentVolume * 0.55), ctx.currentTime + 0.6);
+    master.connect(ctx.destination);
+    this.masterGain = master;
+
+    this.attachSoundLayer(ctx, id, master, cleanSecondary ? 0.82 : 1);
+    if (cleanSecondary) {
+      this.attachSoundLayer(ctx, cleanSecondary, master, 0.45);
     }
   }
 
@@ -184,7 +278,8 @@ class SoundscapeEngine {
   }
 
   public stop(): void {
-    this.activeSourceIds = null;
+    this.activePrimaryId = null;
+    this.activeSecondaryId = null;
     for (const node of this.activeNodes) {
       try {
         if ('stop' in node && typeof (node as AudioScheduledSourceNode).stop === 'function') {
@@ -208,8 +303,8 @@ class SoundscapeEngine {
     try {
       const notes =
         kind === 'break'
-          ? [587.33, 880.0] // D5 - A5 gentle return cue
-          : [523.25, 659.25, 783.99, 987.77, 1046.5]; // C5 - E5 - G5 - B5 - C6 warm rewarding chime
+          ? [587.33, 880.0]
+          : [523.25, 659.25, 783.99, 987.77, 1046.5];
 
       const volPeak = Math.max(0.12, Math.min(0.28, this.currentVolume * 0.36));
 
