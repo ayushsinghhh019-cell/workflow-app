@@ -5,8 +5,6 @@ import dynamic from 'next/dynamic';
 import { motion } from 'framer-motion';
 import {
   Send,
-  Sparkles,
-  Bot,
   User,
   Heart,
   BookOpen,
@@ -496,14 +494,7 @@ export default function AiTutor({ initialInteractionMode = 'chat', setCurrentPag
       {/* Unified Nova Header */}
       <header className="card px-4 py-3.5 sm:px-5 mb-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
         <div className="flex items-center gap-3.5">
-          {isVoice ? (
-            <div
-              className="w-11 h-11 rounded-2xl flex items-center justify-center text-white shrink-0 shadow-sm"
-              style={{ background: 'var(--accent-grad)' }}
-            >
-              <Mic size={19} />
-            </div>
-          ) : isCounselor ? (
+          {isCounselor && !isVoice ? (
             <div
               className="w-11 h-11 rounded-2xl flex items-center justify-center text-white shrink-0 shadow-sm"
               style={{ background: 'var(--color-success)' }}
@@ -511,15 +502,27 @@ export default function AiTutor({ initialInteractionMode = 'chat', setCurrentPag
               <Heart size={19} />
             </div>
           ) : (
-            <div
-              className="w-11 h-11 rounded-2xl p-0.5 shrink-0 shadow-sm"
-              style={{ background: 'var(--accent-grad)' }}
-            >
-              <img
-                src="/logo.png"
-                alt="Nova AI"
-                className="w-full h-full rounded-[14px] object-cover"
-              />
+            <div className="relative shrink-0">
+              <div
+                className="w-11 h-11 rounded-2xl overflow-hidden border shadow-sm"
+                style={{ background: '#13161E', borderColor: 'var(--border-strong)' }}
+              >
+                <img
+                  src="/logo.png"
+                  alt="Nova AI"
+                  className="w-full h-full object-cover"
+                />
+              </div>
+              <span
+                className="absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full border-2 flex items-center justify-center"
+                style={{
+                  background: 'var(--color-success)',
+                  borderColor: 'var(--surface-2)',
+                  color: '#ffffff',
+                }}
+              >
+                {isVoice && <Mic size={8} strokeWidth={2.8} />}
+              </span>
             </div>
           )}
           <div>
@@ -698,21 +701,25 @@ export default function AiTutor({ initialInteractionMode = 'chat', setCurrentPag
       <div className="flex-1 overflow-y-auto mb-4 pr-1 space-y-4 custom-scrollbar">
         {messages.length === 0 ? (
           <div className="h-full flex flex-col items-center justify-center text-center px-4 py-8">
-            <div
-              className="w-16 h-16 rounded-3xl p-1 mb-4 shadow-md"
-              style={{
-                background: isCounselor
-                  ? 'linear-gradient(135deg, #059669 0%, #10b981 100%)'
-                  : 'var(--accent-grad)',
-              }}
-            >
+            {isCounselor ? (
               <div
-                className="w-full h-full rounded-[20px] flex items-center justify-center"
-                style={{ background: 'var(--surface-2)', color: isCounselor ? 'var(--color-success)' : 'var(--accent)' }}
+                className="w-14 h-14 rounded-2xl mb-4 flex items-center justify-center shadow-sm border"
+                style={{
+                  background: 'rgba(16, 185, 129, 0.12)',
+                  borderColor: 'rgba(16, 185, 129, 0.28)',
+                  color: 'var(--color-success)',
+                }}
               >
-                <Sparkles size={24} />
+                <Heart size={22} />
               </div>
-            </div>
+            ) : (
+              <div
+                className="w-14 h-14 rounded-2xl mb-4 overflow-hidden border shadow-md"
+                style={{ background: '#13161E', borderColor: 'var(--border-strong)' }}
+              >
+                <img src="/logo.png" alt="Nova AI" className="w-full h-full object-cover" />
+              </div>
+            )}
             <h2 className="font-display text-2xl font-bold mb-1.5" style={{ color: 'var(--text-1)' }}>
               {isCounselor ? "Brain feeling fried? Let's talk it out." : "What's tripping you up?"}
             </h2>
@@ -744,19 +751,28 @@ export default function AiTutor({ initialInteractionMode = 'chat', setCurrentPag
               animate={{ opacity: 1, y: 0 }}
               className={`flex gap-3 ${msg.role === 'user' ? 'flex-row-reverse' : ''}`}
             >
-              <div
-                className="w-8 h-8 rounded-full flex items-center justify-center shrink-0 text-white"
-                style={{
-                  background:
-                    msg.role === 'user'
-                      ? 'var(--text-2)'
-                      : isCounselor
-                      ? 'var(--color-success)'
-                      : 'var(--accent)',
-                }}
-              >
-                {msg.role === 'user' ? <User size={15} /> : isCounselor ? <Heart size={15} /> : <Bot size={15} />}
-              </div>
+              {msg.role === 'user' ? (
+                <div
+                  className="w-8 h-8 rounded-xl flex items-center justify-center shrink-0 text-white"
+                  style={{ background: 'var(--text-2)' }}
+                >
+                  <User size={15} />
+                </div>
+              ) : isCounselor ? (
+                <div
+                  className="w-8 h-8 rounded-xl flex items-center justify-center shrink-0 text-white"
+                  style={{ background: 'var(--color-success)' }}
+                >
+                  <Heart size={15} />
+                </div>
+              ) : (
+                <div
+                  className="w-8 h-8 rounded-xl overflow-hidden shrink-0 border shadow-sm"
+                  style={{ background: '#13161E', borderColor: 'var(--border-strong)' }}
+                >
+                  <img src="/logo.png" alt="Nova" className="w-full h-full object-cover" />
+                </div>
+              )}
               <div
                 className="max-w-[82%] rounded-2xl p-3.5 sm:p-4 text-sm leading-relaxed border"
                 style={{
@@ -844,12 +860,21 @@ export default function AiTutor({ initialInteractionMode = 'chat', setCurrentPag
 
         {isTyping && (
           <div className="flex gap-3">
-            <div
-              className="w-8 h-8 rounded-full flex items-center justify-center shrink-0 text-white"
-              style={{ background: isCounselor ? 'var(--color-success)' : 'var(--accent)' }}
-            >
-              {isCounselor ? <Heart size={15} /> : <Bot size={15} />}
-            </div>
+            {isCounselor ? (
+              <div
+                className="w-8 h-8 rounded-xl flex items-center justify-center shrink-0 text-white"
+                style={{ background: 'var(--color-success)' }}
+              >
+                <Heart size={15} />
+              </div>
+            ) : (
+              <div
+                className="w-8 h-8 rounded-xl overflow-hidden shrink-0 border shadow-sm"
+                style={{ background: '#13161E', borderColor: 'var(--border-strong)' }}
+              >
+                <img src="/logo.png" alt="Nova" className="w-full h-full object-cover" />
+              </div>
+            )}
             <div
               className="rounded-2xl p-4 flex gap-1.5 items-center border"
               style={{ background: 'var(--surface-2)', borderColor: 'var(--border-default)' }}
