@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
+import { motion, AnimatePresence } from 'framer-motion';
 import { CheckCircle2, Coins, Loader2, ShieldCheck, Sparkles, X } from 'lucide-react';
 import { useCreditsStore } from '@/store/useCreditsStore';
 import { useTimerStore } from '@/store/useTimerStore';
@@ -38,8 +39,8 @@ const FALLBACK_TIERS = [
     features: [
       '200 Flow Credits / month',
       'Up to 6 Nova Live calls/day (8m max)',
-      'Cozy Rainy Study Window & Ambient Scenes',
-      'Detailed AI Mistake Breakdown & Planner',
+      'Midnight Hearth, 5 AM Dawn & Monsoon Window',
+      'Velvet Rhodes, Theta Drift & Kyoto Piano + Mix',
     ],
   },
   {
@@ -52,7 +53,7 @@ const FALLBACK_TIERS = [
     features: [
       '600 Flow Credits / month',
       'Up to 15 Nova Live calls/day (15m max)',
-      'All Cozy Window & Realistic Focus Scenes',
+      'All Cozy Scenes, Focus Music & Dual Mix',
       'Extended Vision OCR & Priority AI',
     ],
   },
@@ -91,11 +92,10 @@ export default function BillingModal() {
   } = useCreditsStore();
   const showNotification = useTimerStore((s) => s.showNotification);
 
+  const [selectedCard, setSelectedCard] = useState<string>('plus');
   const [busyTier, setBusyTier] = useState<string | null>(null);
   const [cancelling, setCancelling] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-
-  if (!billingModalOpen) return null;
 
   const displayTiers = tiers.length > 0 ? tiers : FALLBACK_TIERS;
   const activeTierId = wallet?.tierId || 'free';
@@ -212,16 +212,26 @@ export default function BillingModal() {
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4"
-      style={{ background: 'rgba(10, 12, 20, 0.65)' }}
-      onClick={() => setBillingModalOpen(false)}
-    >
-      <div
-        className="w-full max-w-3xl max-h-[90dvh] overflow-y-auto rounded-3xl border p-6 space-y-5"
-        style={{ background: 'var(--surface-1)', borderColor: 'var(--border-default)', boxShadow: 'var(--shadow-xl)' }}
-        onClick={(e) => e.stopPropagation()}
-      >
+    <AnimatePresence>
+      {billingModalOpen && (
+        <motion.div
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.16 }}
+          className="fixed inset-0 z-50 flex items-center justify-center p-4"
+          style={{ background: 'rgba(10, 12, 20, 0.65)', backdropFilter: 'blur(6px)' }}
+          onClick={() => setBillingModalOpen(false)}
+        >
+          <motion.div
+            initial={{ opacity: 0, scale: 0.95, y: 12 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.95, y: 12 }}
+            transition={{ type: 'spring', stiffness: 360, damping: 28 }}
+            className="w-full max-w-3xl max-h-[90dvh] overflow-y-auto rounded-3xl border p-6 space-y-5"
+            style={{ background: 'var(--surface-1)', borderColor: 'var(--border-default)', boxShadow: 'var(--shadow-xl)' }}
+            onClick={(e) => e.stopPropagation()}
+          >
         <div className="flex items-start justify-between gap-3">
           <div>
             <div className="flex flex-wrap items-center gap-2">
@@ -294,21 +304,54 @@ export default function BillingModal() {
           </div>
         )}
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-1">
           {displayTiers.map((t) => {
             const isCurrent = activeTierId === t.id;
             const isPaid = t.price_inr > 0;
             const isBusy = busyTier === t.id;
+            const isFocused = selectedCard === t.id;
 
             return (
-              <div
+              <motion.div
                 key={t.id}
-                className={`p-5 rounded-2xl border flex flex-col justify-between gap-4 ${t.id === 'plus' ? 'card-hero' : ''}`}
+                role="button"
+                tabIndex={0}
+                aria-pressed={isFocused}
+                onClick={() => setSelectedCard(t.id)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    setSelectedCard(t.id);
+                  }
+                }}
+                animate={{
+                  scale: isFocused ? 1.035 : 0.985,
+                  y: isFocused ? -4 : 0,
+                  opacity: isFocused ? 1 : 0.9,
+                }}
+                whileHover={{ scale: isFocused ? 1.045 : 1.015, y: -5 }}
+                whileTap={{ scale: 0.98 }}
+                transition={{ type: 'spring', stiffness: 360, damping: 25 }}
+                className={`relative p-5 rounded-2xl border flex flex-col justify-between gap-4 cursor-pointer select-none ${
+                  isFocused || t.id === 'plus' ? 'card-hero' : ''
+                }`}
                 style={{
-                  background: isCurrent ? 'var(--accent-subtle)' : 'var(--surface-2)',
-                  borderColor: isCurrent || t.id === 'plus' ? 'var(--accent)' : 'var(--border-default)',
+                  background: isCurrent || isFocused ? 'var(--accent-subtle)' : 'var(--surface-2)',
+                  borderColor: isFocused || isCurrent ? 'var(--accent)' : 'var(--border-default)',
+                  boxShadow: isFocused
+                    ? '0 16px 38px var(--accent-glow), inset 0 1px 0 rgba(255,255,255,0.22)'
+                    : 'var(--shadow-sm)',
+                  zIndex: isFocused ? 10 : 1,
                 }}
               >
+                {isFocused && (
+                  <motion.div
+                    layoutId="billing-card-active-bar"
+                    className="absolute top-0 inset-x-5 h-1 rounded-b-full"
+                    style={{ background: 'var(--accent-grad)' }}
+                    transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                  />
+                )}
                 <div className="space-y-2.5">
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-bold text-sm" style={{ color: 'var(--text-1)' }}>
@@ -317,6 +360,10 @@ export default function BillingModal() {
                     {isCurrent ? (
                       <span className="text-[10px] font-bold px-2 py-0.5 rounded-full" style={{ background: 'var(--accent)', color: '#fff' }}>
                         Active
+                      </span>
+                    ) : isFocused ? (
+                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full inline-flex items-center gap-1" style={{ background: 'var(--accent)', color: '#fff' }}>
+                        <Sparkles size={9} /> Selected
                       </span>
                     ) : t.id === 'plus' ? (
                       <span className="text-[10px] font-bold px-2 py-0.5 rounded-full" style={{ background: 'var(--accent-subtle)', color: 'var(--accent)' }}>
@@ -330,10 +377,15 @@ export default function BillingModal() {
                   </div>
                   <ul className="space-y-1.5 text-xs pt-1" style={{ color: 'var(--text-2)' }}>
                     {t.features.map((f, i) => (
-                      <li key={i} className="flex items-start gap-1.5">
+                      <motion.li
+                        key={i}
+                        animate={{ x: isFocused ? 2 : 0 }}
+                        transition={{ duration: 0.16, delay: isFocused ? i * 0.025 : 0 }}
+                        className="flex items-start gap-1.5"
+                      >
                         <CheckCircle2 size={13} className="shrink-0 mt-0.5" style={{ color: 'var(--color-success)' }} />
                         <span>{f}</span>
-                      </li>
+                      </motion.li>
                     ))}
                   </ul>
                 </div>
@@ -342,6 +394,7 @@ export default function BillingModal() {
                   <button
                     type="button"
                     disabled
+                    onClick={(e) => e.stopPropagation()}
                     className="w-full py-2.5 rounded-xl text-xs font-semibold border opacity-75"
                     style={{ background: 'var(--surface-3)', borderColor: 'var(--border-default)', color: 'var(--text-2)' }}
                   >
@@ -351,6 +404,7 @@ export default function BillingModal() {
                   <button
                     type="button"
                     disabled
+                    onClick={(e) => e.stopPropagation()}
                     className="w-full py-2.5 rounded-xl text-xs font-semibold border opacity-60"
                     style={{ background: 'var(--surface-3)', borderColor: 'var(--border-default)', color: 'var(--text-3)' }}
                   >
@@ -359,7 +413,10 @@ export default function BillingModal() {
                 ) : paymentsEnabled ? (
                   <button
                     type="button"
-                    onClick={() => handleSubscribe(t.id, t.name)}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleSubscribe(t.id, t.name);
+                    }}
                     disabled={Boolean(busyTier)}
                     className="btn-primary w-full h-10 text-xs font-bold"
                   >
@@ -375,13 +432,14 @@ export default function BillingModal() {
                   <button
                     type="button"
                     disabled
+                    onClick={(e) => e.stopPropagation()}
                     className="w-full py-2.5 rounded-xl text-xs font-semibold border opacity-80"
                     style={{ background: 'var(--surface-3)', borderColor: 'var(--border-default)', color: 'var(--text-2)' }}
                   >
                     Gateway Pending Verification
                   </button>
                 )}
-              </div>
+              </motion.div>
             );
           })}
         </div>
@@ -405,7 +463,9 @@ export default function BillingModal() {
             <Link href="/terms" className="underline hover:opacity-80">Terms of Service</Link>
           </div>
         </div>
-      </div>
-    </div>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 }

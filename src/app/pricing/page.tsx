@@ -1,52 +1,59 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { CheckCircle2, Coins, ShieldCheck, Sparkles } from 'lucide-react';
+import { Coins, ShieldCheck } from 'lucide-react';
 import LegalShell from '@/components/LegalShell';
+import PricingPlansGrid, { type PublicPlanItem } from '@/components/PricingPlansGrid';
 
 export const metadata: Metadata = {
   title: 'Pricing & Plans — Study Flow AI',
   description: 'Transparent INR pricing for Study Flow AI: Free tier, Flow Plus (₹79/mo), and Flow Pro (₹199/mo).',
 };
 
-const PLANS = [
+const PLANS: PublicPlanItem[] = [
   {
+    id: 'free',
     name: 'Free',
     price: '₹0',
     period: '/month',
     badge: 'Core Always Free',
+    tagline: 'Everything needed to build daily deep-work habits',
     features: [
-      '7-day free trial of Cozy Rainy Study Window',
-      'Focus Studio timer, Pomodoro & soundscapes',
+      '7-day free trial of Cozy Window & Focus Music',
+      'Focus Studio timer, Pomodoro & classic soundscapes',
       'Daily Planner, Journal & Attendance Bunk Meter',
-      'Mistake Vault with spaced repetition',
+      'Mistake Vault & Live Study With Me Co-Focus Rooms',
       '60 Flow Credits / month for Nova AI',
       'Up to 3 Nova Live voice calls/day (5m max)',
     ],
   },
   {
+    id: 'plus',
     name: 'Flow Plus',
     price: '₹79',
     period: '/month',
     badge: 'Most Popular',
     highlight: true,
+    tagline: 'Best for daily aspirants — unlock all scenes, music & AI headroom',
     features: [
       '200 Flow Credits / month (~100 Nova chats or ~24m live voice)',
       'Up to 6 Nova Live bilingual voice calls/day (8m max)',
-      'Cozy Rainy Study Window & Ambient Scenes',
+      'Midnight Hearth, 5 AM Dawn & Monsoon Focus Scenes',
+      'Velvet Rhodes, Theta Drift & Kyoto Piano + Dual Audio Mix',
       'Detailed AI Mistake Breakdown & Vision OCR',
-      'AI Daily Study Schedule Generation',
       'Cancel auto-renewal anytime before next cycle',
     ],
   },
   {
+    id: 'pro',
     name: 'Flow Pro',
     price: '₹199',
     period: '/month',
     badge: 'Heavy Exam Prep',
+    tagline: 'Built for 8–12 hr JEE/NEET grind + long Feynman viva calls',
     features: [
       '600 Flow Credits / month (~300 Nova chats or ~74m live voice)',
       'Up to 15 Nova Live bilingual voice calls/day (15m max)',
-      'All Cozy Window & Realistic Focus Scenes',
+      'All Cozy Window Scenes & Deep-Focus Music + Dual Mix',
       'Extended Vision OCR & Feynman Viva Coaching',
       'Full Progress Telemetry & Priority AI Capacity',
       'Cancel auto-renewal anytime before next cycle',
@@ -59,54 +66,9 @@ export default function PricingPage() {
     <LegalShell
       badge={<><Coins size={13} /> Transparent INR Pricing</>}
       title="Simple, Student-First Plans"
-      subtitle="Core study tools stay ad-free forever. Subscriptions power high-volume Nova AI tutoring & Live Voice."
+      subtitle="Core study tools stay ad-free forever. Click any plan card to compare — subscriptions power high-volume Nova AI & Cozy Focus Music."
     >
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-        {PLANS.map((plan) => (
-          <div
-            key={plan.name}
-            className={`p-6 rounded-2xl border flex flex-col justify-between gap-5 ${plan.highlight ? 'card-hero' : 'card'}`}
-            style={{ borderColor: plan.highlight ? 'var(--accent)' : 'var(--border-default)' }}
-          >
-            <div className="space-y-3">
-              <div className="flex items-center justify-between gap-2">
-                <h2 className="font-bold text-base" style={{ color: 'var(--text-1)' }}>
-                  {plan.name}
-                </h2>
-                <span
-                  className="text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full"
-                  style={{
-                    background: plan.highlight ? 'var(--accent)' : 'var(--surface-3)',
-                    color: plan.highlight ? '#fff' : 'var(--text-2)',
-                  }}
-                >
-                  {plan.badge}
-                </span>
-              </div>
-              <div className="font-mono-stat text-3xl font-black" style={{ color: 'var(--text-1)' }}>
-                {plan.price}
-                <span className="text-xs font-normal opacity-60">{plan.period}</span>
-              </div>
-              <ul className="space-y-2 text-xs" style={{ color: 'var(--text-2)' }}>
-                {plan.features.map((f) => (
-                  <li key={f} className="flex items-start gap-2">
-                    <CheckCircle2 size={14} className="shrink-0 mt-0.5" style={{ color: 'var(--color-success)' }} />
-                    <span>{f}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-
-            <Link
-              href="/"
-              className={plan.highlight ? 'btn-primary h-10 text-xs font-bold w-full' : 'btn-secondary h-10 text-xs font-bold w-full'}
-            >
-              <Sparkles size={13} />
-              {plan.price === '₹0' ? 'Start Free in App' : `Upgrade inside Study Flow AI`}
-            </Link>
-          </div>
-        ))}
-      </div>
+      <PricingPlansGrid plans={PLANS} />
 
       <section className="card p-6 space-y-3">
         <h2 className="text-lg font-bold flex items-center gap-2" style={{ color: 'var(--text-1)' }}>
