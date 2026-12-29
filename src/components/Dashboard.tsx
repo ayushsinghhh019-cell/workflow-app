@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import { PageId } from '@/components/Sidebar';
 import { ProgressRing, getSubjectColor } from '@/components/VisualRing';
+import NovaCrest from '@/components/NovaCrest';
 import { useState, useEffect, useMemo } from 'react';
 import { supabase } from '@/lib/supabase';
 import { useTimerStore, getLocalDateStr } from '@/store/useTimerStore';
@@ -395,12 +396,7 @@ export default function Dashboard({ setCurrentPage }: { setCurrentPage: (p: Page
           >
             <div className="flex items-center gap-3 min-w-0">
               <div className="relative shrink-0">
-                <div
-                  className="w-11 h-11 rounded-2xl overflow-hidden border shadow-sm"
-                  style={{ background: '#13161E', borderColor: 'var(--border-strong)' }}
-                >
-                  <img src="/logo.png" alt="Nova AI" className="w-full h-full object-cover" />
-                </div>
+                <NovaCrest size="md" state="idle" />
                 <span
                   className="absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2"
                   style={{ background: 'var(--color-success)', borderColor: 'var(--surface-2)' }}

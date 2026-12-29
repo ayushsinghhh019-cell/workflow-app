@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, useRef, useCallback } from 'react';
+import { motion } from 'framer-motion';
 import {
   Mic,
   MicOff,
@@ -8,20 +9,16 @@ import {
   Camera,
   CameraOff,
   Coins,
-  Sparkles,
   ShieldCheck,
   ThumbsUp,
   ThumbsDown,
   AlertTriangle,
   Globe,
   Send,
-  Zap,
-  Clock,
   CheckCircle2,
-  Brain,
-  Heart,
-  BookOpen,
+  ArrowLeft,
 } from 'lucide-react';
+import NovaCrest from '@/components/NovaCrest';
 import { useTimerStore } from '@/store/useTimerStore';
 import { useMistakeStore } from '@/store/useMistakeStore';
 import { useCreditsStore } from '@/store/useCreditsStore';
@@ -32,6 +29,7 @@ import type { PageId } from '@/components/Sidebar';
 interface StudyFlowYaarProps {
   setCurrentPage?: (page: PageId) => void;
   embedded?: boolean;
+  onBackToChat?: () => void;
 }
 
 type IntentMode = 'doubt' | 'viva' | 'mentor' | 'support';
@@ -43,11 +41,11 @@ interface CaptionLine {
   isFinal: boolean;
 }
 
-const INTENT_OPTIONS: { id: IntentMode; label: string; desc: string; icon: React.ElementType }[] = [
-  { id: 'doubt', label: 'Crack a Doubt', desc: 'No textbook jargon — simple step-by-step', icon: BookOpen },
-  { id: 'viva', label: 'Feynman Viva', desc: 'Teach Nova back; get caught if you bluff', icon: Brain },
-  { id: 'mentor', label: 'Real-Talk Mentor', desc: 'Backlog triage, pacing & focus hype', icon: Zap },
-  { id: 'support', label: 'Vent / Unwind', desc: 'Late-night chill friend when stress peaks', icon: Heart },
+const INTENT_OPTIONS: { id: IntentMode; label: string; shortHint: string }[] = [
+  { id: 'doubt', label: 'Teach Doubt', shortHint: 'Step-by-step · English, Hindi & Hinglish' },
+  { id: 'viva', label: 'Feynman Viva', shortHint: 'Explain back aloud; Nova catches gaps' },
+  { id: 'mentor', label: 'Pep Talk', shortHint: 'Backlog triage & honest focus hype' },
+  { id: 'support', label: 'Real Talk', shortHint: 'Late-night chill listener · zero judgment' },
 ];
 
 function formatMmSs(totalSec: number): string {
@@ -57,7 +55,7 @@ function formatMmSs(totalSec: number): string {
   return `${mins}:${secs.toString().padStart(2, '0')}`;
 }
 
-export default function StudyFlowYaar({ setCurrentPage, embedded = false }: StudyFlowYaarProps) {
+export default function StudyFlowYaar({ setCurrentPage, embedded = false, onBackToChat }: StudyFlowYaarProps) {
   const {
     user,
     sessions,
@@ -74,6 +72,7 @@ export default function StudyFlowYaar({ setCurrentPage, embedded = false }: Stud
   const [cameraOn, setCameraOn] = useState(false);
   const [timeLeftSec, setTimeLeftSec] = useState(300);
   const [elapsedSec, setElapsedSec] = useState(0);
+  const [audioLevel, setAudioLevel] = useState(0);
   const [captions, setCaptions] = useState<CaptionLine[]>([]);
   const [actionLog, setActionLog] = useState<string[]>([]);
   const [textNudge, setTextNudge] = useState('');
@@ -89,6 +88,8 @@ export default function StudyFlowYaar({ setCurrentPage, embedded = false }: Stud
   const audioStreamRef = useRef<MediaStream | null>(null);
   const videoStreamRef = useRef<MediaStream | null>(null);
   const videoIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const audioCtxRef = useRef<AudioContext | null>(null);
+  const audioRafRef = useRef<number | null>(null);
   const liveSessionRef = useRef<any>(null);
   const activeSessionMetaRef = useRef<{ sessionId: string; startedAtMs: number; maxSeconds: number } | null>(null);
   const cleaningUpRef = useRef(false);
@@ -96,6 +97,18 @@ export default function StudyFlowYaar({ setCurrentPage, embedded = false }: Stud
   useEffect(() => {
     void refreshWallet();
   }, [refreshWallet]);
+
+  const stopAudioMeter = useCallback(() => {
+    if (audioRafRef.current !== null) {
+      cancelAnimationFrame(audioRafRef.current);
+      audioRafRef.current = null;
+    }
+    if (audioCtxRef.current) {
+      void audioCtxRef.current.close().catch(() => {});
+      audioCtxRef.current = null;
+    }
+    setAudioLevel(0);
+  }, []);
 
   const stopCameraTracks = useCallback(() => {
     if (videoIntervalRef.current) {
@@ -117,6 +130,7 @@ export default function StudyFlowYaar({ setCurrentPage, embedded = false }: Stud
       if (cleaningUpRef.current) return;
       cleaningUpRef.current = true;
 
+      stopAudioMeter();
       stopCameraTracks();
 
       if (audioStreamRef.current) {
@@ -170,10 +184,10 @@ export default function StudyFlowYaar({ setCurrentPage, embedded = false }: Stud
       }
       cleaningUpRef.current = false;
     },
-    [stopCameraTracks, applyCreditBalance, refreshWallet, showNotification],
+    [stopAudioMeter, stopCameraTracks, applyCreditBalance, refreshWallet, showNotification],
   );
 
-  // Automatic cleanup if student closes tab or switches away from StudyFlow Yaar
+  // Automatic cleanup if student closes tab or navigates away
   useEffect(() => {
     const onPageHide = () => {
       if (activeSessionMetaRef.current) {
@@ -208,6 +222,35 @@ export default function StudyFlowYaar({ setCurrentPage, embedded = false }: Stud
     return () => clearInterval(id);
   }, [callState, endCallCleanly]);
 
+  const attachAudioMeter = useCallback((stream: MediaStream) => {
+    try {
+      const AudioContextCtor = window.AudioContext || (window as any).webkitAudioContext;
+      if (!AudioContextCtor) return;
+      const ctx = new AudioContextCtor();
+      audioCtxRef.current = ctx;
+      const src = ctx.createMediaStreamSource(stream);
+      const analyser = ctx.createAnalyser();
+      analyser.fftSize = 64;
+      src.connect(analyser);
+      const bins = new Uint8Array(analyser.frequencyBinCount);
+      let lastTick = 0;
+
+      const sample = (now: number) => {
+        if (!audioCtxRef.current) return;
+        if (now - lastTick >= 60) {
+          analyser.getByteFrequencyData(bins);
+          let sum = 0;
+          for (let i = 0; i < bins.length; i++) sum += bins[i];
+          const avg = sum / Math.max(1, bins.length);
+          setAudioLevel(Math.min(1, avg / 95));
+          lastTick = now;
+        }
+        audioRafRef.current = requestAnimationFrame(sample);
+      };
+      audioRafRef.current = requestAnimationFrame(sample);
+    } catch {}
+  }, []);
+
   const executeLiveToolCall = useCallback(
     async (callId: string, name: string, argsRaw: Record<string, any>) => {
       let result: Record<string, any> = { status: 'ok' };
@@ -217,7 +260,7 @@ export default function StudyFlowYaar({ setCurrentPage, embedded = false }: Stud
           const mins = Math.min(90, Math.max(15, Number(argsRaw?.minutes) || 25));
           const topic = String(argsRaw?.topic || `Nova Sprint · ${subject}`);
           launchFocusTask({ title: topic, subject, minutes: mins });
-          setActionLog((prev) => [`⏱ Queued ${mins}m ${subject} focus sprint (${topic})`, ...prev]);
+          setActionLog((prev) => [`⏱ Queued ${mins}m ${subject} focus sprint`, ...prev]);
           result = { status: 'queued', subject, minutes: mins, topic };
         } else if (name === 'add_planner_task') {
           const title = String(argsRaw?.title || 'Focused revision block').trim();
@@ -232,7 +275,7 @@ export default function StudyFlowYaar({ setCurrentPage, embedded = false }: Stud
               due_date: due,
             });
           }
-          setActionLog((prev) => [`📋 Added "${title}" (${subject}) to Today's Planner`, ...prev]);
+          setActionLog((prev) => [`📋 Added "${title}" (${subject})`, ...prev]);
           result = { status: 'added', title, due_date: due };
         } else if (name === 'save_mistake_note' && user) {
           const reason = ['conceptual', 'calculation', 'time', 'misread', 'formula'].includes(
@@ -287,6 +330,7 @@ export default function StudyFlowYaar({ setCurrentPage, embedded = false }: Stud
         },
       });
       audioStreamRef.current = mediaStream;
+      attachAudioMeter(mediaStream);
 
       const weeklyMins = sessions.slice(0, 30).reduce((a, s) => a + (s.duration_minutes || 0), 0);
       const weakList = mistakes
@@ -341,7 +385,7 @@ export default function StudyFlowYaar({ setCurrentPage, embedded = false }: Stud
       setTimeLeftSec(maxSeconds);
       setElapsedSec(0);
 
-      // Dynamically load WebRTC SDK pieces ONLY when user actually enters a call
+      // Dynamically load WebRTC SDK pieces ONLY when user enters a call
       const { GoogleGenAI, InteractionWebRTCTransport } = await import('@google/genai');
       const clientAi = new GoogleGenAI({ apiKey: payload.authToken, apiVersion: 'v1beta' });
       const transport = new InteractionWebRTCTransport({
@@ -407,6 +451,7 @@ export default function StudyFlowYaar({ setCurrentPage, embedded = false }: Stud
         }
       })();
     } catch (err: any) {
+      stopAudioMeter();
       if (audioStreamRef.current) {
         audioStreamRef.current.getTracks().forEach((t) => t.stop());
         audioStreamRef.current = null;
@@ -465,7 +510,6 @@ export default function StudyFlowYaar({ setCurrentPage, embedded = false }: Stud
       canvas.height = 240;
       const ctx = canvas.getContext('2d');
 
-      // Snap <= 1 FPS compact JPEG (< 48 KiB) over DataChannel only while toggled ON
       videoIntervalRef.current = setInterval(() => {
         if (!liveSessionRef.current || !videoElRef.current || !ctx || videoElRef.current.readyState < 2) return;
         ctx.drawImage(videoElRef.current, 0, 0, 320, 240);
@@ -564,384 +608,405 @@ export default function StudyFlowYaar({ setCurrentPage, embedded = false }: Stud
   const dailyLimit = wallet?.yaarDailyLimit ?? 3;
   const maxMins = wallet?.yaarMaxMinutes ?? 5;
   const balance = wallet?.creditsRemaining ?? 60;
+  const needsUpgrade = callsToday >= dailyLimit || balance < startCost;
+
+  const activeIntentMeta = INTENT_OPTIONS.find((o) => o.id === intent) || INTENT_OPTIONS[0];
+  const latestCaption = captions[captions.length - 1] || null;
+  const prevCaption = captions.length > 1 ? captions[captions.length - 2] : null;
+  const isModelSpeaking = latestCaption?.source === 'model' && !latestCaption.isFinal;
 
   return (
-    <div className={embedded ? 'space-y-5' : 'page-shell space-y-6'}>
+    <div className={embedded ? 'page-shell !pt-3 sm:!pt-4 !pb-20 sm:!pb-6' : 'page-shell !pt-3 sm:!pt-4 !pb-20 sm:!pb-6'}>
       <audio ref={audioElRef} autoPlay playsInline className="hidden" />
 
-      {/* Header (Standalone only; embedded uses Nova unified header) */}
-      {!embedded ? (
-        <header className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-          <div>
-            <p className="section-eyebrow">Nova · Zero-Lag Voice</p>
-            <h1 className="page-title mt-1">Nova Live</h1>
-            <p className="page-subtitle">
-              Your bilingual study buddy, step-by-step teacher, mentor &amp; stress listener.
-            </p>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <span
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold border tabular-nums"
-              style={{ background: 'var(--surface-2)', borderColor: 'var(--border-default)', color: 'var(--text-1)' }}
-            >
-              <Coins size={14} style={{ color: 'var(--color-warning)' }} />
-              {balance} FC left
+      {/* Serene Dark Obsidian-Indigo Voice Orb Stage */}
+      <div
+        className="min-h-[calc(100dvh-7.5rem)] rounded-3xl border flex flex-col justify-between p-5 sm:p-8 text-white relative overflow-hidden"
+        style={{
+          background: 'radial-gradient(circle at 50% 40%, rgba(79,70,229,0.24), #0D111A 70%)',
+          borderColor: 'rgba(255,255,255,0.09)',
+          boxShadow: 'var(--shadow-lg)',
+        }}
+      >
+        {/* Top Minimal Strip */}
+        <div className="flex flex-wrap items-center justify-between gap-3 relative z-10">
+          <div className="flex items-center gap-2.5 flex-wrap">
+            <span className="inline-flex items-center gap-2 font-display text-sm font-bold tracking-tight">
+              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+              Nova · Live Voice
             </span>
-            <span
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold border tabular-nums"
-              style={{ background: 'var(--surface-2)', borderColor: 'var(--border-default)', color: 'var(--text-2)' }}
-            >
-              <Clock size={13} style={{ color: 'var(--accent)' }} />
-              Today: {callsToday}/{dailyLimit} calls ({maxMins}m max)
-            </span>
-          </div>
-        </header>
-      ) : (
-        <div className="flex flex-wrap items-center gap-2">
-          <span
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold border tabular-nums"
-            style={{ background: 'var(--surface-2)', borderColor: 'var(--border-default)', color: 'var(--text-2)' }}
-          >
-            <Clock size={13} style={{ color: 'var(--accent)' }} />
-            Today: {callsToday}/{dailyLimit} live calls ({maxMins}m max)
-          </span>
-        </div>
-      )}
-
-      {errorMsg && (
-        <div
-          className="p-4 rounded-2xl border text-sm font-medium flex items-center gap-2.5"
-          style={{
-            background: 'rgba(220,38,38,0.08)',
-            borderColor: 'rgba(220,38,38,0.22)',
-            color: 'var(--color-danger)',
-          }}
-        >
-          <AlertTriangle size={16} className="shrink-0" />
-          <span>{errorMsg}</span>
-        </div>
-      )}
-
-      {/* IDLE / LOBBY */}
-      {callState === 'idle' && (
-        <div className="space-y-5">
-          <div className="card p-5 sm:p-7 space-y-5">
-            <div>
-              <span className="text-xs font-bold uppercase tracking-wider" style={{ color: 'var(--text-3)' }}>
-                Pick Your Vibe for This Call
-              </span>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 mt-3">
-                {INTENT_OPTIONS.map((opt) => {
-                  const active = intent === opt.id;
-                  return (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      onClick={() => setIntent(opt.id)}
-                      className="relative p-4 rounded-2xl border text-left transition-all hover:-translate-y-0.5"
-                      style={{
-                        background: active ? 'var(--accent-subtle)' : 'var(--surface-1)',
-                        borderColor: active ? 'var(--accent)' : 'var(--border-default)',
-                        boxShadow: active ? 'var(--shadow-sm)' : 'none',
-                      }}
-                    >
-                      {active && (
-                        <span
-                          className="absolute top-3.5 right-3.5 w-2 h-2 rounded-full"
-                          style={{ background: 'var(--accent)' }}
-                        />
-                      )}
-                      <div
-                        className="w-9 h-9 rounded-xl flex items-center justify-center mb-2.5"
-                        style={{
-                          background: active ? 'var(--accent)' : 'var(--surface-3)',
-                          color: active ? '#fff' : 'var(--text-2)',
-                        }}
-                      >
-                        <opt.icon size={17} />
-                      </div>
-                      <div className="text-sm font-bold" style={{ color: 'var(--text-1)' }}>
-                        {opt.label}
-                      </div>
-                      <p className="text-xs mt-0.5" style={{ color: 'var(--text-2)' }}>
-                        {opt.desc}
-                      </p>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div
-              className="p-4 rounded-2xl border flex flex-col sm:flex-row sm:items-center justify-between gap-4"
-              style={{ background: 'var(--surface-0)', borderColor: 'var(--border-subtle)' }}
-            >
-              <div className="space-y-1 text-xs" style={{ color: 'var(--text-2)' }}>
-                <div className="font-bold text-sm flex items-center gap-1.5" style={{ color: 'var(--text-1)' }}>
-                  <Sparkles size={15} style={{ color: 'var(--accent)' }} />
-                  Auto-detects English, Hindi &amp; Hinglish · Estimated cost: {startCost} FC start + {minCost} FC/min
-                </div>
-                <p>
-                  Loads only during your call and disconnects mic cleanly on hangup or tab close. Zero background drain.
-                </p>
-              </div>
-
-              <button
-                type="button"
-                onClick={balance < startCost || callsToday >= dailyLimit ? () => setBillingModalOpen(true) : handleStartCall}
-                className="btn-primary h-12 px-7 text-sm shrink-0"
-              >
-                <Mic size={16} />
-                {callsToday >= dailyLimit || balance < startCost
-                  ? 'Upgrade Plan for More Calls'
-                  : 'Start Live Voice Call'}
-              </button>
-            </div>
-          </div>
-
-          {/* Privacy & Safety Card */}
-          <div className="card p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="flex items-start gap-3">
-              <ShieldCheck size={18} style={{ color: 'var(--color-success)' }} className="shrink-0 mt-0.5" />
-              <div className="text-xs space-y-0.5" style={{ color: 'var(--text-2)' }}>
-                <div className="font-bold" style={{ color: 'var(--text-1)' }}>
-                  Privacy &amp; Age-Safe Protection
-                </div>
-                <p>
-                  Private voice calls are never used to train models automatically. Emotional support mode offers friendly listening and never replaces professional medical or psychological care.
-                </p>
-              </div>
-            </div>
             <button
               type="button"
-              onClick={handleToggleConsent}
-              className="px-3 py-2 rounded-xl border text-xs font-semibold shrink-0"
+              onClick={() => setBillingModalOpen(true)}
+              className="font-mono-stat inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold border transition-colors hover:border-indigo-400"
               style={{
-                background: wallet?.aiImprovementConsent ? 'rgba(5,150,105,0.08)' : 'var(--surface-3)',
-                borderColor: wallet?.aiImprovementConsent ? 'rgba(5,150,105,0.3)' : 'var(--border-default)',
-                color: wallet?.aiImprovementConsent ? 'var(--color-success)' : 'var(--text-2)',
+                background: 'rgba(255,255,255,0.06)',
+                borderColor: 'rgba(255,255,255,0.12)',
+                color: '#E0E7FF',
               }}
+              title="Flow Credits & call limits"
             >
-              {wallet?.aiImprovementConsent ? 'Anon Eval Consent: ON' : 'Anon Eval Consent: OFF'}
+              <Coins size={11} className="text-amber-400" />
+              <span>{balance} FC</span>
+              <span className="opacity-50">·</span>
+              <span>
+                {callsToday}/{dailyLimit} ({maxMins}m)
+              </span>
             </button>
           </div>
-        </div>
-      )}
 
-      {/* CONNECTING */}
-      {callState === 'connecting' && (
-        <div className="card p-10 text-center space-y-3">
-          <div className="w-12 h-12 rounded-2xl mx-auto flex items-center justify-center animate-pulse" style={{ background: 'var(--accent-subtle)', color: 'var(--accent)' }}>
-            <Mic size={22} />
+          {/* 1-Row Vibe Pill Switcher */}
+          <div
+            className="flex items-center p-1 rounded-full border overflow-x-auto no-scrollbar max-w-full"
+            style={{
+              background: 'rgba(255,255,255,0.05)',
+              borderColor: 'rgba(255,255,255,0.1)',
+            }}
+          >
+            {INTENT_OPTIONS.map((opt) => {
+              const active = intent === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  disabled={callState !== 'idle'}
+                  onClick={() => setIntent(opt.id)}
+                  className="relative px-3 py-1 rounded-full text-xs font-semibold shrink-0 transition-colors disabled:opacity-60"
+                  style={{ color: active ? '#ffffff' : '#9CA3AF' }}
+                >
+                  {active && (
+                    <motion.span
+                      layoutId="voice-vibe-pill"
+                      className="absolute inset-0 rounded-full"
+                      style={{ background: '#4F46E5' }}
+                      transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                    />
+                  )}
+                  <span className="relative z-10">{opt.label}</span>
+                </button>
+              );
+            })}
           </div>
-          <h2 className="text-lg font-bold" style={{ color: 'var(--text-1)' }}>
-            Connecting to Nova Live...
-          </h2>
-          <p className="text-xs" style={{ color: 'var(--text-3)' }}>
-            Allow microphone access when prompted. Starting secure voice stream.
-          </p>
-        </div>
-      )}
 
-      {/* LIVE CALL VIEW */}
-      {callState === 'live' && (
-        <div className="space-y-4">
-          <div className="card-hero p-5 sm:p-6 space-y-5">
-            <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b" style={{ borderColor: 'var(--border-subtle)' }}>
-              <div className="flex items-center gap-3">
-                <div className="flex items-end gap-0.5 h-4 px-1.5" aria-hidden="true">
-                  <span className="w-1 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                  <span className="w-1 h-4 rounded-full bg-emerald-500 animate-pulse" />
-                  <span className="w-1 h-2.5 rounded-full bg-emerald-500 animate-pulse" />
-                </div>
-                <span className="text-sm font-bold" style={{ color: 'var(--text-1)' }}>
-                  Nova Live · Speak Naturally (Interrupt Anytime)
-                </span>
-              </div>
-              <span className="font-mono-stat text-sm font-bold px-3.5 py-1 rounded-full border" style={{ background: 'var(--surface-1)', borderColor: 'var(--border-default)', color: 'var(--accent)' }}>
+          {/* Back to Chat / Live Countdown */}
+          <div className="flex items-center gap-2">
+            {callState === 'live' ? (
+              <span
+                className="font-mono-stat text-xs font-bold px-3 py-1 rounded-full border"
+                style={{
+                  background: 'rgba(14,165,233,0.14)',
+                  borderColor: 'rgba(56,189,248,0.35)',
+                  color: '#7DD3FC',
+                }}
+              >
                 {formatMmSs(timeLeftSec)} left
               </span>
-            </div>
+            ) : (onBackToChat || setCurrentPage) ? (
+              <button
+                type="button"
+                onClick={() => {
+                  if (onBackToChat) onBackToChat();
+                  else setCurrentPage?.('tutor');
+                }}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-semibold transition-colors hover:bg-white/10"
+                style={{
+                  borderColor: 'rgba(255,255,255,0.16)',
+                  color: '#E5E7EB',
+                }}
+              >
+                <ArrowLeft size={13} />
+                <span>Back to Chat</span>
+              </button>
+            ) : null}
+          </div>
+        </div>
 
-            {cameraOn && (
-              <div className="rounded-2xl overflow-hidden border max-w-xs" style={{ borderColor: 'var(--border-default)' }}>
-                <video ref={videoElRef} autoPlay playsInline muted className="w-full h-40 object-cover" />
-              </div>
-            )}
+        {/* Error Toast Banner */}
+        {errorMsg && (
+          <div
+            className="max-w-lg mx-auto w-full px-4 py-3 rounded-2xl border text-xs font-medium flex items-center gap-2.5"
+            style={{
+              background: 'rgba(220,38,38,0.16)',
+              borderColor: 'rgba(248,113,113,0.35)',
+              color: '#FECACA',
+            }}
+          >
+            <AlertTriangle size={15} className="shrink-0" />
+            <span>{errorMsg}</span>
+          </div>
+        )}
 
-            {/* Captions */}
-            <div
-              className="rounded-2xl border p-4 h-64 overflow-y-auto space-y-2.5 custom-scrollbar"
-              style={{ background: 'var(--surface-0)', borderColor: 'var(--border-subtle)' }}
-            >
-              {captions.length === 0 ? (
-                <p className="text-xs text-center pt-20" style={{ color: 'var(--text-3)' }}>
-                  Say &ldquo;Hey Nova, explain Rotational Motion&rdquo; or ask in Hindi / Hinglish...
+        {/* IDLE ORB LAUNCHER */}
+        {callState === 'idle' && (
+          <>
+            <div className="flex flex-col items-center text-center space-y-5 my-8 relative z-10">
+              <button
+                type="button"
+                onClick={needsUpgrade ? () => setBillingModalOpen(true) : handleStartCall}
+                className="group flex flex-col items-center gap-4 focus:outline-none"
+              >
+                <div className="transition-transform duration-300 group-hover:scale-105">
+                  <NovaCrest
+                    size="orb"
+                    state="idle"
+                    tone={intent === 'support' ? 'counselor' : 'accent'}
+                  />
+                </div>
+                <span
+                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full text-sm font-bold text-white shadow-lg transition-transform group-hover:scale-[1.03]"
+                  style={{ background: needsUpgrade ? '#4F46E5' : 'var(--accent-grad)' }}
+                >
+                  <Mic size={15} />
+                  <span>{needsUpgrade ? 'Upgrade Plan for More Calls' : 'Tap to Start Live Voice'}</span>
+                </span>
+              </button>
+
+              <div className="space-y-1 max-w-md">
+                <div className="text-sm font-bold text-white">{activeIntentMeta.label}</div>
+                <p className="text-xs text-zinc-400">
+                  {activeIntentMeta.shortHint} · {startCost} FC start + {minCost} FC/min
                 </p>
-              ) : (
-                captions.map((c) => (
-                  <div
-                    key={c.id}
-                    className={`text-sm px-3 py-2 rounded-xl max-w-[85%] ${
-                      c.source === 'user' ? 'ml-auto' : ''
-                    }`}
-                    style={{
-                      background: c.source === 'user' ? 'var(--accent)' : 'var(--surface-2)',
-                      color: c.source === 'user' ? '#fff' : 'var(--text-1)',
-                    }}
-                  >
-                    <span className="text-[10px] font-bold uppercase opacity-70 block mb-0.5">
-                      {c.source === 'user' ? 'You' : 'Nova'}
-                    </span>
-                    {c.text}
-                  </div>
-                ))
-              )}
+              </div>
             </div>
 
-            {/* In-Call Tool Actions Log */}
-            {actionLog.length > 0 && (
-              <div className="flex flex-wrap gap-2">
-                {actionLog.slice(0, 4).map((entry, idx) => (
-                  <span
-                    key={idx}
-                    className="text-xs px-3 py-1 rounded-full border font-semibold"
-                    style={{ background: 'rgba(5,150,105,0.08)', borderColor: 'rgba(5,150,105,0.25)', color: 'var(--color-success)' }}
-                  >
-                    {entry}
-                  </span>
-                ))}
-              </div>
-            )}
+            <div className="flex flex-wrap items-center justify-center gap-2 relative z-10">
+              <button
+                type="button"
+                onClick={handleToggleConsent}
+                className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full border text-xs font-medium transition-colors"
+                style={{
+                  background: wallet?.aiImprovementConsent
+                    ? 'rgba(16,185,129,0.12)'
+                    : 'rgba(255,255,255,0.04)',
+                  borderColor: wallet?.aiImprovementConsent
+                    ? 'rgba(52,211,153,0.4)'
+                    : 'rgba(255,255,255,0.1)',
+                  color: wallet?.aiImprovementConsent ? '#6EE7B7' : '#D1D5DB',
+                }}
+              >
+                <ShieldCheck size={13} />
+                <span>
+                  Private Call · Anon Eval: {wallet?.aiImprovementConsent ? 'ON' : 'OFF'}
+                </span>
+              </button>
+            </div>
+          </>
+        )}
 
-            {/* Quick Text Interrupt + Voice Controls */}
-            <form onSubmit={handleSendTextNudge} className="flex flex-wrap items-center gap-2">
+        {/* CONNECTING */}
+        {callState === 'connecting' && (
+          <div className="flex flex-col items-center text-center space-y-5 my-10 relative z-10">
+            <NovaCrest size="orb" state="thinking" />
+            <div className="space-y-1">
+              <h2 className="text-lg font-bold text-white">Connecting Nova Live...</h2>
+              <p className="text-xs text-zinc-400">Allow microphone access to start talking.</p>
+            </div>
+          </div>
+        )}
+
+        {/* LIVE ACTIVE CALL STAGE */}
+        {callState === 'live' && (
+          <>
+            <div className="flex flex-col items-center text-center space-y-5 my-4 relative z-10">
+              {cameraOn && (
+                <div
+                  className="rounded-2xl overflow-hidden border max-w-[220px] shadow-lg"
+                  style={{ borderColor: 'rgba(255,255,255,0.18)' }}
+                >
+                  <video ref={videoElRef} autoPlay playsInline muted className="w-full h-32 object-cover" />
+                </div>
+              )}
+
+              <NovaCrest
+                size="orb"
+                state={isModelSpeaking ? 'speaking' : 'listening'}
+                audioLevel={micMuted ? 0 : audioLevel}
+                tone={intent === 'support' ? 'counselor' : 'accent'}
+              />
+
+              <div className="space-y-2 max-w-xl px-2">
+                <div
+                  className="text-[11px] font-bold uppercase tracking-widest"
+                  style={{ color: isModelSpeaking ? '#67E8F9' : '#34D399' }}
+                >
+                  {micMuted
+                    ? 'Mic Muted · Type Below'
+                    : isModelSpeaking
+                    ? 'Nova Speaking · Interrupt Anytime'
+                    : 'Listening · Speak Naturally'}
+                </div>
+
+                {prevCaption && (
+                  <p className="text-xs text-zinc-400 line-clamp-1 opacity-75">
+                    {prevCaption.source === 'user' ? 'You: ' : 'Nova: '}
+                    {prevCaption.text}
+                  </p>
+                )}
+
+                <p className="text-base sm:text-xl font-medium leading-snug text-white min-h-[3.25rem]">
+                  {latestCaption
+                    ? latestCaption.text
+                    : '“Say Hey Nova, explain Rotational Motion — or ask in Hindi / Hinglish.”'}
+                </p>
+
+                {actionLog.length > 0 && (
+                  <div className="flex flex-wrap items-center justify-center gap-1.5 pt-1">
+                    {actionLog.slice(0, 3).map((entry, idx) => (
+                      <span
+                        key={idx}
+                        className="text-[11px] px-3 py-1 rounded-full font-semibold"
+                        style={{
+                          background: 'rgba(16,185,129,0.14)',
+                          border: '1px solid rgba(52,211,153,0.35)',
+                          color: '#6EE7B7',
+                        }}
+                      >
+                        {entry}
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Bottom Floating Glass Call Dock */}
+            <form
+              onSubmit={handleSendTextNudge}
+              className="max-w-xl w-full mx-auto flex flex-wrap items-center gap-2 p-2 rounded-2xl border relative z-10"
+              style={{
+                background: 'rgba(255,255,255,0.06)',
+                borderColor: 'rgba(255,255,255,0.14)',
+              }}
+            >
               <input
                 type="text"
                 value={textNudge}
                 onChange={(e) => setTextNudge(e.target.value)}
-                placeholder="Type a quick formula or interrupt Nova silently..."
-                className="input-premium flex-1 min-w-[200px] text-sm"
-                style={{ height: 42 }}
+                placeholder="Type formula or interrupt silently..."
+                className="flex-1 min-w-[170px] bg-transparent outline-none px-2.5 text-sm text-white placeholder:text-zinc-400"
               />
-              <button type="submit" disabled={!textNudge.trim()} className="btn-secondary h-[42px] px-4 text-xs">
-                <Send size={14} /> Send
-              </button>
+              {textNudge.trim() && (
+                <button
+                  type="submit"
+                  className="h-9 px-3 rounded-xl text-xs font-bold inline-flex items-center gap-1 text-white"
+                  style={{ background: '#4F46E5' }}
+                >
+                  <Send size={13} />
+                </button>
+              )}
               <button
                 type="button"
                 onClick={handleToggleMute}
-                className="h-[42px] px-4 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5"
+                className="h-9 px-3 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5"
                 style={{
-                  background: micMuted ? 'rgba(217,119,6,0.1)' : 'var(--surface-2)',
-                  borderColor: micMuted ? 'rgba(217,119,6,0.35)' : 'var(--border-default)',
-                  color: micMuted ? 'var(--color-warning)' : 'var(--text-1)',
+                  background: micMuted ? 'rgba(217,119,6,0.22)' : 'rgba(255,255,255,0.08)',
+                  borderColor: micMuted ? 'rgba(251,191,36,0.45)' : 'rgba(255,255,255,0.14)',
+                  color: micMuted ? '#FCD34D' : '#FFFFFF',
                 }}
               >
-                {micMuted ? <MicOff size={15} /> : <Mic size={15} />}
-                {micMuted ? 'Muted' : 'Mute'}
+                {micMuted ? <MicOff size={14} /> : <Mic size={14} />}
+                <span>{micMuted ? 'Muted' : 'Mute'}</span>
               </button>
               <button
                 type="button"
                 onClick={handleToggleCamera}
-                className="h-[42px] px-4 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5"
+                className="h-9 px-3 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5"
                 style={{
-                  background: cameraOn ? 'var(--accent-subtle)' : 'var(--surface-2)',
-                  borderColor: cameraOn ? 'var(--accent)' : 'var(--border-default)',
-                  color: cameraOn ? 'var(--accent)' : 'var(--text-1)',
+                  background: cameraOn ? 'rgba(79,70,229,0.35)' : 'rgba(255,255,255,0.08)',
+                  borderColor: cameraOn ? 'rgba(129,140,248,0.55)' : 'rgba(255,255,255,0.14)',
+                  color: '#FFFFFF',
                 }}
               >
-                {cameraOn ? <CameraOff size={15} /> : <Camera size={15} />}
-                {cameraOn ? 'Hide Cam' : 'Show Notebook'}
+                {cameraOn ? <CameraOff size={14} /> : <Camera size={14} />}
+                <span>{cameraOn ? 'Hide Cam' : 'Notebook'}</span>
               </button>
               <button
                 type="button"
                 onClick={() => void endCallCleanly()}
-                className="h-[42px] px-5 rounded-xl font-bold text-xs text-white inline-flex items-center gap-1.5"
+                className="h-9 px-4 rounded-xl font-bold text-xs text-white inline-flex items-center gap-1.5"
                 style={{ background: '#dc2626' }}
               >
-                <PhoneOff size={15} /> End Call
+                <PhoneOff size={14} />
+                <span>End</span>
               </button>
             </form>
-          </div>
-        </div>
-      )}
+          </>
+        )}
 
-      {/* POST-CALL FEEDBACK */}
-      {callState === 'ended' && (
-        <div className="max-w-lg mx-auto card p-6 sm:p-7 space-y-4">
-          <div className="flex items-center gap-3">
-            <CheckCircle2 size={22} style={{ color: 'var(--color-success)' }} />
-            <div>
-              <h2 className="text-lg font-bold" style={{ color: 'var(--text-1)' }}>
-                Call Ended ({formatMmSs(elapsedSec)})
-              </h2>
-              <p className="text-xs" style={{ color: 'var(--text-2)' }}>
-                1-tap feedback helps Nova teach better every week.
-              </p>
-            </div>
-          </div>
-
-          {!feedbackSent ? (
-            <div className="space-y-3">
-              <div className="grid grid-cols-2 gap-2">
-                {[
-                  { rating: 'up' as const, issue: 'general', label: 'Clear & Helpful', icon: ThumbsUp },
-                  { rating: 'down' as const, issue: 'clarity', label: 'Confusing / Boring', icon: ThumbsDown },
-                  { rating: 'inaccurate' as const, issue: 'accuracy', label: 'Concept/Math Error', icon: AlertTriangle },
-                  { rating: 'unresolved' as const, issue: 'language', label: 'Language / Mic Issue', icon: Globe },
-                ].map((b) => (
-                  <button
-                    key={b.label}
-                    type="button"
-                    onClick={() => void handleSubmitFeedback(b.rating, b.issue)}
-                    className="p-3 rounded-xl border text-xs font-semibold flex items-center gap-2 transition-colors"
-                    style={{
-                      background: selectedRating === b.rating ? 'var(--accent-subtle)' : 'var(--surface-3)',
-                      borderColor: selectedRating === b.rating ? 'var(--accent)' : 'var(--border-default)',
-                      color: 'var(--text-1)',
-                    }}
-                  >
-                    <b.icon size={14} style={{ color: 'var(--accent)' }} />
-                    {b.label}
-                  </button>
-                ))}
+        {/* POST-CALL FEEDBACK */}
+        {callState === 'ended' && (
+          <div className="max-w-md w-full mx-auto rounded-2xl border p-6 space-y-4 my-auto relative z-10" style={{ background: 'rgba(255,255,255,0.05)', borderColor: 'rgba(255,255,255,0.12)' }}>
+            <div className="flex items-center gap-3">
+              <CheckCircle2 size={22} className="text-emerald-400 shrink-0" />
+              <div>
+                <h2 className="text-base font-bold text-white">Call Ended ({formatMmSs(elapsedSec)})</h2>
+                <p className="text-xs text-zinc-400">1-tap feedback refines Nova’s pacing.</p>
               </div>
-              <input
-                type="text"
-                value={feedbackNote}
-                onChange={(e) => setFeedbackNote(e.target.value.slice(0, 200))}
-                placeholder="Optional note (e.g. 'Talked too fast' or 'Great Physics analogy')"
-                className="input-premium text-xs"
-                style={{ height: 40 }}
-              />
             </div>
-          ) : (
-            <p className="text-xs font-semibold" style={{ color: 'var(--color-success)' }}>
-              ✓ Feedback saved—thank you!
-            </p>
-          )}
 
-          <div className="flex gap-2.5 pt-2">
-            {setCurrentPage && (
+            {!feedbackSent ? (
+              <div className="space-y-3">
+                <div className="grid grid-cols-2 gap-2">
+                  {[
+                    { rating: 'up' as const, issue: 'general', label: 'Clear & Helpful', icon: ThumbsUp },
+                    { rating: 'down' as const, issue: 'clarity', label: 'Confusing', icon: ThumbsDown },
+                    { rating: 'inaccurate' as const, issue: 'accuracy', label: 'Math Error', icon: AlertTriangle },
+                    { rating: 'unresolved' as const, issue: 'language', label: 'Mic / Language', icon: Globe },
+                  ].map((b) => (
+                    <button
+                      key={b.label}
+                      type="button"
+                      onClick={() => void handleSubmitFeedback(b.rating, b.issue)}
+                      className="p-2.5 rounded-xl border text-xs font-semibold flex items-center gap-2 transition-colors"
+                      style={{
+                        background:
+                          selectedRating === b.rating ? 'rgba(79,70,229,0.28)' : 'rgba(255,255,255,0.05)',
+                        borderColor:
+                          selectedRating === b.rating ? '#818CF8' : 'rgba(255,255,255,0.12)',
+                        color: '#F4F4F5',
+                      }}
+                    >
+                      <b.icon size={13} className="text-indigo-300" />
+                      <span>{b.label}</span>
+                    </button>
+                  ))}
+                </div>
+                <input
+                  type="text"
+                  value={feedbackNote}
+                  onChange={(e) => setFeedbackNote(e.target.value.slice(0, 200))}
+                  placeholder="Optional note..."
+                  className="w-full h-9 px-3 rounded-xl border bg-transparent text-xs text-white placeholder:text-zinc-500 outline-none"
+                  style={{ borderColor: 'rgba(255,255,255,0.14)' }}
+                />
+              </div>
+            ) : (
+              <p className="text-xs font-semibold text-emerald-400">✓ Feedback saved — thank you!</p>
+            )}
+
+            <div className="flex gap-2.5 pt-1">
+              {setCurrentPage && (
+                <button
+                  type="button"
+                  onClick={() => setCurrentPage('timer')}
+                  className="flex-1 h-10 rounded-xl border text-xs font-bold text-white"
+                  style={{ borderColor: 'rgba(255,255,255,0.18)', background: 'rgba(255,255,255,0.06)' }}
+                >
+                  Focus Timer
+                </button>
+              )}
               <button
                 type="button"
-                onClick={() => setCurrentPage('timer')}
-                className="btn-secondary flex-1 h-10 text-xs"
+                onClick={() => setCallState('idle')}
+                className="flex-1 h-10 rounded-xl text-xs font-bold text-white"
+                style={{ background: 'var(--accent-grad)' }}
               >
-                Open Focus Timer
+                New Call
               </button>
-            )}
-            <button
-              type="button"
-              onClick={() => setCallState('idle')}
-              className="btn-primary flex-1 h-10 text-xs"
-            >
-              Ready for Another Call
-            </button>
+            </div>
           </div>
-        </div>
-      )}
+        )}
+      </div>
     </div>
   );
 }

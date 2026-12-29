@@ -2,26 +2,26 @@
 
 import { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import dynamic from 'next/dynamic';
-import { motion } from 'framer-motion';
+import { motion, AnimatePresence } from 'framer-motion';
 import {
-  Send,
-  User,
-  Heart,
-  BookOpen,
+  ArrowUp,
   BookMarked,
-  X,
-  Coins,
-  ThumbsUp,
-  ThumbsDown,
-  AlertTriangle,
-  Mic,
-  MessageSquare,
-  Camera,
-  ImagePlus,
+  BookOpen,
   Brain,
-  Check,
+  Camera,
+  Coins,
+  Heart,
+  ImagePlus,
+  Mic,
+  Sparkles,
+  Target,
+  Waves,
+  X,
+  Zap,
 } from 'lucide-react';
 import type { PageId } from '@/components/Sidebar';
+import NovaCrest from '@/components/NovaCrest';
+import NovaTutorMessage, { type TutorMessageData } from '@/components/NovaTutorMessage';
 import { supabase } from '@/lib/supabase';
 import { getAuthedJsonHeaders } from '@/lib/auth-headers';
 import {
@@ -41,144 +41,7 @@ interface AiTutorProps {
   setCurrentPage?: (page: PageId) => void;
 }
 
-interface Message {
-  id: string;
-  role: 'user' | 'ai';
-  content: string;
-  imagePreviewUrl?: string;
-  sourcePrompt?: string;
-}
-
 type AiMode = 'academic' | 'counselor';
-
-function cleanMathNotation(expr: string): string {
-  return expr
-    .replace(/\\text\{([^}]*)\}/g, '$1')
-    .replace(/\\frac\{([^}]*)\}\{([^}]*)\}/g, '($1)/($2)')
-    .replace(/\\sum/g, 'Σ')
-    .replace(/\\int/g, '∫')
-    .replace(/\\alpha/g, 'α')
-    .replace(/\\beta/g, 'β')
-    .replace(/\\gamma/g, 'γ')
-    .replace(/\\theta/g, 'θ')
-    .replace(/\\omega/g, 'ω')
-    .replace(/\\Delta/g, 'Δ')
-    .replace(/\\pi/g, 'π')
-    .replace(/\\times/g, '×')
-    .replace(/\\cdot/g, '·')
-    .replace(/\\to/g, '→')
-    .replace(/\\approx/g, '≈')
-    .replace(/\\leq/g, '≤')
-    .replace(/\\geq/g, '≥')
-    .replace(/\\neq/g, '≠')
-    .replace(/\\sin/g, 'sin')
-    .replace(/\\cos/g, 'cos')
-    .replace(/\\tan/g, 'tan')
-    .replace(/\\([a-zA-Z]+)/g, '$1')
-    .replace(/[{}]/g, '');
-}
-
-function renderInlineTokens(text: string): React.ReactNode[] {
-  const tokenRegex = /(\$\$[^$]+\$\$|\$[^$\n]+\$|\*\*[^*]+\*\*|\*[^*\n]+\*|`[^`]+`)/g;
-  const parts: React.ReactNode[] = [];
-  let lastIndex = 0;
-  let match: RegExpExecArray | null;
-  let key = 0;
-
-  while ((match = tokenRegex.exec(text)) !== null) {
-    if (match.index > lastIndex) {
-      parts.push(text.slice(lastIndex, match.index));
-    }
-    const token = match[0];
-    if (token.startsWith('$$') && token.endsWith('$$')) {
-      parts.push(
-        <span
-          key={key++}
-          className="inline-block font-mono text-[13px] px-2 py-0.5 my-0.5 rounded-md"
-          style={{ background: 'var(--surface-3)', color: 'var(--accent)' }}
-        >
-          {cleanMathNotation(token.slice(2, -2).trim())}
-        </span>
-      );
-    } else if (token.startsWith('$') && token.endsWith('$')) {
-      parts.push(
-        <span
-          key={key++}
-          className="font-mono text-[13px] px-1 py-0.5 rounded"
-          style={{ background: 'var(--surface-3)', color: 'var(--text-1)' }}
-        >
-          {cleanMathNotation(token.slice(1, -1).trim())}
-        </span>
-      );
-    } else if (token.startsWith('**') && token.endsWith('**')) {
-      parts.push(
-        <strong key={key++} className="font-bold" style={{ color: 'var(--text-1)' }}>
-          {token.slice(2, -2)}
-        </strong>
-      );
-    } else if (token.startsWith('*') && token.endsWith('*')) {
-      parts.push(<em key={key++}>{token.slice(1, -1)}</em>);
-    } else if (token.startsWith('`') && token.endsWith('`')) {
-      parts.push(
-        <code
-          key={key++}
-          className="font-mono text-xs px-1.5 py-0.5 rounded"
-          style={{ background: 'var(--surface-3)' }}
-        >
-          {token.slice(1, -1)}
-        </code>
-      );
-    }
-    lastIndex = tokenRegex.lastIndex;
-  }
-
-  if (lastIndex < text.length) {
-    parts.push(text.slice(lastIndex));
-  }
-  return parts;
-}
-
-function FormattedTutorText({ content }: { content: string }) {
-  const lines = content.split('\n');
-  return (
-    <div className="space-y-1.5">
-      {lines.map((rawLine, idx) => {
-        const line = rawLine.trim();
-        if (!line) return <div key={idx} className="h-1" />;
-        if (/^(-{3,}|\*{3,})$/.test(line)) {
-          return <hr key={idx} className="my-2 border-t" style={{ borderColor: 'var(--border-default)' }} />;
-        }
-        const hMatch = line.match(/^#{1,3}\s+(.+)$/);
-        if (hMatch) {
-          return (
-            <h4 key={idx} className="text-sm font-bold pt-1" style={{ color: 'var(--accent)' }}>
-              {renderInlineTokens(hMatch[1])}
-            </h4>
-          );
-        }
-        const bulletMatch = line.match(/^[-*]\s+(.+)$/);
-        if (bulletMatch) {
-          return (
-            <div key={idx} className="flex gap-2 pl-1">
-              <span style={{ color: 'var(--accent)' }}>•</span>
-              <span className="flex-1">{renderInlineTokens(bulletMatch[1])}</span>
-            </div>
-          );
-        }
-        const numMatch = line.match(/^(\d+\.)\s+(.+)$/);
-        if (numMatch) {
-          return (
-            <div key={idx} className="flex gap-2 pl-1">
-              <span className="font-bold shrink-0" style={{ color: 'var(--accent)' }}>{numMatch[1]}</span>
-              <span className="flex-1">{renderInlineTokens(numMatch[2])}</span>
-            </div>
-          );
-        }
-        return <p key={idx}>{renderInlineTokens(rawLine)}</p>;
-      })}
-    </div>
-  );
-}
 
 export default function AiTutor({ initialInteractionMode = 'chat', setCurrentPage }: AiTutorProps) {
   const {
@@ -197,8 +60,9 @@ export default function AiTutor({ initialInteractionMode = 'chat', setCurrentPag
   const { wallet, costs, applyCreditBalance, refreshWallet, setBillingModalOpen } = useCreditsStore();
 
   const [interactionMode, setInteractionMode] = useState<'chat' | 'voice'>(initialInteractionMode);
-  const [academicMessages, setAcademicMessages] = useState<Message[]>([]);
-  const [counselorMessages, setCounselorMessages] = useState<Message[]>([]);
+  const [academicMessages, setAcademicMessages] = useState<TutorMessageData[]>([]);
+  const [counselorMessages, setCounselorMessages] = useState<TutorMessageData[]>([]);
+  const [latestNewAiId, setLatestNewAiId] = useState<string | null>(null);
   const [input, setInput] = useState('');
   const [isTyping, setIsTyping] = useState(false);
   const [mode, setMode] = useState<AiMode>('academic');
@@ -206,16 +70,18 @@ export default function AiTutor({ initialInteractionMode = 'chat', setCurrentPag
   const [ratedMessages, setRatedMessages] = useState<Record<string, string>>({});
   const [savedVaultIds, setSavedVaultIds] = useState<Record<string, boolean>>({});
   const [memoryEnabled, setMemoryEnabled] = useState(true);
+  const [vaultPopoverOpen, setVaultPopoverOpen] = useState(false);
   const [attachedImage, setAttachedImage] = useState<PreparedChatImage | null>(null);
   const [dragOver, setDragOver] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const cameraInputRef = useRef<HTMLInputElement>(null);
+  const composerDockRef = useRef<HTMLDivElement>(null);
+  const messagesEndRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     setInteractionMode(initialInteractionMode);
   }, [initialInteractionMode]);
-  const messagesEndRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (user && !wallet) {
@@ -223,8 +89,26 @@ export default function AiTutor({ initialInteractionMode = 'chat', setCurrentPag
     }
   }, [user, wallet, refreshWallet]);
 
+  // Close Vault/Memory popover cleanly on outside click or Escape
+  useEffect(() => {
+    if (!vaultPopoverOpen) return;
+    const onPointerDown = (e: MouseEvent) => {
+      if (composerDockRef.current && !composerDockRef.current.contains(e.target as Node)) {
+        setVaultPopoverOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setVaultPopoverOpen(false);
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [vaultPopoverOpen]);
+
   const messages = mode === 'academic' ? academicMessages : counselorMessages;
-  const setMessages = mode === 'academic' ? setAcademicMessages : setCounselorMessages;
 
   useEffect(() => {
     if (user) {
@@ -292,7 +176,7 @@ export default function AiTutor({ initialInteractionMode = 'chat', setCurrentPag
       if (!clean && !hasImg) return;
 
       const effectivePrompt = clean || 'Please solve and explain this uploaded question step-by-step.';
-      const userMsg: Message = {
+      const userMsg: TutorMessageData = {
         id: String(Date.now()),
         role: 'user',
         content: effectivePrompt,
@@ -335,11 +219,13 @@ export default function AiTutor({ initialInteractionMode = 'chat', setCurrentPag
           if (response.status === 402) {
             setBillingModalOpen(true);
           }
-          const errAiMsg: Message = {
-            id: String(Date.now() + 1),
+          const errId = String(Date.now() + 1);
+          const errAiMsg: TutorMessageData = {
+            id: errId,
             role: 'ai',
             content: data?.error || 'Session expired or rate limit reached. Please try again in a moment.',
           };
+          setLatestNewAiId(errId);
           if (targetMode === 'academic') {
             setAcademicMessages((prev) => [...prev, errAiMsg]);
           } else {
@@ -349,12 +235,14 @@ export default function AiTutor({ initialInteractionMode = 'chat', setCurrentPag
         }
 
         if (data.message) {
-          const aiResponse: Message = {
-            id: String(Date.now() + 1),
+          const aiId = String(Date.now() + 1);
+          const aiResponse: TutorMessageData = {
+            id: aiId,
             role: 'ai',
             content: data.message.content,
             sourcePrompt: effectivePrompt,
           };
+          setLatestNewAiId(aiId);
           if (targetMode === 'academic') {
             setAcademicMessages((prev) => [...prev, aiResponse]);
           } else {
@@ -373,11 +261,13 @@ export default function AiTutor({ initialInteractionMode = 'chat', setCurrentPag
           }
         }
       } catch {
-        const fallbackMsg: Message = {
-          id: String(Date.now() + 1),
+        const fbId = String(Date.now() + 1);
+        const fallbackMsg: TutorMessageData = {
+          id: fbId,
           role: 'ai',
           content: 'Unable to reach the tutor right now. Please check your connection and try again.',
         };
+        setLatestNewAiId(fbId);
         if (targetMode === 'academic') {
           setAcademicMessages((prev) => [...prev, fallbackMsg]);
         } else {
@@ -387,7 +277,7 @@ export default function AiTutor({ initialInteractionMode = 'chat', setCurrentPag
         setIsTyping(false);
       }
     },
-    [academicMessages, counselorMessages, user, memoryEnabled, studentMemory, applyCreditBalance, setBillingModalOpen]
+    [academicMessages, counselorMessages, user, memoryEnabled, studentMemory, applyCreditBalance, setBillingModalOpen],
   );
 
   // Auto-explain handoff from Mistake Vault -> Nova Chat
@@ -399,7 +289,7 @@ export default function AiTutor({ initialInteractionMode = 'chat', setCurrentPag
     setMode('academic');
     setActiveMistake(draft);
     const prompt = `Explain this ${draft.subject} (${draft.chapter}) mistake step by step:\n"${draft.question_text}"`;
-    sendPrompt(prompt, draft, 'academic');
+    void sendPrompt(prompt, draft, 'academic');
   }, [tutorMistakeDraft, openTutorWithMistake, sendPrompt]);
 
   useEffect(() => {
@@ -412,10 +302,11 @@ export default function AiTutor({ initialInteractionMode = 'chat', setCurrentPag
     const imgToSend = attachedImage;
     setInput('');
     setAttachedImage(null);
+    setVaultPopoverOpen(false);
     await sendPrompt(text, activeMistake, mode, imgToSend);
   };
 
-  const handleSaveToMistakeVault = async (msg: Message) => {
+  const handleSaveToMistakeVault = async (msg: TutorMessageData) => {
     if (!user || savedVaultIds[msg.id]) return;
     const draft = extractMistakeDraftFromReply({
       questionPrompt: msg.sourcePrompt || 'Solved with Nova Chat',
@@ -430,32 +321,12 @@ export default function AiTutor({ initialInteractionMode = 'chat', setCurrentPag
   const handlePickMistake = (m: MistakeLog) => {
     setMode('academic');
     setActiveMistake(m);
+    setVaultPopoverOpen(false);
     const prompt = `Walk me through this mistake from my Vault (${m.subject} · ${m.chapter}): "${m.question_text}"`;
-    sendPrompt(prompt, m, 'academic');
+    void sendPrompt(prompt, m, 'academic');
   };
 
-  const academicSuggestions = useMemo(() => {
-    const firstWeak = studentMemory.weakTopics[0];
-    const smartFirst = firstWeak
-      ? `Drill my ${firstWeak.subject} (${firstWeak.chapter}) weak spot`
-      : "Break down Newton's Third Law without textbook fluff";
-    return [
-      smartFirst,
-      'Roast my understanding of SN1 vs SN2 until it sticks',
-      'Give me the fastest trick for rolling motion problems',
-    ];
-  }, [studentMemory.weakTopics]);
-
-  const counselorSuggestions = [
-    "Syllabus feels massive right now and I'm panicking ngl",
-    'Wasted two days scrolling — help me reset without guilt',
-    'Give me a 15-min zero-friction comeback plan tonight',
-  ];
-
-  const handleRateMessage = async (
-    msg: Message,
-    rating: 'up' | 'down' | 'inaccurate',
-  ) => {
+  const handleRateMessage = async (msg: TutorMessageData, rating: 'up' | 'down' | 'inaccurate') => {
     setRatedMessages((prev) => ({ ...prev, [msg.id]: rating }));
     try {
       const headers = await getAuthedJsonHeaders();
@@ -478,582 +349,565 @@ export default function AiTutor({ initialInteractionMode = 'chat', setCurrentPag
     } catch {}
   };
 
-  const currentSuggestions = mode === 'academic' ? academicSuggestions : counselorSuggestions;
   const isCounselor = mode === 'counselor';
   const isVoice = interactionMode === 'voice';
   const replyCost = costs[isCounselor ? 'chat_counselor' : 'chat_tutor']?.credits ?? 2;
 
+  if (isVoice) {
+    return (
+      <NovaLiveVoice
+        embedded
+        setCurrentPage={setCurrentPage}
+        onBackToChat={() => setInteractionMode('chat')}
+      />
+    );
+  }
+
   return (
-    <div
-      className={
-        isVoice
-          ? 'page-shell space-y-6'
-          : 'page-shell h-[100dvh] flex flex-col !pb-24 sm:!pb-28'
-      }
-    >
-      {/* Unified Nova Header */}
-      <header className="card px-4 py-3.5 sm:px-5 mb-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-        <div className="flex items-center gap-3.5">
-          {isCounselor && !isVoice ? (
-            <div
-              className="w-11 h-11 rounded-2xl flex items-center justify-center text-white shrink-0 shadow-sm"
-              style={{ background: 'var(--color-success)' }}
-            >
-              <Heart size={19} />
-            </div>
-          ) : (
-            <div className="relative shrink-0">
-              <div
-                className="w-11 h-11 rounded-2xl overflow-hidden border shadow-sm"
-                style={{ background: '#13161E', borderColor: 'var(--border-strong)' }}
-              >
-                <img
-                  src="/logo.png"
-                  alt="Nova AI"
-                  className="w-full h-full object-cover"
-                />
-              </div>
-              <span
-                className="absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full border-2 flex items-center justify-center"
-                style={{
-                  background: 'var(--color-success)',
-                  borderColor: 'var(--surface-2)',
-                  color: '#ffffff',
-                }}
-              >
-                {isVoice && <Mic size={8} strokeWidth={2.8} />}
-              </span>
-            </div>
-          )}
-          <div>
-            <div className="flex items-center gap-2">
-              <h1 className="font-display text-xl sm:text-2xl font-bold" style={{ color: 'var(--text-1)' }}>
-                {isVoice ? 'Nova · Live Voice' : isCounselor ? 'Nova · Real Talk' : 'Nova'}
-              </h1>
-              <span
-                className="text-[10px] font-bold uppercase tracking-widest px-2 py-0.5 rounded-full border"
-                style={{ background: 'var(--surface-1)', borderColor: 'var(--border-default)', color: 'var(--accent)' }}
-              >
-                Study Bestie
-              </span>
-            </div>
-            <p className="text-xs sm:text-sm mt-0.5" style={{ color: 'var(--text-2)' }}>
-              {isVoice
-                ? 'Talk naturally in English, Hindi, or Hinglish — interrupt anytime.'
-                : isCounselor
-                ? 'Late-night real talk for stress, backlog panic, and burnout.'
-                : 'Snap doubts, drill Mistake Vault traps, or hop on Live Voice.'}
-            </p>
-          </div>
+    <div className="page-shell h-[100dvh] flex flex-col !pt-3 sm:!pt-4 !pb-20 sm:!pb-6">
+      {/* Ultra-Clean Single-Row Top Bar */}
+      <header
+        className="flex items-center justify-between gap-2 pb-3 mb-2 border-b shrink-0"
+        style={{ borderColor: 'var(--border-subtle)' }}
+      >
+        <div className="flex items-center gap-2.5 min-w-0">
+          <NovaCrest
+            size="sm"
+            state={isTyping ? 'thinking' : 'idle'}
+            tone={isCounselor ? 'counselor' : 'accent'}
+          />
+          <span className="font-display text-base font-bold tracking-tight" style={{ color: 'var(--text-1)' }}>
+            Nova
+          </span>
+          <span
+            className="w-2 h-2 rounded-full shrink-0"
+            style={{ background: isCounselor ? 'var(--color-success)' : '#10b981' }}
+          />
         </div>
 
-        {/* Mode Switcher (Chat vs Live Voice) + Chat Persona + Credits */}
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
+        {/* Centered Study / Real Talk Switch */}
+        <div
+          className="flex items-center p-0.5 rounded-full border shrink-0"
+          style={{ background: 'var(--surface-2)', borderColor: 'var(--border-default)' }}
+        >
+          <button
+            type="button"
+            onClick={() => setMode('academic')}
+            className="relative px-3 py-1 rounded-full text-xs font-bold transition-colors inline-flex items-center gap-1.5"
+            style={{ color: !isCounselor ? '#ffffff' : 'var(--text-2)' }}
+          >
+            {!isCounselor && (
+              <motion.span
+                layoutId="nova-mode-pill"
+                className="absolute inset-0 rounded-full"
+                style={{ background: '#13161E' }}
+                transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+              />
+            )}
+            <BookOpen size={12} className="relative z-10" />
+            <span className="relative z-10">Study</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setMode('counselor')}
+            className="relative px-3 py-1 rounded-full text-xs font-bold transition-colors inline-flex items-center gap-1.5"
+            style={{ color: isCounselor ? '#ffffff' : 'var(--text-2)' }}
+          >
+            {isCounselor && (
+              <motion.span
+                layoutId="nova-mode-pill"
+                className="absolute inset-0 rounded-full"
+                style={{ background: 'var(--color-success)' }}
+                transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+              />
+            )}
+            <Heart size={12} className="relative z-10" />
+            <span className="relative z-10">Real Talk</span>
+          </button>
+        </div>
+
+        {/* Right: Credits + Voice Orb Launch */}
+        <div className="flex items-center gap-2 shrink-0">
           <button
             type="button"
             onClick={() => setBillingModalOpen(true)}
-            className="font-mono-stat inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-[11px] font-bold transition-colors hover:border-[var(--accent)]"
+            className="font-mono-stat inline-flex items-center gap-1 px-2.5 py-1 rounded-full border text-[11px] font-bold transition-colors hover:border-[var(--accent)]"
             style={{ background: 'var(--surface-1)', borderColor: 'var(--border-default)', color: 'var(--text-2)' }}
-            title="View plans & upgrade Flow Credits"
+            title={`~${replyCost} FC per reply — click for plans`}
           >
-            <Coins size={13} style={{ color: 'var(--color-warning)' }} />
-            {wallet?.creditsRemaining ?? 60} FC{!isVoice ? ` · ~${replyCost} FC/msg` : ''}
+            <Coins size={12} style={{ color: 'var(--color-warning)' }} />
+            <span>{wallet?.creditsRemaining ?? 60} FC</span>
           </button>
-
-          {/* Primary Chat / Live Voice Switch */}
-          <div
-            className="flex items-center p-1 rounded-xl border w-fit shrink-0"
-            style={{ background: 'var(--surface-2)', borderColor: 'var(--border-default)' }}
+          <button
+            type="button"
+            onClick={() => setInteractionMode('voice')}
+            className="w-8 h-8 rounded-full flex items-center justify-center text-white shadow-sm transition-transform hover:scale-105"
+            style={{ background: 'var(--accent-grad)' }}
+            title="Switch to Nova Live Voice Orb"
+            aria-label="Open Nova Live Voice"
           >
-            <button
-              type="button"
-              onClick={() => setInteractionMode('chat')}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors"
-              style={{
-                background: !isVoice ? 'var(--text-1)' : 'transparent',
-                color: !isVoice ? 'var(--surface-0)' : 'var(--text-2)',
-              }}
-            >
-              <MessageSquare size={13} /> Chat
-            </button>
-            <button
-              type="button"
-              onClick={() => setInteractionMode('voice')}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors"
-              style={{
-                background: isVoice ? 'var(--accent)' : 'transparent',
-                color: isVoice ? '#ffffff' : 'var(--text-2)',
-              }}
-            >
-              <Mic size={13} /> Live Voice
-            </button>
-          </div>
-
-          {!isVoice && (
-            <div
-              className="flex items-center p-1 rounded-xl border w-fit shrink-0"
-              style={{ background: 'var(--surface-2)', borderColor: 'var(--border-default)' }}
-            >
-              <button
-                type="button"
-                onClick={() => setMode('academic')}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors"
-                style={{
-                  background: !isCounselor ? 'var(--accent)' : 'transparent',
-                  color: !isCounselor ? '#ffffff' : 'var(--text-2)',
-                }}
-              >
-                <BookOpen size={13} /> Study Mode
-              </button>
-              <button
-                type="button"
-                onClick={() => setMode('counselor')}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors"
-                style={{
-                  background: isCounselor ? 'var(--color-success)' : 'transparent',
-                  color: isCounselor ? '#ffffff' : 'var(--text-2)',
-                }}
-              >
-                <Heart size={13} /> Real Talk
-              </button>
-            </div>
-          )}
+            <Mic size={14} />
+          </button>
         </div>
       </header>
 
-      {isVoice ? (
-        <NovaLiveVoice embedded setCurrentPage={setCurrentPage} />
-      ) : (
-        <>
-
-      {/* Memory-Aware Context Pill */}
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <button
-          type="button"
-          onClick={() => setMemoryEnabled((v) => !v)}
-          className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full border text-[11px] font-semibold transition-colors"
-          style={{
-            background: memoryEnabled ? 'var(--accent-subtle)' : 'var(--surface-2)',
-            borderColor: memoryEnabled ? 'var(--accent)' : 'var(--border-default)',
-            color: memoryEnabled ? 'var(--accent)' : 'var(--text-3)',
-          }}
-          title="When ON, Nova tailors explanations to your exam goal, recent study rhythm, and Mistake Vault weak spots"
-        >
-          <Brain size={12} />
-          <span>
-            {memoryEnabled
-              ? `Memory ON · ${studentMemory.exam}${
-                  studentMemory.dueCount > 0 ? ` · ${studentMemory.dueCount} Vault due` : ''
-                }${studentMemory.weeklyMinutes > 0 ? ` · ${Math.round(studentMemory.weeklyMinutes / 60 * 10) / 10}h/7d` : ''}`
-              : 'Memory OFF · Fresh session'}
-          </span>
-        </button>
-        <span className="text-[11px] hidden sm:inline" style={{ color: 'var(--text-3)' }}>
-          Snap, upload, or paste (Ctrl+V) any question photo below
-        </span>
-      </div>
-
-      {/* Mistake Vault Picker Bar (Academic Mode) */}
-      {!isCounselor && mistakes.length > 0 && (
-        <div
-          className="mb-4 p-3 rounded-2xl border space-y-2"
-          style={{ background: 'var(--surface-2)', borderColor: 'var(--border-default)' }}
-        >
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-[11px] font-bold uppercase tracking-wider flex items-center gap-1.5" style={{ color: 'var(--accent)' }}>
-              <BookMarked size={13} /> Explain a Mistake from Your Vault
-            </span>
-            {activeMistake && (
-              <button
-                onClick={() => setActiveMistake(null)}
-                className="text-[11px] font-semibold inline-flex items-center gap-1"
-                style={{ color: 'var(--text-3)' }}
-              >
-                <X size={12} /> Clear context
-              </button>
-            )}
-          </div>
-          <div className="flex gap-2 overflow-x-auto no-scrollbar pb-0.5">
-            {mistakes.slice(0, 6).map((m) => {
-              const selected = activeMistake?.id === m.id;
-              return (
-                <button
-                  key={m.id}
-                  onClick={() => handlePickMistake(m)}
-                  disabled={isTyping}
-                  className="px-3 py-1.5 rounded-xl border text-xs font-medium shrink-0 max-w-[240px] truncate transition-colors"
-                  style={{
-                    background: selected ? 'var(--accent-subtle)' : 'var(--surface-3)',
-                    borderColor: selected ? 'var(--accent)' : 'var(--border-default)',
-                    color: selected ? 'var(--accent)' : 'var(--text-1)',
-                  }}
-                  title={m.question_text}
-                >
-                  {m.subject}: {m.chapter || m.question_text.slice(0, 26)}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      )}
-
-      {/* Chat Area */}
-      <div className="flex-1 overflow-y-auto mb-4 pr-1 space-y-4 custom-scrollbar">
+      {/* Main Breathing Chat Canvas (85%+ height) */}
+      <div className="flex-1 overflow-y-auto custom-scrollbar px-1 sm:px-4 py-3">
         {messages.length === 0 ? (
-          <div className="h-full flex flex-col items-center justify-center text-center px-4 py-8">
-            {isCounselor ? (
-              <div
-                className="w-14 h-14 rounded-2xl mb-4 flex items-center justify-center shadow-sm border"
-                style={{
-                  background: 'rgba(16, 185, 129, 0.12)',
-                  borderColor: 'rgba(16, 185, 129, 0.28)',
-                  color: 'var(--color-success)',
-                }}
-              >
-                <Heart size={22} />
-              </div>
-            ) : (
-              <div
-                className="w-14 h-14 rounded-2xl mb-4 overflow-hidden border shadow-md"
-                style={{ background: '#13161E', borderColor: 'var(--border-strong)' }}
-              >
-                <img src="/logo.png" alt="Nova AI" className="w-full h-full object-cover" />
-              </div>
-            )}
-            <h2 className="font-display text-2xl font-bold mb-1.5" style={{ color: 'var(--text-1)' }}>
-              {isCounselor ? "Brain feeling fried? Let's talk it out." : "What's tripping you up?"}
-            </h2>
-            <p className="text-xs sm:text-sm mb-6 max-w-md" style={{ color: 'var(--text-2)' }}>
-              {isCounselor
-                ? 'Stress, backlog panic, or low motivation — zero judgment, zero preachy lectures.'
-                : 'Snap a messy page, paste a PYQ screenshot, or tap Talk Live to vibe-check a concept.'}
-            </p>
-
-            <div className="flex flex-col gap-2.5 w-full max-w-md">
-              {currentSuggestions.map((suggestion, i) => (
-                <button
-                  key={i}
-                  onClick={() => setInput(suggestion)}
-                  className="card-hover p-3.5 rounded-2xl text-xs sm:text-sm text-left font-medium flex items-center justify-between gap-2 group"
-                  style={{ color: 'var(--text-1)' }}
-                >
-                  <span>{suggestion}</span>
-                  <span className="opacity-40 group-hover:opacity-100 transition-opacity" style={{ color: 'var(--accent)' }}>→</span>
-                </button>
-              ))}
-            </div>
-          </div>
-        ) : (
-          messages.map((msg) => (
+          <div className="h-full flex flex-col items-center justify-center text-center px-3 py-6 max-w-lg mx-auto">
             <motion.div
-              key={msg.id}
+              initial={{ opacity: 0, scale: 0.9 }}
+              animate={{ opacity: 1, scale: 1 }}
+              transition={{ type: 'spring', stiffness: 320, damping: 24 }}
+              className="mb-5"
+            >
+              <NovaCrest size="lg" state="idle" tone={isCounselor ? 'counselor' : 'accent'} />
+            </motion.div>
+
+            <motion.h1
               initial={{ opacity: 0, y: 8 }}
               animate={{ opacity: 1, y: 0 }}
-              className={`flex gap-3 ${msg.role === 'user' ? 'flex-row-reverse' : ''}`}
+              transition={{ delay: 0.05 }}
+              className="font-display text-2xl sm:text-3xl font-bold tracking-tight"
+              style={{ color: 'var(--text-1)' }}
             >
-              {msg.role === 'user' ? (
-                <div
-                  className="w-8 h-8 rounded-xl flex items-center justify-center shrink-0 text-white"
-                  style={{ background: 'var(--text-2)' }}
-                >
-                  <User size={15} />
-                </div>
-              ) : isCounselor ? (
-                <div
-                  className="w-8 h-8 rounded-xl flex items-center justify-center shrink-0 text-white"
-                  style={{ background: 'var(--color-success)' }}
-                >
-                  <Heart size={15} />
-                </div>
-              ) : (
-                <div
-                  className="w-8 h-8 rounded-xl overflow-hidden shrink-0 border shadow-sm"
-                  style={{ background: '#13161E', borderColor: 'var(--border-strong)' }}
-                >
-                  <img src="/logo.png" alt="Nova" className="w-full h-full object-cover" />
-                </div>
-              )}
-              <div
-                className="max-w-[82%] rounded-2xl p-3.5 sm:p-4 text-sm leading-relaxed border"
-                style={{
-                  background: msg.role === 'user' ? 'var(--accent)' : 'var(--surface-2)',
-                  borderColor: msg.role === 'user' ? 'var(--accent)' : 'var(--border-default)',
-                  color: msg.role === 'user' ? '#ffffff' : 'var(--text-1)',
-                }}
-              >
-                {msg.role === 'ai' ? (
-                  <>
-                    <FormattedTutorText content={msg.content} />
-                    <div className="mt-2.5 pt-2 border-t flex flex-wrap items-center justify-between gap-2 text-[11px]" style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-3)' }}>
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <span>Vibe check:</span>
-                        <button
-                          type="button"
-                          onClick={() => void handleRateMessage(msg, 'up')}
-                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border"
-                          style={{
-                            borderColor: ratedMessages[msg.id] === 'up' ? 'var(--color-success)' : 'var(--border-default)',
-                            color: ratedMessages[msg.id] === 'up' ? 'var(--color-success)' : 'var(--text-2)',
-                          }}
-                        >
-                          <ThumbsUp size={11} /> Clean
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => void handleRateMessage(msg, 'down')}
-                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border"
-                          style={{
-                            borderColor: ratedMessages[msg.id] === 'down' ? 'var(--color-warning)' : 'var(--border-default)',
-                            color: ratedMessages[msg.id] === 'down' ? 'var(--color-warning)' : 'var(--text-2)',
-                          }}
-                        >
-                          <ThumbsDown size={11} /> Kinda mid
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => void handleRateMessage(msg, 'inaccurate')}
-                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border"
-                          style={{
-                            borderColor: ratedMessages[msg.id] === 'inaccurate' ? 'var(--color-danger)' : 'var(--border-default)',
-                            color: ratedMessages[msg.id] === 'inaccurate' ? 'var(--color-danger)' : 'var(--text-2)',
-                          }}
-                        >
-                          <AlertTriangle size={11} /> Off track
-                        </button>
-                      </div>
+              {isCounselor ? 'Breathe. Talk.' : 'Drop a doubt.'}
+            </motion.h1>
 
-                      {!isCounselor && user && (
-                        <button
-                          type="button"
-                          onClick={() => void handleSaveToMistakeVault(msg)}
-                          disabled={Boolean(savedVaultIds[msg.id])}
-                          className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg border font-semibold transition-colors"
-                          style={{
-                            background: savedVaultIds[msg.id] ? 'rgba(5,150,105,0.12)' : 'var(--surface-3)',
-                            borderColor: savedVaultIds[msg.id] ? 'var(--color-success)' : 'var(--border-default)',
-                            color: savedVaultIds[msg.id] ? 'var(--color-success)' : 'var(--accent)',
-                          }}
-                        >
-                          {savedVaultIds[msg.id] ? <Check size={11} /> : <BookMarked size={11} />}
-                          <span>{savedVaultIds[msg.id] ? 'Saved to Vault' : 'Save to Vault'}</span>
-                        </button>
-                      )}
+            <motion.p
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: 0.1 }}
+              className="text-xs mt-1.5 mb-7"
+              style={{ color: 'var(--text-3)' }}
+            >
+              {isCounselor
+                ? 'Private & judgment-free · Voice or text'
+                : memoryEnabled
+                ? `Memory ON · ${studentMemory.exam}${
+                    studentMemory.dueCount > 0 ? ` · ${studentMemory.dueCount} Vault due` : ''
+                  }`
+                : 'Memory OFF · Fresh session'}
+            </motion.p>
+
+            {/* 3 Kinetic Icon-First Tiles */}
+            <motion.div
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: 0.14 }}
+              className="grid grid-cols-3 gap-2.5 sm:gap-3 w-full"
+            >
+              {isCounselor ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void sendPrompt("Syllabus feels overwhelming right now — help me clear my head", null, 'counselor')
+                    }
+                    className="card-hover p-3.5 sm:p-4 rounded-2xl text-left flex flex-col justify-between gap-3"
+                  >
+                    <Waves size={18} style={{ color: 'var(--color-success)' }} />
+                    <div>
+                      <div className="text-xs font-bold" style={{ color: 'var(--text-1)' }}>Unwind</div>
+                      <div className="text-[11px]" style={{ color: 'var(--text-3)' }}>Slow down</div>
                     </div>
-                  </>
-                ) : (
-                  <div className="space-y-2">
-                    {msg.imagePreviewUrl && (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img
-                        src={msg.imagePreviewUrl}
-                        alt="Uploaded study question"
-                        className="max-h-56 w-auto rounded-xl object-contain border border-white/25 bg-black/20"
-                      />
-                    )}
-                    <span className="block whitespace-pre-wrap">{msg.content}</span>
-                  </div>
-                )}
-              </div>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void sendPrompt('Give me a 15-min zero-friction comeback plan tonight', null, 'counselor')
+                    }
+                    className="card-hover p-3.5 sm:p-4 rounded-2xl text-left flex flex-col justify-between gap-3"
+                  >
+                    <Target size={18} style={{ color: 'var(--accent)' }} />
+                    <div>
+                      <div className="text-xs font-bold" style={{ color: 'var(--text-1)' }}>Reset Plan</div>
+                      <div className="text-[11px]" style={{ color: 'var(--text-3)' }}>1 tiny win</div>
+                    </div>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setInteractionMode('voice')}
+                    className="card-hover p-3.5 sm:p-4 rounded-2xl text-left flex flex-col justify-between gap-3"
+                  >
+                    <Mic size={18} style={{ color: 'var(--accent)' }} />
+                    <div>
+                      <div className="text-xs font-bold" style={{ color: 'var(--text-1)' }}>Vent Live</div>
+                      <div className="text-[11px]" style={{ color: 'var(--text-3)' }}>Voice call</div>
+                    </div>
+                  </button>
+                </>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    className="card-hover p-3.5 sm:p-4 rounded-2xl text-left flex flex-col justify-between gap-3"
+                  >
+                    <Camera size={18} style={{ color: 'var(--accent)' }} />
+                    <div>
+                      <div className="text-xs font-bold" style={{ color: 'var(--text-1)' }}>Snap Doubt</div>
+                      <div className="text-[11px]" style={{ color: 'var(--text-3)' }}>Photo / Ctrl+V</div>
+                    </div>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (mistakes.length > 0) handlePickMistake(mistakes[0]);
+                      else setInput('Give me the sharpest trick for rolling motion problems');
+                    }}
+                    className="card-hover p-3.5 sm:p-4 rounded-2xl text-left flex flex-col justify-between gap-3"
+                  >
+                    <Zap size={18} style={{ color: 'var(--color-warning)' }} />
+                    <div>
+                      <div className="text-xs font-bold" style={{ color: 'var(--text-1)' }}>
+                        {mistakes.length > 0 ? 'Vault Drill' : 'Trap Drill'}
+                      </div>
+                      <div className="text-[11px]" style={{ color: 'var(--text-3)' }}>
+                        {mistakes.length > 0 ? `${studentMemory.dueCount || mistakes.length} saved` : 'High-yield'}
+                      </div>
+                    </div>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setInteractionMode('voice')}
+                    className="card-hover p-3.5 sm:p-4 rounded-2xl text-left flex flex-col justify-between gap-3"
+                  >
+                    <Mic size={18} style={{ color: 'var(--accent)' }} />
+                    <div>
+                      <div className="text-xs font-bold" style={{ color: 'var(--text-1)' }}>Voice Viva</div>
+                      <div className="text-[11px]" style={{ color: 'var(--text-3)' }}>Speak live</div>
+                    </div>
+                  </button>
+                </>
+              )}
             </motion.div>
-          ))
-        )}
+          </div>
+        ) : (
+          <div className="max-w-2xl mx-auto space-y-6 pb-4">
+            {messages.map((msg, idx) => (
+              <NovaTutorMessage
+                key={msg.id}
+                message={msg}
+                isCounselor={isCounselor}
+                isLatest={idx === messages.length - 1 && msg.role === 'ai'}
+                isNew={msg.id === latestNewAiId}
+                canSaveVault={!isCounselor && Boolean(user)}
+                savedToVault={Boolean(savedVaultIds[msg.id])}
+                ratedValue={ratedMessages[msg.id]}
+                onRate={(r) => void handleRateMessage(msg, r)}
+                onSaveVault={() => void handleSaveToMistakeVault(msg)}
+                onQuickFollowUp={(followPrompt) => void sendPrompt(followPrompt, activeMistake, mode)}
+              />
+            ))}
 
-        {isTyping && (
-          <div className="flex gap-3">
-            {isCounselor ? (
-              <div
-                className="w-8 h-8 rounded-xl flex items-center justify-center shrink-0 text-white"
-                style={{ background: 'var(--color-success)' }}
-              >
-                <Heart size={15} />
-              </div>
-            ) : (
-              <div
-                className="w-8 h-8 rounded-xl overflow-hidden shrink-0 border shadow-sm"
-                style={{ background: '#13161E', borderColor: 'var(--border-strong)' }}
-              >
-                <img src="/logo.png" alt="Nova" className="w-full h-full object-cover" />
+            {isTyping && (
+              <div className="flex gap-3.5 items-center pt-1">
+                <NovaCrest size="sm" state="thinking" tone={isCounselor ? 'counselor' : 'accent'} />
+                <div className="flex items-center gap-1.5 text-xs font-medium" style={{ color: 'var(--text-3)' }}>
+                  <Sparkles size={12} className="animate-pulse" style={{ color: 'var(--accent)' }} />
+                  <span>Thinking through it...</span>
+                </div>
               </div>
             )}
-            <div
-              className="rounded-2xl p-4 flex gap-1.5 items-center border"
-              style={{ background: 'var(--surface-2)', borderColor: 'var(--border-default)' }}
-            >
-              <div className="w-2 h-2 rounded-full animate-bounce" style={{ background: 'var(--text-3)', animationDelay: '0ms' }} />
-              <div className="w-2 h-2 rounded-full animate-bounce" style={{ background: 'var(--text-3)', animationDelay: '150ms' }} />
-              <div className="w-2 h-2 rounded-full animate-bounce" style={{ background: 'var(--text-3)', animationDelay: '300ms' }} />
-            </div>
+            <div ref={messagesEndRef} />
           </div>
         )}
-        <div ref={messagesEndRef} />
       </div>
 
-      {/* Snap & Solve Image Preview */}
-      {attachedImage && (
-        <div
-          className="mb-2 p-2.5 rounded-2xl border flex flex-wrap items-center justify-between gap-2.5"
-          style={{ background: 'var(--surface-2)', borderColor: 'var(--accent)' }}
-        >
-          <div className="flex items-center gap-3 min-w-0">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={attachedImage.dataUrl}
-              alt="Question preview"
-              className="w-14 h-14 rounded-xl object-cover border shrink-0"
-              style={{ borderColor: 'var(--border-default)' }}
-            />
-            <div className="min-w-0 space-y-1">
-              <div className="text-xs font-bold" style={{ color: 'var(--text-1)' }}>
-                Question Photo Ready ({attachedImage.sizeLabel})
+      {/* Floating Bottom Pill Composer + Vault Popover */}
+      <div ref={composerDockRef} className="pt-1 shrink-0">
+        <div className="max-w-2xl mx-auto relative space-y-2">
+          {/* Active Context Pill (only when a Mistake Vault item is pinned) */}
+          {!isCounselor && activeMistake && (
+            <div className="flex items-center justify-between px-1">
+              <span
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[11px] font-semibold"
+                style={{
+                  background: 'var(--accent-subtle)',
+                  borderColor: 'var(--accent)',
+                  color: 'var(--accent)',
+                }}
+              >
+                <BookMarked size={11} />
+                <span className="truncate max-w-[230px]">
+                  {activeMistake.subject}: {activeMistake.chapter || activeMistake.question_text.slice(0, 28)}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setActiveMistake(null)}
+                  className="hover:opacity-75"
+                  aria-label="Clear mistake context"
+                >
+                  <X size={11} />
+                </button>
+              </span>
+            </div>
+          )}
+
+          {/* Snap & Solve Preview */}
+          {attachedImage && (
+            <div
+              className="p-2.5 rounded-2xl border flex items-center justify-between gap-2.5"
+              style={{ background: 'var(--surface-1)', borderColor: 'var(--accent)' }}
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={attachedImage.dataUrl}
+                  alt="Question preview"
+                  className="w-12 h-12 rounded-xl object-cover border shrink-0"
+                  style={{ borderColor: 'var(--border-default)' }}
+                />
+                <div className="min-w-0 space-y-1">
+                  <div className="text-[11px] font-bold" style={{ color: 'var(--text-1)' }}>
+                    Photo Ready ({attachedImage.sizeLabel})
+                  </div>
+                  <div className="flex flex-wrap gap-1">
+                    {['Solve step-by-step', 'Find my mistake', 'Hint only'].map((quick) => (
+                      <button
+                        key={quick}
+                        type="button"
+                        onClick={() => setInput(quick)}
+                        className="px-2 py-0.5 rounded-lg border text-[10px] font-semibold transition-colors hover:border-[var(--accent)]"
+                        style={{
+                          background: 'var(--surface-2)',
+                          borderColor: 'var(--border-default)',
+                          color: 'var(--text-2)',
+                        }}
+                      >
+                        {quick}
+                      </button>
+                    ))}
+                  </div>
+                </div>
               </div>
-              <div className="flex flex-wrap gap-1.5">
-                {[
-                  'Solve step-by-step',
-                  'Find where my attempt went wrong',
-                  'Give me just a hint first',
-                ].map((quick) => (
+              <button
+                type="button"
+                onClick={() => setAttachedImage(null)}
+                className="p-1.5 rounded-lg shrink-0"
+                style={{ color: 'var(--text-3)' }}
+                aria-label="Remove attached image"
+              >
+                <X size={14} />
+              </button>
+            </div>
+          )}
+
+          {/* Upward Vault & Memory Popover */}
+          <AnimatePresence>
+            {vaultPopoverOpen && (
+              <motion.div
+                initial={{ opacity: 0, y: 10, scale: 0.97 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: 8, scale: 0.97 }}
+                transition={{ duration: 0.16 }}
+                className="absolute bottom-full left-0 mb-2.5 w-80 max-w-[calc(100vw-2rem)] p-3.5 rounded-2xl border shadow-xl space-y-3 z-30"
+                style={{ background: 'var(--surface-1)', borderColor: 'var(--border-strong)' }}
+              >
+                <div
+                  className="flex items-center justify-between gap-2 pb-2.5 border-b"
+                  style={{ borderColor: 'var(--border-subtle)' }}
+                >
+                  <div className="flex items-center gap-1.5 text-xs font-bold" style={{ color: 'var(--text-1)' }}>
+                    <Brain size={13} style={{ color: 'var(--accent)' }} />
+                    <span>Student Memory</span>
+                  </div>
                   <button
-                    key={quick}
                     type="button"
-                    onClick={() => setInput(quick)}
-                    className="px-2 py-0.5 rounded-lg border text-[11px] font-medium transition-colors"
+                    onClick={() => setMemoryEnabled((v) => !v)}
+                    className="px-2.5 py-1 rounded-full text-[11px] font-bold border transition-colors"
                     style={{
-                      background: 'var(--surface-3)',
-                      borderColor: 'var(--border-default)',
-                      color: 'var(--text-2)',
+                      background: memoryEnabled ? 'var(--accent-subtle)' : 'var(--surface-2)',
+                      borderColor: memoryEnabled ? 'var(--accent)' : 'var(--border-default)',
+                      color: memoryEnabled ? 'var(--accent)' : 'var(--text-3)',
                     }}
                   >
-                    {quick}
+                    {memoryEnabled ? `ON · ${studentMemory.exam}` : 'OFF'}
                   </button>
-                ))}
-              </div>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={() => setAttachedImage(null)}
-            className="p-1.5 rounded-lg shrink-0"
-            style={{ color: 'var(--text-3)' }}
-            aria-label="Remove attached image"
+                </div>
+
+                {!isCounselor && (
+                  <div className="space-y-1.5">
+                    <div
+                      className="text-[10px] font-bold uppercase tracking-wider flex items-center justify-between"
+                      style={{ color: 'var(--text-3)' }}
+                    >
+                      <span>Mistake Vault</span>
+                      <span>{mistakes.length} saved</span>
+                    </div>
+                    {mistakes.length === 0 ? (
+                      <p className="text-xs py-2" style={{ color: 'var(--text-3)' }}>
+                        No mistakes saved yet — save any trap from chat or Mistake Vault.
+                      </p>
+                    ) : (
+                      <div className="max-h-44 overflow-y-auto space-y-1.5 custom-scrollbar pr-0.5">
+                        {mistakes.slice(0, 6).map((m) => (
+                          <button
+                            key={m.id}
+                            type="button"
+                            onClick={() => handlePickMistake(m)}
+                            disabled={isTyping}
+                            className="w-full p-2 rounded-xl border text-left text-xs transition-colors hover:border-[var(--accent)]"
+                            style={{
+                              background: activeMistake?.id === m.id ? 'var(--accent-subtle)' : 'var(--surface-0)',
+                              borderColor: activeMistake?.id === m.id ? 'var(--accent)' : 'var(--border-default)',
+                              color: 'var(--text-1)',
+                            }}
+                          >
+                            <div className="font-bold truncate">
+                              {m.subject} · {m.chapter || 'Concept'}
+                            </div>
+                            <div className="text-[11px] truncate opacity-75">{m.question_text}</div>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </motion.div>
+            )}
+          </AnimatePresence>
+
+          {/* Hidden File & Camera Inputs */}
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/png,image/jpeg,image/webp,image/heic"
+            className="hidden"
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              if (f) void handleAttachFile(f);
+              e.target.value = '';
+            }}
+          />
+          <input
+            ref={cameraInputRef}
+            type="file"
+            accept="image/*"
+            capture="environment"
+            className="hidden"
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              if (f) void handleAttachFile(f);
+              e.target.value = '';
+            }}
+          />
+
+          {/* Floating Glass Pill Composer */}
+          <div
+            onDragOver={(e) => {
+              e.preventDefault();
+              setDragOver(true);
+            }}
+            onDragLeave={() => setDragOver(false)}
+            onDrop={(e) => {
+              e.preventDefault();
+              setDragOver(false);
+              const f = e.dataTransfer?.files?.[0];
+              if (f) void handleAttachFile(f);
+            }}
+            className="p-1.5 rounded-2xl border flex items-center gap-1.5 transition-colors focus-within:border-[var(--accent)]"
+            style={{
+              background: 'var(--surface-1)',
+              borderColor: dragOver ? 'var(--accent)' : 'var(--border-strong)',
+              boxShadow: 'var(--shadow-md)',
+            }}
           >
-            <X size={15} />
-          </button>
+            <button
+              type="button"
+              onClick={() => setVaultPopoverOpen((v) => !v)}
+              title="Memory & Mistake Vault"
+              aria-expanded={vaultPopoverOpen}
+              className="h-9 px-2.5 rounded-xl border flex items-center gap-1.5 shrink-0 text-xs font-bold transition-colors"
+              style={{
+                background: vaultPopoverOpen || activeMistake ? 'var(--accent-subtle)' : 'var(--surface-2)',
+                borderColor: vaultPopoverOpen || activeMistake ? 'var(--accent)' : 'var(--border-default)',
+                color: vaultPopoverOpen || activeMistake ? 'var(--accent)' : 'var(--text-2)',
+              }}
+            >
+              <BookMarked size={14} />
+              <span className="hidden sm:inline">Vault</span>
+              {(studentMemory.dueCount > 0 || memoryEnabled) && (
+                <span
+                  className="w-1.5 h-1.5 rounded-full"
+                  style={{ background: memoryEnabled ? 'var(--accent)' : 'var(--text-3)' }}
+                />
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => cameraInputRef.current?.click()}
+              title="Snap photo with camera"
+              aria-label="Snap photo with camera"
+              className="h-9 w-9 rounded-xl border flex items-center justify-center shrink-0 transition-colors hover:border-[var(--accent)]"
+              style={{
+                background: 'var(--surface-2)',
+                borderColor: 'var(--border-default)',
+                color: 'var(--text-2)',
+              }}
+            >
+              <Camera size={15} />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              title="Upload image (or Ctrl+V)"
+              aria-label="Upload question image"
+              className="h-9 w-9 rounded-xl border flex items-center justify-center shrink-0 transition-colors hover:border-[var(--accent)]"
+              style={{
+                background: 'var(--surface-2)',
+                borderColor: 'var(--border-default)',
+                color: 'var(--text-2)',
+              }}
+            >
+              <ImagePlus size={15} />
+            </button>
+
+            <input
+              type="text"
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              onKeyDown={(e) => e.key === 'Enter' && handleSend()}
+              placeholder={
+                attachedImage
+                  ? 'Add note or press Enter...'
+                  : activeMistake
+                  ? `Follow up on ${activeMistake.subject}...`
+                  : isCounselor
+                  ? "Share what's on your mind..."
+                  : 'Ask or paste photo...'
+              }
+              className="flex-1 bg-transparent border-none outline-none px-2 text-base sm:text-sm min-w-0"
+              style={{ color: 'var(--text-1)' }}
+            />
+
+            <button
+              type="button"
+              onClick={() => setInteractionMode('voice')}
+              title="Talk live with Nova"
+              aria-label="Switch to Live Voice"
+              className="h-9 w-9 rounded-full flex items-center justify-center text-white shrink-0 transition-transform hover:scale-105"
+              style={{ background: 'var(--accent-grad)' }}
+            >
+              <Mic size={15} />
+            </button>
+
+            <button
+              type="button"
+              onClick={handleSend}
+              disabled={(!input.trim() && !attachedImage) || isTyping}
+              className="h-9 w-9 rounded-xl flex items-center justify-center text-white shrink-0 disabled:opacity-40 transition-opacity"
+              style={{ background: '#13161E' }}
+              aria-label="Send message"
+            >
+              <ArrowUp size={16} />
+            </button>
+          </div>
         </div>
-      )}
-
-      {/* Hidden File & Camera Inputs */}
-      <input
-        ref={fileInputRef}
-        type="file"
-        accept="image/png,image/jpeg,image/webp,image/heic"
-        className="hidden"
-        onChange={(e) => {
-          const f = e.target.files?.[0];
-          if (f) void handleAttachFile(f);
-          e.target.value = '';
-        }}
-      />
-      <input
-        ref={cameraInputRef}
-        type="file"
-        accept="image/*"
-        capture="environment"
-        className="hidden"
-        onChange={(e) => {
-          const f = e.target.files?.[0];
-          if (f) void handleAttachFile(f);
-          e.target.value = '';
-        }}
-      />
-
-      {/* Input Area (supports drag-and-drop image) */}
-      <div
-        onDragOver={(e) => {
-          e.preventDefault();
-          setDragOver(true);
-        }}
-        onDragLeave={() => setDragOver(false)}
-        onDrop={(e) => {
-          e.preventDefault();
-          setDragOver(false);
-          const f = e.dataTransfer?.files?.[0];
-          if (f) void handleAttachFile(f);
-        }}
-        className="card p-2.5 rounded-2xl flex items-center gap-1.5 sm:gap-2 focus-within:border-[var(--accent)] transition-colors"
-        style={{
-          boxShadow: 'var(--card-sheen), var(--shadow-md)',
-          borderColor: dragOver ? 'var(--accent)' : undefined,
-        }}
-      >
-        <button
-          type="button"
-          onClick={() => cameraInputRef.current?.click()}
-          title="Snap photo with camera"
-          aria-label="Snap photo with camera"
-          className="h-10 w-10 rounded-xl border flex items-center justify-center shrink-0 transition-colors hover:border-[var(--accent)]"
-          style={{
-            background: 'var(--surface-3)',
-            borderColor: 'var(--border-default)',
-            color: 'var(--text-2)',
-          }}
-        >
-          <Camera size={16} />
-        </button>
-        <button
-          type="button"
-          onClick={() => fileInputRef.current?.click()}
-          title="Upload question image (or paste with Ctrl+V)"
-          aria-label="Upload question image"
-          className="h-10 w-10 rounded-xl border flex items-center justify-center shrink-0 transition-colors hover:border-[var(--accent)]"
-          style={{
-            background: 'var(--surface-3)',
-            borderColor: 'var(--border-default)',
-            color: 'var(--text-2)',
-          }}
-        >
-          <ImagePlus size={16} />
-        </button>
-        <input
-          type="text"
-          value={input}
-          onChange={(e) => setInput(e.target.value)}
-          onKeyDown={(e) => e.key === 'Enter' && handleSend()}
-          placeholder={
-            attachedImage
-              ? 'Add note (optional) or hit Send to solve...'
-              : activeMistake
-              ? `Ask follow-up on ${activeMistake.subject} (${activeMistake.chapter})...`
-              : isCounselor
-              ? "Share what's on your mind..."
-              : 'Ask Nova anything, paste a photo, or tap Talk Live...'
-          }
-          className="flex-1 bg-transparent border-none outline-none px-2.5 text-base sm:text-sm min-w-0"
-          style={{ color: 'var(--text-1)' }}
-        />
-        <button
-          type="button"
-          onClick={() => setInteractionMode('voice')}
-          title="Talk live with Nova (voice)"
-          className="h-10 px-3 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 shrink-0 transition-colors"
-          style={{
-            background: 'var(--surface-3)',
-            borderColor: 'var(--border-default)',
-            color: 'var(--accent)',
-          }}
-        >
-          <Mic size={15} />
-          <span className="hidden sm:inline">Talk Live</span>
-        </button>
-        <button
-          onClick={handleSend}
-          disabled={(!input.trim() && !attachedImage) || isTyping}
-          className="btn-primary h-10 px-4 text-xs shrink-0"
-        >
-          <Send size={15} />
-        </button>
       </div>
-        </>
-      )}
     </div>
   );
 }
