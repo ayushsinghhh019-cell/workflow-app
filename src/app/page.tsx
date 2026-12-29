@@ -597,30 +597,27 @@ export default function Home() {
       </AnimatePresence>
 
       {currentPage !== 'focus' && (
-        <>
-          <Sidebar
-            currentPage={currentPage}
-            setCurrentPage={setCurrentPage}
-            navVisibility={
-              currentPage === 'timer' && isActive
-                ? softPeekNav
-                  ? 'soft-fade'
-                  : 'hidden'
-                : 'visible'
-            }
-          />
-          <BillingModal />
-        </>
+        <Sidebar
+          currentPage={currentPage}
+          setCurrentPage={setCurrentPage}
+          navVisibility={
+            currentPage === 'timer' && isActive
+              ? softPeekNav
+                ? 'soft-fade'
+                : 'hidden'
+              : 'visible'
+          }
+        />
       )}
+      <BillingModal />
 
-      <div className="flex-1 relative z-10 transition-all duration-300 h-[100dvh] overflow-y-auto custom-scrollbar">
-        <AnimatePresence mode="wait">
+      <div className="flex-1 relative z-10 h-[100dvh] overflow-y-auto custom-scrollbar">
+        <AnimatePresence initial={false}>
           <motion.div
             key={currentPage}
-            initial={{ opacity: 0, y: 10 }}
+            initial={{ opacity: 0, y: 6 }}
             animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -10 }}
-            transition={{ duration: 0.3 }}
+            transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
             className="min-h-full flex flex-col"
           >
             {renderPage()}

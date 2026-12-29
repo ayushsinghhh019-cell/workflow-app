@@ -51,12 +51,12 @@ const fmtMinutes = (mins: number) => {
 
 const container = {
   hidden: { opacity: 0 },
-  show: { opacity: 1, transition: { staggerChildren: 0.06 } },
+  show: { opacity: 1, transition: { staggerChildren: 0.03 } },
 };
 
 const item = {
-  hidden: { opacity: 0, y: 12 },
-  show: { opacity: 1, y: 0, transition: { duration: 0.32, ease: [0.22, 1, 0.36, 1] } },
+  hidden: { opacity: 0, y: 8 },
+  show: { opacity: 1, y: 0, transition: { duration: 0.22, ease: [0.22, 1, 0.36, 1] } },
 };
 
 export default function Dashboard({ setCurrentPage }: { setCurrentPage: (p: PageId) => void }) {
@@ -120,7 +120,10 @@ export default function Dashboard({ setCurrentPage }: { setCurrentPage: (p: Page
     (async () => {
       try {
         const uid = user?.id;
-        const savedName = typeof window !== 'undefined' ? localStorage.getItem('workflow_name') : null;
+        const savedName =
+          typeof window !== 'undefined'
+            ? (uid ? localStorage.getItem(`workflow_name_${uid}`) : null) || localStorage.getItem('workflow_name')
+            : null;
         if (savedName) {
           setUserName(savedName.trim().split(' ')[0]);
         } else if (user) {
@@ -214,6 +217,32 @@ export default function Dashboard({ setCurrentPage }: { setCurrentPage: (p: Page
   };
 
   const handlePrimaryStart = () => startPresetFocus(25, nextTask?.title);
+
+  const handleToggleTodayTask = async (taskId: string) => {
+    const uid = user?.id;
+    const target = todayTasks.find((t) => t.id === taskId);
+    if (!target) return;
+    const nextCompleted = !target.completed;
+    setTodayTasks((prev) => prev.map((t) => (t.id === taskId ? { ...t, completed: nextCompleted } : t)));
+    if (typeof window !== 'undefined') {
+      try {
+        const key = uid ? `workflow_planner_tasks_${uid}` : 'workflow_planner_tasks';
+        const raw = localStorage.getItem(key) ?? localStorage.getItem('workflow_planner_tasks');
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) {
+            const updated = parsed.map((t: any) => (t.id === taskId ? { ...t, completed: nextCompleted } : t));
+            localStorage.setItem(key, JSON.stringify(updated));
+          }
+        }
+      } catch {}
+    }
+    if (uid && !uid.startsWith('guest-') && !taskId.startsWith('local_')) {
+      try {
+        await supabase.from('tasks').update({ completed: nextCompleted }).eq('id', taskId);
+      } catch {}
+    }
+  };
 
   const hasFirstFocus = sessions.length > 0 || focusGarden.length > 0;
   const hasPlannedOrLogged = todayTasks.length > 0 || mistakes.length > 0;
@@ -443,11 +472,18 @@ export default function Dashboard({ setCurrentPage }: { setCurrentPage: (p: Page
                     }}
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
-                      {t.completed ? (
-                        <CheckCircle2 size={14} style={{ color: 'var(--color-success)' }} className="shrink-0" />
-                      ) : (
-                        <Circle size={14} style={{ color: 'var(--text-3)' }} className="shrink-0" />
-                      )}
+                      <button
+                        type="button"
+                        onClick={() => void handleToggleTodayTask(t.id)}
+                        className="shrink-0 p-0.5 rounded-md transition-transform active:scale-90"
+                        aria-label={t.completed ? 'Mark incomplete' : 'Mark complete'}
+                      >
+                        {t.completed ? (
+                          <CheckCircle2 size={15} style={{ color: 'var(--color-success)' }} />
+                        ) : (
+                          <Circle size={15} style={{ color: 'var(--text-3)' }} />
+                        )}
+                      </button>
                       <span
                         className={`text-xs font-semibold truncate ${t.completed ? 'line-through' : ''}`}
                         style={{ color: 'var(--text-1)' }}

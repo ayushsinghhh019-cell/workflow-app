@@ -103,6 +103,7 @@ export default function Sidebar({
   const [moreOpen, setMoreOpen] = useState(false);
   const [cmdOpen, setCmdOpen] = useState(false);
   const [cmdQuery, setCmdQuery] = useState('');
+  const [cmdSelectedIndex, setCmdSelectedIndex] = useState(0);
 
   const isLight = theme === 'light';
   const streak = Math.max(backendStreak || 0, localStreak || 0);
@@ -141,7 +142,8 @@ export default function Sidebar({
 
   const userInitial = useMemo(() => {
     if (typeof window !== 'undefined') {
-      const saved = localStorage.getItem('workflow_name');
+      const scoped = user?.id ? localStorage.getItem(`workflow_name_${user.id}`) : null;
+      const saved = scoped || localStorage.getItem('workflow_name');
       if (saved?.trim()) return saved.trim()[0].toUpperCase();
     }
     const metaName = user?.user_metadata?.full_name || user?.email || 'A';
@@ -155,6 +157,10 @@ export default function Sidebar({
       (p) => p.label.toLowerCase().includes(q) || p.hint.toLowerCase().includes(q),
     );
   }, [cmdQuery]);
+
+  useEffect(() => {
+    setCmdSelectedIndex(0);
+  }, [cmdQuery, cmdOpen]);
 
   const navigateTo = (id: PageId) => {
     setMoreOpen(false);
@@ -211,12 +217,13 @@ export default function Sidebar({
               <button
                 type="button"
                 onClick={() => navigateTo('timer')}
-                className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold font-mono-stat border transition-colors"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold font-mono-stat border transition-colors"
                 style={{
                   background: 'rgba(16, 185, 129, 0.12)',
                   borderColor: 'rgba(16, 185, 129, 0.28)',
                   color: 'var(--color-success)',
                 }}
+                title="Return to active Focus Studio session"
               >
                 <span className="w-1.5 h-1.5 rounded-full animate-pulse" style={{ background: 'var(--color-success)' }} />
                 {formatMiniTime(timeLeft)}
@@ -503,8 +510,16 @@ export default function Sidebar({
                   className="flex-1 bg-transparent outline-none text-sm"
                   style={{ color: 'var(--text-1)' }}
                   onKeyDown={(e) => {
-                    if (e.key === 'Enter' && filteredPages.length > 0) {
-                      navigateTo(filteredPages[0].id);
+                    if (e.key === 'ArrowDown' && filteredPages.length > 0) {
+                      e.preventDefault();
+                      setCmdSelectedIndex((idx) => (idx + 1) % filteredPages.length);
+                    } else if (e.key === 'ArrowUp' && filteredPages.length > 0) {
+                      e.preventDefault();
+                      setCmdSelectedIndex((idx) => (idx - 1 + filteredPages.length) % filteredPages.length);
+                    } else if (e.key === 'Enter' && filteredPages.length > 0) {
+                      e.preventDefault();
+                      const picked = filteredPages[cmdSelectedIndex] || filteredPages[0];
+                      if (picked) navigateTo(picked.id);
                     }
                   }}
                 />
@@ -544,15 +559,21 @@ export default function Sidebar({
                   </div>
                 )}
 
-                {filteredPages.map((p) => (
+                {filteredPages.map((p, idx) => {
+                  const isHighlighted = idx === cmdSelectedIndex;
+                  return (
                   <button
                     key={p.id}
                     type="button"
+                    onMouseEnter={() => setCmdSelectedIndex(idx)}
                     onClick={() => navigateTo(p.id)}
-                    className="w-full px-3 py-2.5 rounded-xl text-left flex items-center justify-between gap-3 transition-colors hover:bg-[var(--surface-3)]"
+                    className="w-full px-3 py-2.5 rounded-xl text-left flex items-center justify-between gap-3 transition-colors"
+                    style={{
+                      background: isHighlighted ? 'var(--surface-3)' : 'transparent',
+                    }}
                   >
                     <div className="flex items-center gap-3 min-w-0">
-                      <p.icon size={15} style={{ color: activePage === p.id ? 'var(--accent)' : 'var(--text-2)' }} />
+                      <p.icon size={15} style={{ color: activePage === p.id || isHighlighted ? 'var(--accent)' : 'var(--text-2)' }} />
                       <div className="min-w-0">
                         <div className="text-xs font-semibold truncate" style={{ color: 'var(--text-1)' }}>
                           {p.label}
@@ -568,7 +589,8 @@ export default function Sidebar({
                       </span>
                     )}
                   </button>
-                ))}
+                  );
+                })}
 
                 {filteredPages.length === 0 && (
                   <div className="py-6 text-center text-xs" style={{ color: 'var(--text-3)' }}>

@@ -122,16 +122,16 @@
     touch-action: manipulation;
   }
 
-  /* Smooth theme color transitions — only on color props, never layout */
-  *:not(svg):not(path):not(circle):not([class*="motion"]) {
+  /* Scoped theme color transitions strictly on interactive elements for 60fps scroll & canvas */
+  button, a, input, select, textarea, [role="button"], .atelier-chrome, .card, .card-hero {
     transition-property: background-color, border-color, color, fill, box-shadow, opacity;
-    transition-duration: 220ms;
-    transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+    transition-duration: 180ms;
+    transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
   }
 
-  /* Never transition transform — Framer Motion owns transforms */
-  [class*="motion"], [style*="transform"], svg, path, circle, [class*="animate-"] {
-    transition: none !important;
+  /* Never override Framer Motion transforms */
+  [class*="motion"], svg, path, circle, [class*="animate-"] {
+    transition: none;
   }
 
   h1, h2, h3, h4 {
@@ -503,7 +503,16 @@
 
 /* Focus ring */
 *:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--accent-light);
   outline-offset: 2px;
   border-radius: 6px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
