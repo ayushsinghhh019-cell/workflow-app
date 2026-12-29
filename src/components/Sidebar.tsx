@@ -27,7 +27,13 @@ import {
 import { useTimerStore } from '@/store/useTimerStore';
 import { useThemeStore } from '@/store/useThemeStore';
 import { useStreakStore } from '@/store/useStreakStore';
+import { supabase } from '@/lib/supabase';
 import FoundersHub from '@/components/FoundersHub';
+import UserAvatar, {
+  AVATAR_UPDATED_EVENT,
+  normalizeAvatarId,
+  readStoredAvatarChoice,
+} from '@/components/UserAvatar';
 
 export type PageId =
   | 'dashboard'
@@ -104,6 +110,7 @@ export default function Sidebar({
   const [cmdOpen, setCmdOpen] = useState(false);
   const [cmdQuery, setCmdQuery] = useState('');
   const [cmdSelectedIndex, setCmdSelectedIndex] = useState(0);
+  const [avatarChoice, setAvatarChoice] = useState<string>('monogram');
 
   const isLight = theme === 'light';
   const streak = Math.max(backendStreak || 0, localStreak || 0);
@@ -112,6 +119,28 @@ export default function Sidebar({
   useEffect(() => {
     _load();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    setAvatarChoice(readStoredAvatarChoice(user));
+    if (user && !user.id.startsWith('guest-')) {
+      supabase
+        .from('user_profiles')
+        .select('avatar_url')
+        .eq('id', user.id)
+        .maybeSingle()
+        .then(({ data }) => {
+          if (data?.avatar_url) {
+            setAvatarChoice(normalizeAvatarId(data.avatar_url));
+          }
+        }, () => {});
+    }
+    const onAvatarChange = (e: Event) => {
+      const next = (e as CustomEvent<string>).detail;
+      if (typeof next === 'string') setAvatarChoice(normalizeAvatarId(next));
+    };
+    window.addEventListener(AVATAR_UPDATED_EVENT, onAvatarChange);
+    return () => window.removeEventListener(AVATAR_UPDATED_EVENT, onAvatarChange);
+  }, [user]);
 
   // Close overlays cleanly when switching views or entering immersive hide
   useEffect(() => {
@@ -295,12 +324,11 @@ export default function Sidebar({
             <button
               type="button"
               onClick={() => navigateTo('profile')}
-              title="Profile & Settings"
+              title="Profile & Settings — Pick Avatar"
               aria-label="Open Profile"
-              className="w-8 h-8 rounded-full font-bold text-xs flex items-center justify-center text-white shadow-sm transition-transform hover:scale-105"
-              style={{ background: 'var(--accent-grad)' }}
+              className="rounded-full transition-transform hover:scale-105 focus:outline-none"
             >
-              {userInitial}
+              <UserAvatar avatarChoice={avatarChoice} name={userInitial} sizePx={32} roundedClass="rounded-full" />
             </button>
           </div>
         </div>

@@ -20,8 +20,16 @@ import {
   RotateCcw,
   Bell,
   BellOff,
-  Send
+  Send,
+  Pencil,
+  Check,
 } from 'lucide-react';
+import UserAvatar, {
+  AVATAR_PRESETS,
+  normalizeAvatarId,
+  persistAvatarChoice,
+  readStoredAvatarChoice,
+} from '@/components/UserAvatar';
 import { useTimerStore } from '@/store/useTimerStore';
 import { useCreditsStore } from '@/store/useCreditsStore';
 import { useJournalStore } from '@/store/useJournalStore';
@@ -45,6 +53,8 @@ export default function Profile() {
   const [prevLevel, setPrevLevel] = useState(level);
   const [fullName, setFullName] = useState('');
   const [isEditingName, setIsEditingName] = useState(false);
+  const [avatarChoice, setAvatarChoice] = useState<string>('monogram');
+  const [avatarPickerOpen, setAvatarPickerOpen] = useState(false);
   const [profileTab, setProfileTab] = useState<'achievements' | 'reminders' | 'account'>('achievements');
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -67,12 +77,20 @@ export default function Profile() {
   useEffect(() => {
     async function fetchName() {
       if (user) {
+        setAvatarChoice(readStoredAvatarChoice(user));
         try {
-          const { data } = await supabase.from('user_profiles').select('full_name').eq('id', user.id).maybeSingle();
+          const { data } = await supabase
+            .from('user_profiles')
+            .select('full_name, avatar_url')
+            .eq('id', user.id)
+            .maybeSingle();
           if (data?.full_name) {
             setFullName(data.full_name);
           } else {
             setFullName(user.user_metadata?.full_name || user.email?.split('@')[0] || 'Scholar');
+          }
+          if (data?.avatar_url) {
+            setAvatarChoice(normalizeAvatarId(data.avatar_url));
           }
         } catch (e) {
           setFullName(user.user_metadata?.full_name || user.email?.split('@')[0] || 'Scholar');
@@ -81,6 +99,13 @@ export default function Profile() {
     }
     fetchName();
   }, [user]);
+
+  const handleSelectAvatar = async (id: string) => {
+    setAvatarChoice(id);
+    await persistAvatarChoice(user, id);
+    const label = AVATAR_PRESETS.find((p) => p.id === id)?.label || 'Avatar';
+    showNotification('Avatar Updated', `Equipped ${label}.`, 'success');
+  };
 
   useEffect(() => {
     if (level > prevLevel) {
@@ -222,76 +247,166 @@ export default function Profile() {
       </header>
 
       {/* Hero Profile Card */}
-      <div className="card-hero p-6 sm:p-7 flex flex-col sm:flex-row sm:items-center justify-between gap-6">
-        <div className="flex items-center gap-4 min-w-0">
-          <div
-            className="w-16 h-16 sm:w-20 sm:h-20 rounded-3xl flex items-center justify-center text-2xl sm:text-3xl font-bold text-white shrink-0 shadow-md"
-            style={{ background: 'var(--accent-grad)' }}
-          >
-            {fullName ? fullName.charAt(0).toUpperCase() : user?.email?.charAt(0).toUpperCase() || 'S'}
-          </div>
-          <div className="min-w-0">
-            {isEditingName ? (
-              <input
-                autoFocus
-                type="text"
-                value={fullName}
-                onChange={(e) => setFullName(e.target.value)}
-                onBlur={handleNameSave}
-                onKeyDown={(e) => e.key === 'Enter' && handleNameSave()}
-                className="font-display text-2xl font-bold bg-transparent border-b outline-none w-full max-w-xs px-1"
-                style={{ color: 'var(--text-1)', borderColor: 'var(--accent)' }}
+      <div className="card-hero p-6 sm:p-7 space-y-5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-6">
+          <div className="flex items-center gap-4 min-w-0">
+            <button
+              type="button"
+              onClick={() => setAvatarPickerOpen((v) => !v)}
+              title="Choose your avatar"
+              aria-expanded={avatarPickerOpen}
+              className="relative group shrink-0 focus:outline-none"
+            >
+              <UserAvatar
+                avatarChoice={avatarChoice}
+                name={fullName || user?.email}
+                sizePx={76}
+                roundedClass="rounded-3xl"
               />
-            ) : (
-              <h2
-                onClick={() => setIsEditingName(true)}
-                className="font-display text-2xl sm:text-3xl font-bold cursor-pointer truncate hover:opacity-80"
-                style={{ color: 'var(--text-1)' }}
-                title="Click to edit display name"
-              >
-                {fullName || user?.email || 'Scholar'}
-              </h2>
-            )}
-            <p className="text-xs font-mono-stat mt-1" style={{ color: 'var(--text-2)' }}>
-              {user?.email} · Click name to edit
-            </p>
-            <div className="flex flex-wrap items-center gap-2 mt-3">
               <span
-                className="font-mono-stat text-xs font-bold px-2.5 py-1 rounded-full border inline-flex items-center gap-1"
-                style={{ background: 'var(--surface-1)', borderColor: 'var(--border-default)', color: 'var(--accent)' }}
+                className="absolute -bottom-1 -right-1 w-6 h-6 rounded-full border flex items-center justify-center shadow-sm transition-transform group-hover:scale-110"
+                style={{
+                  background: 'var(--surface-1)',
+                  borderColor: 'var(--border-default)',
+                  color: 'var(--text-1)',
+                }}
               >
-                <Trophy size={12} /> Level {level}
+                <Pencil size={11} />
               </span>
-              <span
-                className="font-mono-stat text-xs font-bold px-2.5 py-1 rounded-full border inline-flex items-center gap-1"
-                style={{ background: 'var(--surface-1)', borderColor: 'var(--border-default)', color: 'var(--text-1)' }}
-              >
-                <Clock size={12} style={{ color: 'var(--accent)' }} /> {totalStudyTimeString}
-              </span>
-              <span
-                className="font-mono-stat text-xs font-bold px-2.5 py-1 rounded-full border inline-flex items-center gap-1"
-                style={{ background: 'var(--surface-1)', borderColor: 'var(--border-default)', color: 'var(--color-warning)' }}
-              >
-                <Flame size={12} /> {currentStreak}d (Best {longestStreak}d)
-              </span>
+            </button>
+            <div className="min-w-0">
+              {isEditingName ? (
+                <input
+                  autoFocus
+                  type="text"
+                  value={fullName}
+                  onChange={(e) => setFullName(e.target.value)}
+                  onBlur={handleNameSave}
+                  onKeyDown={(e) => e.key === 'Enter' && handleNameSave()}
+                  className="font-display text-2xl font-bold bg-transparent border-b outline-none w-full max-w-xs px-1"
+                  style={{ color: 'var(--text-1)', borderColor: 'var(--accent)' }}
+                />
+              ) : (
+                <h2
+                  onClick={() => setIsEditingName(true)}
+                  className="font-display text-2xl sm:text-3xl font-bold cursor-pointer truncate hover:opacity-80"
+                  style={{ color: 'var(--text-1)' }}
+                  title="Click to edit display name"
+                >
+                  {fullName || user?.email || 'Scholar'}
+                </h2>
+              )}
+              <div className="flex flex-wrap items-center gap-2 mt-1">
+                <span className="text-xs font-mono-stat" style={{ color: 'var(--text-2)' }}>
+                  {user?.email} · Click name to edit
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setAvatarPickerOpen((v) => !v)}
+                  className="text-[11px] font-semibold underline-offset-2 hover:underline"
+                  style={{ color: 'var(--accent)' }}
+                >
+                  {avatarPickerOpen ? 'Hide avatars' : 'Choose avatar'}
+                </button>
+              </div>
+              <div className="flex flex-wrap items-center gap-2 mt-3">
+                <span
+                  className="font-mono-stat text-xs font-bold px-2.5 py-1 rounded-full border inline-flex items-center gap-1"
+                  style={{ background: 'var(--surface-1)', borderColor: 'var(--border-default)', color: 'var(--accent)' }}
+                >
+                  <Trophy size={12} /> Level {level}
+                </span>
+                <span
+                  className="font-mono-stat text-xs font-bold px-2.5 py-1 rounded-full border inline-flex items-center gap-1"
+                  style={{ background: 'var(--surface-1)', borderColor: 'var(--border-default)', color: 'var(--text-1)' }}
+                >
+                  <Clock size={12} style={{ color: 'var(--accent)' }} /> {totalStudyTimeString}
+                </span>
+                <span
+                  className="font-mono-stat text-xs font-bold px-2.5 py-1 rounded-full border inline-flex items-center gap-1"
+                  style={{ background: 'var(--surface-1)', borderColor: 'var(--border-default)', color: 'var(--color-warning)' }}
+                >
+                  <Flame size={12} /> {currentStreak}d (Best {longestStreak}d)
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-4 shrink-0 self-start sm:self-center">
+            <ProgressRing
+              value={Math.round(progressPercent)}
+              size={84}
+              strokeWidth={7}
+              color="var(--accent-light)"
+              label={`${Math.round(progressPercent)}%`}
+              sublabel={`L${level + 1}`}
+            />
+            <div className="text-xs font-mono-stat">
+              <div className="font-bold" style={{ color: 'var(--text-1)' }}>{xp} XP</div>
+              <div style={{ color: 'var(--text-3)' }}>{Math.max(0, nextLevelXP - xp)} to L{level + 1}</div>
             </div>
           </div>
         </div>
 
-        <div className="flex items-center gap-4 shrink-0 self-start sm:self-center">
-          <ProgressRing
-            value={Math.round(progressPercent)}
-            size={84}
-            strokeWidth={7}
-            color="var(--accent-light)"
-            label={`${Math.round(progressPercent)}%`}
-            sublabel={`L${level + 1}`}
-          />
-          <div className="text-xs font-mono-stat">
-            <div className="font-bold" style={{ color: 'var(--text-1)' }}>{xp} XP</div>
-            <div style={{ color: 'var(--text-3)' }}>{Math.max(0, nextLevelXP - xp)} to L{level + 1}</div>
-          </div>
-        </div>
+        {/* Inline Avatar Selector Tray */}
+        <AnimatePresence>
+          {avatarPickerOpen && (
+            <motion.div
+              initial={{ opacity: 0, height: 0 }}
+              animate={{ opacity: 1, height: 'auto' }}
+              exit={{ opacity: 0, height: 0 }}
+              className="overflow-hidden border-t pt-4"
+              style={{ borderColor: 'var(--border-subtle)' }}
+            >
+              <div className="flex items-center justify-between mb-3">
+                <span className="text-xs font-bold uppercase tracking-wider" style={{ color: 'var(--text-2)' }}>
+                  Choose Your Scholar Avatar
+                </span>
+                <span className="text-[11px]" style={{ color: 'var(--text-3)' }}>
+                  Syncs to header &amp; leaderboard
+                </span>
+              </div>
+              <div className="grid grid-cols-4 sm:grid-cols-8 gap-2.5">
+                {AVATAR_PRESETS.map((preset) => {
+                  const selected = avatarChoice === preset.id;
+                  return (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      onClick={() => void handleSelectAvatar(preset.id)}
+                      className="relative flex flex-col items-center gap-1.5 p-2 rounded-2xl border transition-all hover:-translate-y-0.5"
+                      style={{
+                        background: selected ? 'var(--accent-subtle)' : 'var(--surface-1)',
+                        borderColor: selected ? 'var(--accent)' : 'var(--border-default)',
+                      }}
+                    >
+                      <UserAvatar
+                        avatarChoice={preset.id}
+                        name={fullName || user?.email}
+                        sizePx={44}
+                        roundedClass="rounded-full"
+                      />
+                      <span
+                        className="text-[10px] font-semibold truncate max-w-full"
+                        style={{ color: selected ? 'var(--accent)' : 'var(--text-2)' }}
+                      >
+                        {preset.label}
+                      </span>
+                      {selected && (
+                        <span
+                          className="absolute top-1.5 right-1.5 w-4 h-4 rounded-full flex items-center justify-center"
+                          style={{ background: 'var(--accent)', color: '#ffffff' }}
+                        >
+                          <Check size={9} />
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
       </div>
 
       {/* Section Navigation Pills */}

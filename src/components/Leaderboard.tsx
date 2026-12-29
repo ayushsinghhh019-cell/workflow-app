@@ -5,6 +5,7 @@ import { useState, useEffect } from 'react';
 import { supabase } from '@/lib/supabase';
 import { useTimerStore } from '@/store/useTimerStore';
 import { Trophy, Medal, Crown, Star, Flame } from 'lucide-react';
+import UserAvatar from '@/components/UserAvatar';
 
 interface LeaderboardUser {
   id: string;
@@ -137,17 +138,12 @@ export default function Leaderboard() {
                     </div>
 
                     <div className="flex items-center gap-3 min-w-0">
-                      <div
-                        className="w-11 h-11 rounded-2xl flex items-center justify-center text-base font-bold shrink-0 overflow-hidden border"
-                        style={{ background: 'var(--accent-subtle)', borderColor: 'var(--border-default)', color: 'var(--accent)' }}
-                      >
-                        {user.avatar_url ? (
-                          // eslint-disable-next-line @next/next/no-img-element
-                          <img src={user.avatar_url} alt={user.full_name} className="w-full h-full object-cover" />
-                        ) : (
-                          user.full_name?.charAt(0).toUpperCase() || 'S'
-                        )}
-                      </div>
+                      <UserAvatar
+                        avatarChoice={user.avatar_url}
+                        name={user.full_name || 'Scholar'}
+                        sizePx={44}
+                        roundedClass="rounded-2xl"
+                      />
                       <div className="min-w-0">
                         <div className="text-sm font-bold truncate flex items-center gap-1.5" style={{ color: 'var(--text-1)' }}>
                           <span className="truncate">{user.full_name || 'Scholar'}</span>
@@ -210,17 +206,12 @@ export default function Leaderboard() {
                     }}
                   >
                     <div className="w-7 flex justify-center shrink-0">{getRankIcon(index)}</div>
-                    <div
-                      className="w-9 h-9 rounded-xl flex items-center justify-center text-sm font-bold shrink-0 overflow-hidden border"
-                      style={{ background: 'var(--surface-3)', borderColor: 'var(--border-default)', color: 'var(--text-1)' }}
-                    >
-                      {user.avatar_url ? (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img src={user.avatar_url} alt={user.full_name} className="w-full h-full object-cover" />
-                      ) : (
-                        user.full_name?.charAt(0).toUpperCase() || 'S'
-                      )}
-                    </div>
+                    <UserAvatar
+                      avatarChoice={user.avatar_url}
+                      name={user.full_name || 'Scholar'}
+                      sizePx={36}
+                      roundedClass="rounded-xl"
+                    />
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-2">
                         <h3 className="font-semibold truncate text-sm" style={{ color: 'var(--text-1)' }}>
