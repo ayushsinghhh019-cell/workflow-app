@@ -616,22 +616,24 @@ export default function StudyFlowYaar({ setCurrentPage, embedded = false, onBack
   const isModelSpeaking = latestCaption?.source === 'model' && !latestCaption.isFinal;
 
   return (
-    <div className={embedded ? 'page-shell !pt-3 sm:!pt-4 !pb-20 sm:!pb-6' : 'page-shell !pt-3 sm:!pt-4 !pb-20 sm:!pb-6'}>
+    <div className="page-shell">
       <audio ref={audioElRef} autoPlay playsInline className="hidden" />
 
       {/* Serene Dark Obsidian-Indigo Voice Orb Stage */}
       <div
-        className="min-h-[calc(100dvh-7.5rem)] rounded-3xl border flex flex-col justify-between p-5 sm:p-8 text-white relative overflow-hidden"
+        className="min-h-[calc(100dvh-196px)] rounded-3xl border flex flex-col justify-between p-4 sm:p-8 relative overflow-hidden"
         style={{
-          background: 'radial-gradient(circle at 50% 40%, rgba(79,70,229,0.24), #0D111A 70%)',
+          backgroundColor: '#0D111A',
+          backgroundImage: 'radial-gradient(circle at 50% 42%, rgba(79,70,229,0.34), rgba(14,165,233,0.12) 38%, #0D111A 74%)',
           borderColor: 'rgba(255,255,255,0.09)',
           boxShadow: 'var(--shadow-lg)',
+          color: '#FFFFFF',
         }}
       >
         {/* Top Minimal Strip */}
-        <div className="flex flex-wrap items-center justify-between gap-3 relative z-10">
+        <div className="flex flex-wrap items-center justify-between gap-2.5 sm:gap-3 relative z-10">
           <div className="flex items-center gap-2.5 flex-wrap">
-            <span className="inline-flex items-center gap-2 font-display text-sm font-bold tracking-tight">
+            <span className="inline-flex items-center gap-2 font-display text-sm font-bold tracking-tight" style={{ color: '#FFFFFF' }}>
               <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
               Nova · Live Voice
             </span>
@@ -640,13 +642,13 @@ export default function StudyFlowYaar({ setCurrentPage, embedded = false, onBack
               onClick={() => setBillingModalOpen(true)}
               className="font-mono-stat inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold border transition-colors hover:border-indigo-400"
               style={{
-                background: 'rgba(255,255,255,0.06)',
-                borderColor: 'rgba(255,255,255,0.12)',
+                background: 'rgba(255,255,255,0.08)',
+                borderColor: 'rgba(255,255,255,0.16)',
                 color: '#E0E7FF',
               }}
               title="Flow Credits & call limits"
             >
-              <Coins size={11} className="text-amber-400" />
+              <Coins size={11} style={{ color: '#FBBF24' }} />
               <span>{balance} FC</span>
               <span className="opacity-50">·</span>
               <span>
@@ -655,12 +657,12 @@ export default function StudyFlowYaar({ setCurrentPage, embedded = false, onBack
             </button>
           </div>
 
-          {/* 1-Row Vibe Pill Switcher */}
+          {/* Compact Vibe Pill Switcher */}
           <div
-            className="flex items-center p-1 rounded-full border overflow-x-auto no-scrollbar max-w-full"
+            className="flex flex-wrap sm:flex-nowrap items-center justify-center p-1 rounded-2xl sm:rounded-full border max-w-full"
             style={{
-              background: 'rgba(255,255,255,0.05)',
-              borderColor: 'rgba(255,255,255,0.1)',
+              background: 'rgba(255,255,255,0.06)',
+              borderColor: 'rgba(255,255,255,0.14)',
             }}
           >
             {INTENT_OPTIONS.map((opt) => {
@@ -671,8 +673,8 @@ export default function StudyFlowYaar({ setCurrentPage, embedded = false, onBack
                   type="button"
                   disabled={callState !== 'idle'}
                   onClick={() => setIntent(opt.id)}
-                  className="relative px-3 py-1 rounded-full text-xs font-semibold shrink-0 transition-colors disabled:opacity-60"
-                  style={{ color: active ? '#ffffff' : '#9CA3AF' }}
+                  className="relative px-2.5 sm:px-3 py-1 rounded-full text-[11px] sm:text-xs font-semibold shrink-0 transition-colors disabled:opacity-60"
+                  style={{ color: active ? '#ffffff' : '#CBD5E1' }}
                 >
                   {active && (
                     <motion.span
@@ -753,8 +755,8 @@ export default function StudyFlowYaar({ setCurrentPage, embedded = false, onBack
                   />
                 </div>
                 <span
-                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full text-sm font-bold text-white shadow-lg transition-transform group-hover:scale-[1.03]"
-                  style={{ background: needsUpgrade ? '#4F46E5' : 'var(--accent-grad)' }}
+                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full text-sm font-bold shadow-lg transition-transform group-hover:scale-[1.03]"
+                  style={{ background: needsUpgrade ? '#4F46E5' : 'var(--accent-grad)', color: '#FFFFFF' }}
                 >
                   <Mic size={15} />
                   <span>{needsUpgrade ? 'Upgrade Plan for More Calls' : 'Tap to Start Live Voice'}</span>
@@ -762,8 +764,8 @@ export default function StudyFlowYaar({ setCurrentPage, embedded = false, onBack
               </button>
 
               <div className="space-y-1 max-w-md">
-                <div className="text-sm font-bold text-white">{activeIntentMeta.label}</div>
-                <p className="text-xs text-zinc-400">
+                <div className="text-sm font-bold" style={{ color: '#FFFFFF' }}>{activeIntentMeta.label}</div>
+                <p className="text-xs" style={{ color: '#A1A1AA' }}>
                   {activeIntentMeta.shortHint} · {startCost} FC start + {minCost} FC/min
                 </p>
               </div>
@@ -798,8 +800,8 @@ export default function StudyFlowYaar({ setCurrentPage, embedded = false, onBack
           <div className="flex flex-col items-center text-center space-y-5 my-10 relative z-10">
             <NovaCrest size="orb" state="thinking" />
             <div className="space-y-1">
-              <h2 className="text-lg font-bold text-white">Connecting Nova Live...</h2>
-              <p className="text-xs text-zinc-400">Allow microphone access to start talking.</p>
+              <h2 className="text-lg font-bold" style={{ color: '#FFFFFF' }}>Connecting Nova Live...</h2>
+              <p className="text-xs" style={{ color: '#A1A1AA' }}>Allow microphone access to start talking.</p>
             </div>
           </div>
         )}
@@ -843,7 +845,7 @@ export default function StudyFlowYaar({ setCurrentPage, embedded = false, onBack
                   </p>
                 )}
 
-                <p className="text-base sm:text-xl font-medium leading-snug text-white min-h-[3.25rem]">
+                <p className="text-base sm:text-xl font-medium leading-snug min-h-[3.25rem]" style={{ color: '#FFFFFF' }}>
                   {latestCaption
                     ? latestCaption.text
                     : '“Say Hey Nova, explain Rotational Motion — or ask in Hindi / Hinglish.”'}
@@ -883,13 +885,14 @@ export default function StudyFlowYaar({ setCurrentPage, embedded = false, onBack
                 value={textNudge}
                 onChange={(e) => setTextNudge(e.target.value)}
                 placeholder="Type formula or interrupt silently..."
-                className="flex-1 min-w-[170px] bg-transparent outline-none px-2.5 text-sm text-white placeholder:text-zinc-400"
+                className="flex-1 min-w-[170px] bg-transparent outline-none px-2.5 text-sm"
+                style={{ color: '#FFFFFF' }}
               />
               {textNudge.trim() && (
                 <button
                   type="submit"
-                  className="h-9 px-3 rounded-xl text-xs font-bold inline-flex items-center gap-1 text-white"
-                  style={{ background: '#4F46E5' }}
+                  className="h-9 px-3 rounded-xl text-xs font-bold inline-flex items-center gap-1"
+                  style={{ background: '#4F46E5', color: '#FFFFFF' }}
                 >
                   <Send size={13} />
                 </button>
@@ -923,8 +926,8 @@ export default function StudyFlowYaar({ setCurrentPage, embedded = false, onBack
               <button
                 type="button"
                 onClick={() => void endCallCleanly()}
-                className="h-9 px-4 rounded-xl font-bold text-xs text-white inline-flex items-center gap-1.5"
-                style={{ background: '#dc2626' }}
+                className="h-9 px-4 rounded-xl font-bold text-xs inline-flex items-center gap-1.5"
+                style={{ background: '#dc2626', color: '#FFFFFF' }}
               >
                 <PhoneOff size={14} />
                 <span>End</span>
@@ -935,12 +938,12 @@ export default function StudyFlowYaar({ setCurrentPage, embedded = false, onBack
 
         {/* POST-CALL FEEDBACK */}
         {callState === 'ended' && (
-          <div className="max-w-md w-full mx-auto rounded-2xl border p-6 space-y-4 my-auto relative z-10" style={{ background: 'rgba(255,255,255,0.05)', borderColor: 'rgba(255,255,255,0.12)' }}>
+          <div className="max-w-md w-full mx-auto rounded-2xl border p-6 space-y-4 my-auto relative z-10" style={{ background: 'rgba(255,255,255,0.06)', borderColor: 'rgba(255,255,255,0.14)' }}>
             <div className="flex items-center gap-3">
-              <CheckCircle2 size={22} className="text-emerald-400 shrink-0" />
+              <CheckCircle2 size={22} style={{ color: '#34D399' }} className="shrink-0" />
               <div>
-                <h2 className="text-base font-bold text-white">Call Ended ({formatMmSs(elapsedSec)})</h2>
-                <p className="text-xs text-zinc-400">1-tap feedback refines Nova’s pacing.</p>
+                <h2 className="text-base font-bold" style={{ color: '#FFFFFF' }}>Call Ended ({formatMmSs(elapsedSec)})</h2>
+                <p className="text-xs" style={{ color: '#A1A1AA' }}>1-tap feedback refines Nova’s pacing.</p>
               </div>
             </div>
 
@@ -989,8 +992,8 @@ export default function StudyFlowYaar({ setCurrentPage, embedded = false, onBack
                 <button
                   type="button"
                   onClick={() => setCurrentPage('timer')}
-                  className="flex-1 h-10 rounded-xl border text-xs font-bold text-white"
-                  style={{ borderColor: 'rgba(255,255,255,0.18)', background: 'rgba(255,255,255,0.06)' }}
+                  className="flex-1 h-10 rounded-xl border text-xs font-bold"
+                  style={{ borderColor: 'rgba(255,255,255,0.18)', background: 'rgba(255,255,255,0.08)', color: '#FFFFFF' }}
                 >
                   Focus Timer
                 </button>
@@ -998,8 +1001,8 @@ export default function StudyFlowYaar({ setCurrentPage, embedded = false, onBack
               <button
                 type="button"
                 onClick={() => setCallState('idle')}
-                className="flex-1 h-10 rounded-xl text-xs font-bold text-white"
-                style={{ background: 'var(--accent-grad)' }}
+                className="flex-1 h-10 rounded-xl text-xs font-bold"
+                style={{ background: 'var(--accent-grad)', color: '#FFFFFF' }}
               >
                 New Call
               </button>

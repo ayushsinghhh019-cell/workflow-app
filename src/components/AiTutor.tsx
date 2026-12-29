@@ -364,7 +364,7 @@ export default function AiTutor({ initialInteractionMode = 'chat', setCurrentPag
   }
 
   return (
-    <div className="page-shell h-[100dvh] flex flex-col !pt-3 sm:!pt-4 !pb-20 sm:!pb-6">
+    <div className="page-shell h-[100dvh] flex flex-col">
       {/* Ultra-Clean Single-Row Top Bar */}
       <header
         className="flex items-center justify-between gap-2 pb-3 mb-2 border-b shrink-0"
@@ -441,8 +441,8 @@ export default function AiTutor({ initialInteractionMode = 'chat', setCurrentPag
           <button
             type="button"
             onClick={() => setInteractionMode('voice')}
-            className="w-8 h-8 rounded-full flex items-center justify-center text-white shadow-sm transition-transform hover:scale-105"
-            style={{ background: 'var(--accent-grad)' }}
+            className="w-8 h-8 rounded-full flex items-center justify-center shadow-sm transition-transform hover:scale-105"
+            style={{ background: 'var(--accent-grad)', color: '#ffffff' }}
             title="Switch to Nova Live Voice Orb"
             aria-label="Open Nova Live Voice"
           >
@@ -873,12 +873,12 @@ export default function AiTutor({ initialInteractionMode = 'chat', setCurrentPag
               onKeyDown={(e) => e.key === 'Enter' && handleSend()}
               placeholder={
                 attachedImage
-                  ? 'Add note or press Enter...'
+                  ? 'Add note or Enter...'
                   : activeMistake
-                  ? `Follow up on ${activeMistake.subject}...`
+                  ? `Ask about ${activeMistake.subject}...`
                   : isCounselor
                   ? "Share what's on your mind..."
-                  : 'Ask or paste photo...'
+                  : 'Ask or paste...'
               }
               className="flex-1 bg-transparent border-none outline-none px-2 text-base sm:text-sm min-w-0"
               style={{ color: 'var(--text-1)' }}
@@ -889,8 +889,8 @@ export default function AiTutor({ initialInteractionMode = 'chat', setCurrentPag
               onClick={() => setInteractionMode('voice')}
               title="Talk live with Nova"
               aria-label="Switch to Live Voice"
-              className="h-9 w-9 rounded-full flex items-center justify-center text-white shrink-0 transition-transform hover:scale-105"
-              style={{ background: 'var(--accent-grad)' }}
+              className="h-9 w-9 rounded-full flex items-center justify-center shrink-0 transition-transform hover:scale-105"
+              style={{ background: 'var(--accent-grad)', color: '#ffffff' }}
             >
               <Mic size={15} />
             </button>
@@ -899,8 +899,8 @@ export default function AiTutor({ initialInteractionMode = 'chat', setCurrentPag
               type="button"
               onClick={handleSend}
               disabled={(!input.trim() && !attachedImage) || isTyping}
-              className="h-9 w-9 rounded-xl flex items-center justify-center text-white shrink-0 disabled:opacity-40 transition-opacity"
-              style={{ background: '#13161E' }}
+              className="h-9 w-9 rounded-xl flex items-center justify-center shrink-0 disabled:opacity-40 transition-opacity"
+              style={{ background: '#13161E', color: '#ffffff' }}
               aria-label="Send message"
             >
               <ArrowUp size={16} />

@@ -200,7 +200,7 @@ function FormattedNovaBody({ content }: { content: string }) {
                   {block.lang}
                 </div>
               )}
-              <pre className="p-3.5 text-xs font-mono text-zinc-100 overflow-x-auto leading-relaxed">
+              <pre className="p-3.5 text-xs font-mono overflow-x-auto leading-relaxed" style={{ color: '#F4F4F5' }}>
                 <code>{block.code}</code>
               </pre>
             </div>
@@ -307,9 +307,10 @@ export default function NovaTutorMessage({
         className="flex justify-end"
       >
         <div
-          className="max-w-[82%] sm:max-w-[75%] rounded-2xl rounded-tr-sm px-4 py-2.5 text-sm leading-relaxed text-white shadow-sm space-y-2"
+          className="max-w-[82%] sm:max-w-[75%] rounded-2xl rounded-tr-sm px-4 py-2.5 text-sm leading-relaxed shadow-sm space-y-2"
           style={{
             background: isCounselor ? 'var(--color-success)' : 'var(--accent-grad)',
+            color: '#ffffff',
           }}
         >
           {message.imagePreviewUrl && (

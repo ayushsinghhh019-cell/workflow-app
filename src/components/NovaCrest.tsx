@@ -115,8 +115,8 @@ export default function NovaCrest({
               return (
                 <motion.span
                   key={bar}
-                  className="w-1.5 rounded-full bg-white"
-                  style={{ height: 32 }}
+                  className="w-1.5 rounded-full"
+                  style={{ height: 32, backgroundColor: '#ffffff' }}
                   animate={
                     prefersReduced
                       ? { scaleY: 0.45 }
