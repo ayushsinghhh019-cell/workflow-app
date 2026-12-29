@@ -265,18 +265,22 @@ export default function FocusSanctuary({
   useEffect(() => {
     if (!coopChannelRef.current || !coopRoomCode) return;
     const myKey = coopClientKeyRef.current;
-    void coopChannelRef.current.track({
-      clientKey: myKey,
-      name: studioPlayerName,
-      exam: studioPlayerExam,
-      subject: selectedSubject,
-      goal: topic || '',
-      status: isActive ? 'focusing' : 'lobby',
-      startedAtMs: isActive ? focusStartedAtRef.current || Date.now() : null,
-      durationMins: Math.max(5, Math.min(240, Math.round(initialTime / 60))),
-      strictPact: zenMode,
-      tabSlips: penalties,
-    });
+    const t = setTimeout(() => {
+      if (!coopChannelRef.current) return;
+      void coopChannelRef.current.track({
+        clientKey: myKey,
+        name: studioPlayerName,
+        exam: studioPlayerExam,
+        subject: selectedSubject,
+        goal: topic || '',
+        status: isActive ? 'focusing' : 'lobby',
+        startedAtMs: isActive ? focusStartedAtRef.current || Date.now() : null,
+        durationMins: Math.max(5, Math.min(240, Math.round(initialTime / 60))),
+        strictPact: zenMode,
+        tabSlips: penalties,
+      });
+    }, 400);
+    return () => clearTimeout(t);
   }, [
     coopRoomCode,
     studioPlayerName,

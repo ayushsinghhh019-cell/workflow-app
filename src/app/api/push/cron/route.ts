@@ -67,27 +67,35 @@ async function handleCron(req: NextRequest) {
     auth: { autoRefreshToken: false, persistSession: false },
   });
 
-  const { data: rows, error } = await db
-    .from('push_subscriptions')
-    .select('*')
-    .limit(500);
+  // Paginate enabled subscriptions cleanly (supports up to 5,000 subscribers without timeout)
+  const subs: SubRow[] = [];
+  const PAGE_SIZE = 1000;
+  for (let offset = 0; offset < 5000; offset += PAGE_SIZE) {
+    const { data: rows, error } = await db
+      .from('push_subscriptions')
+      .select('*')
+      .range(offset, offset + PAGE_SIZE - 1);
 
-  if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    if (error) {
+      return NextResponse.json({ error: error.message }, { status: 500 });
+    }
+    if (!rows || rows.length === 0) break;
+    subs.push(...(rows as SubRow[]));
+    if (rows.length < PAGE_SIZE) break;
   }
 
   const nowMs = Date.now();
-  const subs = (rows || []) as SubRow[];
   let sentCount = 0;
   let skippedCount = 0;
-  let removedExpired = 0;
+  const expiredEndpoints: string[] = [];
 
   // Fetch last 36 hours of study sessions to evaluate Smart Streak Guard reliably across timezones
   const cutoffIso = new Date(nowMs - 36 * 60 * 60_000).toISOString();
   const { data: recentSessions } = await db
     .from('study_sessions')
     .select('user_id, created_at')
-    .gte('created_at', cutoffIso);
+    .gte('created_at', cutoffIso)
+    .limit(10000);
 
   const sessionsByUser = new Map<string, string[]>();
   for (const s of recentSessions || []) {
@@ -97,6 +105,25 @@ async function handleCron(req: NextRequest) {
     sessionsByUser.set(s.user_id, list);
   }
 
+  const messageMap = {
+    morning: {
+      title: '☀️ Good morning — plan your day!',
+      body: 'Open AI Planner to set today\'s tasks and hit your daily goal.',
+      tag: 'wf_morning_checkin',
+    },
+    evening: {
+      title: '📚 Time for your focus session!',
+      body: 'Your daily study goal is waiting. Open Study Flow AI and lock in.',
+      tag: 'wf_evening_study',
+    },
+    streak: {
+      title: '🔥 Don\'t break your streak!',
+      body: 'You haven\'t studied yet today. Even 25 mins keeps the flame alive.',
+      tag: 'wf_streak_guard',
+    },
+  } as const;
+
+  const dueJobs: Array<{ row: SubRow; windowType: 'morning' | 'evening' | 'streak'; dateStr: string }> = [];
   for (const row of subs) {
     if (!row.prefs?.enabled) {
       skippedCount++;
@@ -133,49 +160,50 @@ async function handleCron(req: NextRequest) {
       }
     }
 
-    const messageMap = {
-      morning: {
-        title: '☀️ Good morning — plan your day!',
-        body: 'Open AI Planner to set today\'s tasks and hit your daily goal.',
-        tag: 'wf_morning_checkin',
-      },
-      evening: {
-        title: '📚 Time for your focus session!',
-        body: 'Your daily study goal is waiting. Open Study Flow AI and lock in.',
-        tag: 'wf_evening_study',
-      },
-      streak: {
-        title: '🔥 Don\'t break your streak!',
-        body: 'You haven\'t studied yet today. Even 25 mins keeps the flame alive.',
-        tag: 'wf_streak_guard',
-      },
-    } as const;
+    dueJobs.push({ row, windowType, dateStr: clock.dateStr });
+  }
 
-    try {
-      await sendWebPushNotification(row.subscription, {
-        ...messageMap[windowType],
-        url: '/',
-      });
-      sentCount++;
-      const updateField =
-        windowType === 'morning'
-          ? { last_sent_morning: clock.dateStr }
-          : windowType === 'evening'
-          ? { last_sent_evening: clock.dateStr }
-          : { last_sent_streak: clock.dateStr };
-      await db
-        .from('push_subscriptions')
-        .update({ ...updateField, updated_at: new Date().toISOString() })
-        .eq('endpoint', row.endpoint);
-    } catch (err: unknown) {
-      const code =
-        typeof err === 'object' && err !== null && 'statusCode' in err
-          ? Number((err as { statusCode?: number }).statusCode)
-          : 0;
-      if (code === 404 || code === 410) {
-        await db.from('push_subscriptions').delete().eq('endpoint', row.endpoint);
-        removedExpired++;
-      }
+  // Dispatch Web Push deliveries in parallel batches of 25 to avoid Vercel function timeouts
+  const CHUNK_SIZE = 25;
+  for (let i = 0; i < dueJobs.length; i += CHUNK_SIZE) {
+    const batch = dueJobs.slice(i, i + CHUNK_SIZE);
+    await Promise.allSettled(
+      batch.map(async ({ row, windowType, dateStr }) => {
+        try {
+          await sendWebPushNotification(row.subscription, {
+            ...messageMap[windowType],
+            url: '/',
+          });
+          sentCount++;
+          const updateField =
+            windowType === 'morning'
+              ? { last_sent_morning: dateStr }
+              : windowType === 'evening'
+              ? { last_sent_evening: dateStr }
+              : { last_sent_streak: dateStr };
+          await db
+            .from('push_subscriptions')
+            .update({ ...updateField, updated_at: new Date().toISOString() })
+            .eq('endpoint', row.endpoint);
+        } catch (err: unknown) {
+          const code =
+            typeof err === 'object' && err !== null && 'statusCode' in err
+              ? Number((err as { statusCode?: number }).statusCode)
+              : 0;
+          if (code === 404 || code === 410) {
+            expiredEndpoints.push(row.endpoint);
+          }
+        }
+      }),
+    );
+  }
+
+  let removedExpired = 0;
+  if (expiredEndpoints.length > 0) {
+    for (let i = 0; i < expiredEndpoints.length; i += 100) {
+      const slice = expiredEndpoints.slice(i, i + 100);
+      const { error: delErr } = await db.from('push_subscriptions').delete().in('endpoint', slice);
+      if (!delErr) removedExpired += slice.length;
     }
   }
 

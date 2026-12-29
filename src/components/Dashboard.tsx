@@ -127,14 +127,18 @@ export default function Dashboard({ setCurrentPage }: { setCurrentPage: (p: Page
         if (savedName) {
           setUserName(savedName.trim().split(' ')[0]);
         } else if (user) {
-          const { data: prof } = await supabase
-            .from('user_profiles')
-            .select('full_name')
-            .eq('id', user.id)
-            .maybeSingle();
-          const raw =
-            prof?.full_name || user.user_metadata?.full_name || user.email?.split('@')[0] || '';
-          setUserName(raw.trim().split(' ')[0]);
+          const metaName = user.user_metadata?.full_name;
+          if (metaName && String(metaName).trim()) {
+            setUserName(String(metaName).trim().split(' ')[0]);
+          } else {
+            const { data: prof } = await supabase
+              .from('user_profiles')
+              .select('full_name')
+              .eq('id', user.id)
+              .maybeSingle();
+            const raw = prof?.full_name || user.email?.split('@')[0] || '';
+            setUserName(raw.trim().split(' ')[0]);
+          }
         }
 
         if (uid) {

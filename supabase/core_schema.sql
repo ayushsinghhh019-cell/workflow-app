@@ -162,3 +162,22 @@ create policy "Users manage own ai_chat_logs"
   on public.ai_chat_logs for all
   using (auth.uid() = user_id)
   with check (auth.uid() = user_id);
+
+-- 7. High-Scale Query Indexes (prevents full-table scans past 1,000+ active students)
+create index if not exists idx_user_profiles_xp_streak
+  on public.user_profiles(xp desc, current_streak desc);
+
+create index if not exists idx_study_sessions_user_created
+  on public.study_sessions(user_id, created_at desc);
+
+create index if not exists idx_tasks_user_due
+  on public.tasks(user_id, due_date, created_at asc);
+
+create index if not exists idx_mistake_logs_user_created
+  on public.mistake_logs(user_id, created_at desc);
+
+create index if not exists idx_attendance_subjects_user_created
+  on public.attendance_subjects(user_id, created_at asc);
+
+create index if not exists idx_ai_chat_logs_user_created
+  on public.ai_chat_logs(user_id, created_at desc);

@@ -43,29 +43,52 @@ export async function GET(req: NextRequest) {
         })
       : userClient;
 
-    // Fetch auth users if service role key is present
+    // Paginate auth users (up to 2,000) if service role key is present
     let authUsers: any[] = [];
     if (hasServiceRole) {
-      const { data: listed } = await db.auth.admin.listUsers({ page: 1, perPage: 200 });
-      authUsers = listed?.users || [];
+      for (let page = 1; page <= 10; page++) {
+        const { data: listed } = await db.auth.admin.listUsers({ page, perPage: 200 });
+        const batch = listed?.users || [];
+        authUsers.push(...batch);
+        if (batch.length < 200) break;
+      }
     }
 
-    // Fetch profile + activity tables in parallel (journal_entries wrapped safely in case SQL hasn't been run yet)
-    const [profilesRes, sessionsRes, tasksRes, mistakesRes, attendanceRes, journalRes] = await Promise.all([
-      db.from('user_profiles').select('*').order('last_login_at', { ascending: false }).limit(200),
-      db.from('study_sessions').select('user_id, duration_minutes, subject, session_type, created_at').limit(2000),
-      db.from('tasks').select('user_id, completed').limit(1000),
-      db.from('mistake_logs').select('user_id').limit(1000),
-      db.from('attendance_subjects').select('user_id').limit(1000),
-      db.from('journal_entries').select('user_id').limit(1000).then((r) => r, () => ({ data: [] as any[] })),
-    ]);
+    const fetchAllPaged = async (
+      buildQuery: (from: number, to: number) => PromiseLike<{ data: any[] | null; error?: any }>,
+      maxRows: number,
+      pageSize = 1000,
+    ): Promise<any[]> => {
+      const out: any[] = [];
+      for (let offset = 0; offset < maxRows; offset += pageSize) {
+        const res = await Promise.resolve(buildQuery(offset, offset + pageSize - 1)).catch(() => ({ data: [] as any[] }));
+        const rows = res?.data || [];
+        out.push(...rows);
+        if (rows.length < pageSize) break;
+      }
+      return out;
+    };
 
-    const profiles = profilesRes.data || [];
-    const sessions = sessionsRes.data || [];
-    const tasks = tasksRes.data || [];
-    const mistakes = mistakesRes.data || [];
-    const attendance = attendanceRes.data || [];
-    const journals = (journalRes as { data?: any[] })?.data || [];
+    // Fetch profile + activity summaries in parallel (paginated past 200/2,000 caps)
+    const [profiles, sessions, tasks, mistakes, attendance, journals] = await Promise.all([
+      fetchAllPaged(
+        (from, to) =>
+          db
+            .from('user_profiles')
+            .select('id, full_name, email, target_exam, daily_target, onboarded, xp, level, current_streak, longest_streak, last_login_at, created_at')
+            .order('last_login_at', { ascending: false })
+            .range(from, to),
+        2000,
+      ),
+      fetchAllPaged(
+        (from, to) => db.from('study_sessions').select('user_id, duration_minutes, subject, session_type, created_at').range(from, to),
+        20000,
+      ),
+      fetchAllPaged((from, to) => db.from('tasks').select('user_id, completed').range(from, to), 10000),
+      fetchAllPaged((from, to) => db.from('mistake_logs').select('user_id').range(from, to), 10000),
+      fetchAllPaged((from, to) => db.from('attendance_subjects').select('user_id').range(from, to), 10000),
+      fetchAllPaged((from, to) => db.from('journal_entries').select('user_id').range(from, to), 10000),
+    ]);
 
     // Build per-user aggregations
     const sessionStats = new Map<

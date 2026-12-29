@@ -375,11 +375,15 @@ export default function StudyLibraryRoom({ initialRoomCode }: StudyLibraryRoomPr
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeRoom]);
 
-  // Sync metadata updates (subject/goal/duration) cleanly when already inside a room
+  // Debounce Realtime metadata broadcasts (400ms) so typing goals never causes N^2 WebSocket storms
   useEffect(() => {
-    if (channelRef.current && activeRoom) {
-      void channelRef.current.track(buildMyPresence());
-    }
+    if (!channelRef.current || !activeRoom) return;
+    const t = setTimeout(() => {
+      if (channelRef.current) {
+        void channelRef.current.track(buildMyPresence());
+      }
+    }, 400);
+    return () => clearTimeout(t);
   }, [subject, goal, durationMins, strictPact, activeRoom, buildMyPresence]);
 
   const handleJoinRoom = (id: string) => {
@@ -415,10 +419,12 @@ export default function StudyLibraryRoom({ initialRoomCode }: StudyLibraryRoomPr
           tabSlips: 0,
         }),
       );
-      broadcastEvent('room_activity', {
-        text: `${playerName} locked in for ${durationMins}m (${subject})`,
-        tone: 'info',
-      });
+      if (peers.length <= 25) {
+        broadcastEvent('room_activity', {
+          text: `${playerName} locked in for ${durationMins}m (${subject})`,
+          tone: 'info',
+        });
+      }
     }
     pushFeed(`Locked in for ${durationMins}m · ${subject}`, 'info');
   };
