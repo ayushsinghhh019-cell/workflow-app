@@ -80,7 +80,17 @@ export default function Home() {
 
   // Global Web Audio soundscape sync — keeps single or dual-mixed focus frequencies seamless across screens
   useEffect(() => {
-    const validIds = ['rain', 'fireplace', 'dawn', 'gamma40', 'alpha10', 'brown'];
+    const validIds = [
+      'rain',
+      'fireplace',
+      'dawn',
+      'gamma40',
+      'alpha10',
+      'brown',
+      'lofi_warm',
+      'deep_space',
+      'zen_piano',
+    ];
     if (activeSound && validIds.includes(activeSound)) {
       const secondary =
         layeredSound && validIds.includes(layeredSound) && layeredSound !== activeSound

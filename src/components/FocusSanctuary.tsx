@@ -39,6 +39,7 @@ import {
   Flame,
   Sunrise,
   Layers,
+  Moon,
 } from 'lucide-react';
 import type { PageId } from '@/components/Sidebar';
 import { supabase } from '@/lib/supabase';
@@ -74,13 +75,16 @@ import {
 const DEFAULT_SUBJECTS = ['Physics', 'Chemistry', 'Mathematics', 'Biology', 'English', 'Deep Work'];
 const PRESETS = [25, 45, 60, 90];
 
-const SOUNDSCAPES: { id: string; label: string; icon: React.ElementType; premium?: boolean }[] = [
-  { id: 'rain', label: 'Cozy Rain', icon: CloudRain },
-  { id: 'fireplace', label: 'Hearth', icon: Flame, premium: true },
-  { id: 'dawn', label: '5 AM Dawn', icon: Sunrise, premium: true },
-  { id: 'gamma40', label: '40Hz Gamma', icon: Activity },
-  { id: 'alpha10', label: '10Hz Alpha', icon: Radio },
-  { id: 'brown', label: 'Brown Noise', icon: Wind },
+const SOUNDSCAPES: { id: string; label: string; icon: React.ElementType; premium?: boolean; hint?: string }[] = [
+  { id: 'lofi_warm', label: 'Velvet Rhodes', icon: Music, premium: true, hint: 'Warm dreamy Maj7 Lo-Fi chords + tape warmth' },
+  { id: 'deep_space', label: 'Theta Drift', icon: Moon, premium: true, hint: 'Slow D-Dorian cello pad + 4.5Hz Theta calm' },
+  { id: 'zen_piano', label: 'Kyoto Piano', icon: Feather, premium: true, hint: 'Whisper-soft felt piano in spacious stillness' },
+  { id: 'rain', label: 'Cozy Rain', icon: CloudRain, hint: 'Steady rainfall for instant calm' },
+  { id: 'fireplace', label: 'Hearth', icon: Flame, premium: true, hint: 'Warm hearth embers + subtle cedar crackle' },
+  { id: 'dawn', label: '5 AM Dawn', icon: Sunrise, premium: true, hint: 'Crisp early morning breeze & harmonic air' },
+  { id: 'gamma40', label: '40Hz Gamma', icon: Activity, hint: '40Hz binaural focus entrainment' },
+  { id: 'alpha10', label: '10Hz Alpha', icon: Radio, hint: '10Hz relaxed reading state' },
+  { id: 'brown', label: 'Brown Noise', icon: Wind, hint: 'Deep low-frequency focus blanket' },
 ];
 
 const CURATED_SPOTIFY = [
@@ -1526,7 +1530,7 @@ export default function FocusSanctuary({
                         ? `${snd.label} — Unlock with Flow Plus (₹79/mo)`
                         : mixMode && activeSound && activeSound !== snd.id
                         ? `Layer ${snd.label} over primary sound`
-                        : snd.label
+                        : snd.hint || snd.label
                     }
                     className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-xs font-semibold border transition-colors"
                     style={{
