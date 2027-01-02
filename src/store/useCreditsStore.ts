@@ -49,6 +49,7 @@ interface CreditsState {
   costs: Record<string, FeatureCostInfo>;
   loading: boolean;
   paymentsEnabled: boolean;
+  checkoutMode: 'subscription' | 'order' | 'disabled';
   paymentMode: 'test' | 'live';
   billingModalOpen: boolean;
   setBillingModalOpen: (open: boolean) => void;
@@ -64,6 +65,7 @@ export const useCreditsStore = create<CreditsState>((set, get) => ({
   costs: {},
   loading: false,
   paymentsEnabled: false,
+  checkoutMode: 'disabled',
   paymentMode: 'test',
   billingModalOpen: false,
 
@@ -89,6 +91,10 @@ export const useCreditsStore = create<CreditsState>((set, get) => ({
         tiers: Array.isArray(data.tiers) ? data.tiers : [],
         costs: data.costs || {},
         paymentsEnabled: Boolean(data.paymentsEnabled),
+        checkoutMode:
+          data.checkoutMode === 'subscription' || data.checkoutMode === 'order'
+            ? data.checkoutMode
+            : 'disabled',
         paymentMode: data.paymentMode === 'live' ? 'live' : 'test',
         loading: false,
       });

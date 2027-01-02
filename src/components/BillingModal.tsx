@@ -85,11 +85,13 @@ export default function BillingModal() {
     tiers,
     costs,
     paymentsEnabled,
+    checkoutMode,
     paymentMode,
     billingModalOpen,
     setBillingModalOpen,
     refreshWallet,
   } = useCreditsStore();
+  const user = useTimerStore((s) => s.user);
   const showNotification = useTimerStore((s) => s.showNotification);
 
   const [selectedCard, setSelectedCard] = useState<string>('plus');
@@ -104,6 +106,101 @@ export default function BillingModal() {
     Boolean(subscription?.razorpaySubscriptionId) &&
     subscription?.status !== 'halted' &&
     subscription?.status !== 'expired';
+
+  const handleOrderCheckout = async (tierId: string, tierName: string, priceInr: number) => {
+    setErrorMsg(null);
+    setBusyTier(tierId);
+    try {
+      const publicKey = process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID;
+      if (!publicKey) {
+        throw new Error('NEXT_PUBLIC_RAZORPAY_KEY_ID is not configured.');
+      }
+
+      const headers = await getAuthedJsonHeaders();
+      const amountPaise = Math.max(100, Math.round(priceInr * 100));
+      const orderRes = await fetch('/api/create-order', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          amount: amountPaise,
+          currency: 'INR',
+          receipt: `sf_${tierId}_${Date.now().toString().slice(-8)}`,
+          tierId,
+        }),
+      });
+      const orderData = await orderRes.json();
+      if (!orderRes.ok) {
+        throw new Error(orderData?.error || 'Could not create payment order.');
+      }
+
+      const loaded = await loadRazorpayCheckoutScript();
+      if (!loaded || !window.Razorpay) {
+        throw new Error('Could not load Razorpay Checkout. Check your connection and retry.');
+      }
+
+      const rzp = new window.Razorpay({
+        key: publicKey,
+        amount: orderData.amount,
+        currency: orderData.currency,
+        order_id: orderData.order_id,
+        name: 'Study Flow AI',
+        description: `${tierName} · 30-Day Pass`,
+        image: '/logo.png',
+        prefill: {
+          name: String(user?.user_metadata?.full_name || 'Scholar'),
+          email: String(user?.email || ''),
+        },
+        theme: {
+          color: '#312e81',
+        },
+        handler: async (response: any) => {
+          try {
+            const verifyHeaders = await getAuthedJsonHeaders();
+            const verifyRes = await fetch('/api/verify-payment', {
+              method: 'POST',
+              headers: verifyHeaders,
+              body: JSON.stringify({
+                razorpay_order_id: response.razorpay_order_id,
+                razorpay_payment_id: response.razorpay_payment_id,
+                razorpay_signature: response.razorpay_signature,
+                tierId,
+              }),
+            });
+            const verifyPayload = await verifyRes.json();
+            if (!verifyRes.ok) {
+              throw new Error(verifyPayload?.error || 'Payment verification failed.');
+            }
+            await refreshWallet();
+            confetti({ particleCount: 70, spread: 60, origin: { y: 0.65 } });
+            showNotification(
+              `${tierName} Activated`,
+              'Payment verified! Your Flow Credits and Pro features are unlocked.',
+              'success',
+            );
+            setBillingModalOpen(false);
+          } catch (verifyErr: any) {
+            setErrorMsg(verifyErr?.message || 'Payment verification error.');
+          } finally {
+            setBusyTier(null);
+          }
+        },
+        modal: {
+          ondismiss: () => {
+            setBusyTier(null);
+            setErrorMsg('Payment cancelled. You were not charged.');
+          },
+        },
+      });
+      rzp.on('payment.failed', (failEvent: any) => {
+        setErrorMsg(failEvent?.error?.description || 'Payment failed. Please retry with another UPI or card.');
+        setBusyTier(null);
+      });
+      rzp.open();
+    } catch (err: any) {
+      setErrorMsg(err?.message || 'Unable to start Razorpay checkout.');
+      setBusyTier(null);
+    }
+  };
 
   const handleSubscribe = async (tierId: string, tierName: string) => {
     setErrorMsg(null);
@@ -415,7 +512,11 @@ export default function BillingModal() {
                     type="button"
                     onClick={(e) => {
                       e.stopPropagation();
-                      handleSubscribe(t.id, t.name);
+                      if (checkoutMode === 'order') {
+                        void handleOrderCheckout(t.id, t.name, t.price_inr);
+                      } else {
+                        void handleSubscribe(t.id, t.name);
+                      }
                     }}
                     disabled={Boolean(busyTier)}
                     className="btn-primary w-full h-10 text-xs font-bold"
@@ -424,6 +525,8 @@ export default function BillingModal() {
                       <>
                         <Loader2 size={14} className="animate-spin" /> Opening Checkout...
                       </>
+                    ) : checkoutMode === 'order' ? (
+                      `Pay ₹${t.price_inr} · ${t.name}`
                     ) : (
                       `Subscribe · ₹${t.price_inr}/mo`
                     )}

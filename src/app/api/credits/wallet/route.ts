@@ -39,7 +39,8 @@ export async function GET(req: Request) {
     subscription: wallet.subscription || null,
     tiers: config.tiers,
     costs: config.costs,
-    paymentsEnabled: rzp.enabled,
+    paymentsEnabled: rzp.enabled || rzp.ordersEnabled,
+    checkoutMode: rzp.checkoutMode,
     paymentMode: rzp.mode,
   });
 }
